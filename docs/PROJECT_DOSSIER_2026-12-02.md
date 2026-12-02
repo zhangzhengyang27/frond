@@ -46,7 +46,7 @@ frond/
 │   │   ├── launcher.html        # 胶囊启动器
 │   │   ├── shield.html          # 专注护盾
 │   │   └── src/
-│   │       ├── launcher/        # LauncherApp.vue（2228 行）+ 25 个内联页
+│   │       ├── launcher/        # LauncherApp.vue（992 行，原 2228）+ 25 个内联页
 │   │       ├── views/           # 主窗模块页（设置、片段、番茄钟…）
 │   │       ├── commands/        # 多类命令 provider（应用/内置/第一方/MCP/系统）
 │   │       └── stores/          # Pinia
@@ -168,7 +168,7 @@ sequenceDiagram
 | 工程门禁 | 5.0 | 双 typecheck、ESLint（type-aware）、Stylelint 增量零容忍、三 OS 单测矩阵、build、e2e smoke、perf、release preflight | `.github/workflows/ci.yml`；`package.json:16-39` | 保持；补 coverage 报告 |
 | 测试有效性 | 3.8 | 194 个单测文件 / 261 个测试文件、40 个 e2e spec；已有 coverage 基线（Lines 62.74%），但无阈值门禁；CI 仍只跑 3 个 e2e smoke | `package.json` test:coverage；`vitest.config.mts` coverage 段；`ci.yml` e2e-smoke 段 | 关键链路 e2e 进 CI；稳定后再设阈值 |
 | 安全与隐私 | 5.0 | 插件沙箱、导航白名单、SSRF 三层守卫、DNS pinning、剪贴板 AES 加密、本地优先无强制遥测 | `launcher/runtime.ts:532-575`；`launcher/netGuard.ts`；`launcher/dnsPinning.ts`；`ClipboardHistoryService.ts` | 保持；新增能力沿用同一守卫 |
-| 可维护性 | 3.0 | 债务标记极少，但存在 2000 行级巨型组件与死代码 | `LauncherApp.vue` 2228 行；`SettingsView.vue` 1816；`Editor.vue` 1683；`pomodoro/index.vue` 1598 | 先抽搜索编排/动作面板，再拆设置页 |
+| 可维护性 | 3.0 | 债务标记极少，但存在 2000 行级巨型组件与死代码 | `LauncherApp.vue` 992 行（原 2228）；`SettingsView.vue` 1816；`Editor.vue` 1683；`pomodoro/index.vue` 1598 | 先抽搜索编排/动作面板，再拆设置页 |
 | 文档可信度 | 2.5 | 文档密度高、ADR 完整，但 4 处关键文档已过期，1 处整段重复 | 见第 6 节 | 文档真相批次 + CI 校验 |
 | 性能 | 3.5 | 热唤 3.8ms、键入 154–161ms 优秀；冷启 674ms 可接受；内存 729MiB / 7 进程偏高 | `docs/PERF_BASELINE.md`；`e2e/perf-baseline.spec.mjs` | 进程裁剪、懒加载；保持 perf 基线归档 |
 | 发布与分发 | 2.5 | 自动更新与 release 流水线齐全；签名/公证缺证书，产物未签名；Windows/Linux 未真机验证 | `electron-builder.yml:71-98`；`docs/SIGNING_MAC.md`；D2 决策 | 申请证书或明确 v1.0 前不签名 |
@@ -230,7 +230,7 @@ sequenceDiagram
 | --- | --- | --- | --- | --- | --- | --- |
 | C1 | 文档失真 | ROADMAP 停在 v0.1.0；DECISIONS-012 重复；DB_SCHEMA 录屏表标「在用」；HANDOFF 停在 09-24 | 后续所有判断都可能引用旧结论 | 一次性修复 4 处 + 在 docs/README 加「文档新鲜度」栏 | S | **P0** |
 | C2 | 死代码 / 死表 | `snip_folders` 空转（DB_SCHEMA §8-2）；`geo_cache` 无读写（§8-3）；`screenAwareness` **已接线（B2）**；`rec_` 表无写入方；`ScreenshotRepository` / `screenshotHistory` **已不在仓库中**（§8-1 本身过期） | 阅读成本、误判「能力已存在」 | 表类：先标注「保留/待下线」，不贸然删表；代码类：`screenAwareness` 已接线，不再算死代码 | M | **P1** |
-| C3 | 巨型组件 | `LauncherApp.vue` **2137**（两刀：`ShortcutsPanel` + `useEntryRunner`，原 2228）；`SettingsView.vue` 1816；`Editor.vue` 1683；`pomodoro/index.vue` 1598；`LauncherManagePanel.vue` 约 1180 | 改动风险高、单测难覆盖、AI 协作易踩上下文 | 已抽快捷键面板与执行接线；继续抽剩余键盘分发/结果列表，目标 1200 行以内 | M | **P1** |
+| C3 | 巨型组件 | `LauncherApp.vue` **992**（三刀，原 2228：`ShortcutsPanel`/`useEntryRunner`；第三刀拆 `CapsuleFooter`/`EmptyState`/`ActionPanel`/`ResultsPane` + 键盘/建议/生命周期/主进程接线等 7 个 composable，已出 1000 行棘轮清单）；`SettingsView.vue` 1816；`Editor.vue` 1683；`pomodoro/index.vue` 1598；`LauncherManagePanel.vue` 约 1180 | 改动风险高、单测难覆盖、AI 协作易踩上下文 | 已达成 1000 行以内；下一批转向 `SettingsView` 分区拆分 | M | **P1** |
 | C4 | 测试门禁 | 2026-12-02 已加 `test:coverage`（v8），基线：**261 文件 / 1609 用例全绿 / Lines 62.74% / Branches 54.11%**；CI 仍只跑 3/40 e2e | 回归靠人肉；重构缺安全网 | e2e 扩展待评估（`capsule-actions`、`market-index` 已被 ci.yml 排除） | M | **P1（部分完成）** |
 | C5 | 契约面 | 378 通道 / `ipc-contract.ts` 1341 行 / `preload/index.ts` 980 行 / 4 处裸 handle | 新人理解成本；改通道易漏 | 契约按域拆文件；截图 4 处迁 `typedHandle` 或写豁免 | S–M | P2 |
 | C6 | 迁移链 | 34 个迁移只追加、无顺序校验（`migrations/index.ts:4-7` 注释约定）；`frond_meta` 不在迁移链（DB_SCHEMA §8-5）；历史 5 次功能下线留下死表 | 新库与旧库结构漂移 | 加「版本严格递增」断言 + 表清单快照测试 | S | P2 |

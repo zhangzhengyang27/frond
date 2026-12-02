@@ -17,7 +17,7 @@
 | 代码规模 | `src` 约 610 个 `.ts/.vue/.mjs` 文件、约 10.4 万行（含测试）；21 个内置插件；3 个 workspace 包 |
 | 成熟度评分 | **3.7 / 5**（工程门禁 5，架构 4.5，安全 5，测试 3.8；文档可信度 2.5，发布分发 2.5） |
 | 最大风险 | 文档真相与代码脱节：4 份关键文档已过期，后续判断会被旧结论误导 |
-| B 线下一步 | **B2 已接线（默认关闭）**；**B1 第一刀已落地**（⌘⇧Space 划词 → 自动解释）；下一刀是动作选择与快捷键配置化 |
+| B 线下一步 | **B2 已接线（默认关闭）**；**B1 已完成两刀**（⌘⇧Space → 动作选择解释/翻译/总结/改写，热键可配置）；下一步 B3 链接预览 / B6 无障碍 |
 | C 线最该修 | **文档真相修复 + 死代码清理**（S–M），其次拆 `LauncherApp.vue` 巨型组件（M） |
 | 当前阶段 | v0.3.0 已发布，距最后提交约 7 周；v0.4 未定义，v1.0 门槛为反馈闭环、崩溃上报、签名公证 |
 
@@ -203,7 +203,7 @@ sequenceDiagram
 
 | # | 能力项 | Raycast 基线 | Frond 现状 | 状态 | 成本 | 依赖 C 线 | 优先级 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| B1 | 系统级划词 Quick AI | 选中文本 → 任意 AI 动作 | **第一刀已落地**：`⌘⇧Space` → 模拟 ⌘C 捕获选中文本（全格式剪贴板快照 + 还原）→ `launcher:selection-ai` → AI 页自动发「解释这段选中的内容」；失败给系统通知（权限/无选区/不支持）。默认动作固定为「解释」，动作选择待下一刀 | 进行中（第一刀） | M | 无（已绕开 C3） | **P1** |
+| B1 | 系统级划词 Quick AI | 选中文本 → 任意 AI 动作 | **已完成（两刀）**：`⌘⇧Space` → 模拟 ⌘C 捕获选中文本（全格式剪贴板快照 + 还原）→ 动作选择面板（解释/翻译/总结/改写）→ AI 页发送；热键进可配置系统（冲突检测、设置页录制/关闭）；失败给系统通知（权限/无选区/不支持） | 已完成 | M | 无（已绕开 C3） | **P1** |
 | B2 | 前台上下文接线 | 应用/窗口/选中文本上下文 | **已接线**：`screenAwareness` → `AI:frontmostContext` → AI 页「附带前台上下文」开关（默认关闭、只读应用名+窗口标题）；未授权给「去授权」入口；`AIContextToggle.vue` 独立组件 | 已完成（第一层） | S | 无 | 已完成 |
 | B3 | 链接预览 | OG 卡 / favicon / 社交预览 | 仅 quicklink favicon 抓取与缓存（`launcher/favicon.ts`） | 部分 | S–M | 无 | P2 |
 | B4 | 命令级 deep link | `raycast://` 直达任意命令并带参 | `frond://` 仅 launcher / settings / plugin 三条（`launcher/frondUrl.ts:8-10`） | 部分 | S–M | 无 | P2 |
@@ -230,7 +230,7 @@ sequenceDiagram
 | --- | --- | --- | --- | --- | --- | --- |
 | C1 | 文档失真 | ROADMAP 停在 v0.1.0；DECISIONS-012 重复；DB_SCHEMA 录屏表标「在用」；HANDOFF 停在 09-24 | 后续所有判断都可能引用旧结论 | 一次性修复 4 处 + 在 docs/README 加「文档新鲜度」栏 | S | **P0** |
 | C2 | 死代码 / 死表 | `snip_folders` 空转（DB_SCHEMA §8-2）；`geo_cache` 无读写（§8-3）；`screenAwareness` **已接线（B2）**；`rec_` 表无写入方；`ScreenshotRepository` / `screenshotHistory` **已不在仓库中**（§8-1 本身过期） | 阅读成本、误判「能力已存在」 | 表类：先标注「保留/待下线」，不贸然删表；代码类：`screenAwareness` 已接线，不再算死代码 | M | **P1** |
-| C3 | 巨型组件 | `LauncherApp.vue` **2160**（第一刀抽出 `ShortcutsPanel.vue`，原 2228）；`SettingsView.vue` 1816；`Editor.vue` 1683；`pomodoro/index.vue` 1598；`LauncherManagePanel.vue` 约 1173 | 改动风险高、单测难覆盖、AI 协作易踩上下文 | 第一刀已完成：快捷键面板抽成组件；继续抽 `useLauncherSearch` / `useActionPanel` / `usePageStack` 三个 composable | M | **P1** |
+| C3 | 巨型组件 | `LauncherApp.vue` **2137**（两刀：`ShortcutsPanel` + `useEntryRunner`，原 2228）；`SettingsView.vue` 1816；`Editor.vue` 1683；`pomodoro/index.vue` 1598；`LauncherManagePanel.vue` 约 1180 | 改动风险高、单测难覆盖、AI 协作易踩上下文 | 已抽快捷键面板与执行接线；继续抽剩余键盘分发/结果列表，目标 1200 行以内 | M | **P1** |
 | C4 | 测试门禁 | 2026-12-02 已加 `test:coverage`（v8），基线：**261 文件 / 1609 用例全绿 / Lines 62.74% / Branches 54.11%**；CI 仍只跑 3/40 e2e | 回归靠人肉；重构缺安全网 | e2e 扩展待评估（`capsule-actions`、`market-index` 已被 ci.yml 排除） | M | **P1（部分完成）** |
 | C5 | 契约面 | 378 通道 / `ipc-contract.ts` 1341 行 / `preload/index.ts` 980 行 / 4 处裸 handle | 新人理解成本；改通道易漏 | 契约按域拆文件；截图 4 处迁 `typedHandle` 或写豁免 | S–M | P2 |
 | C6 | 迁移链 | 34 个迁移只追加、无顺序校验（`migrations/index.ts:4-7` 注释约定）；`frond_meta` 不在迁移链（DB_SCHEMA §8-5）；历史 5 次功能下线留下死表 | 新库与旧库结构漂移 | 加「版本严格递增」断言 + 表清单快照测试 | S | P2 |
@@ -322,6 +322,7 @@ gantt
 - **已执行**：`pnpm test:coverage`（2026-12-02，261 个测试文件 / 1609 用例全绿；Lines 62.74% / Branches 54.11% / Functions 57.51% / Statements 61.64%）；`pnpm typecheck:node` 通过。
 - **B2 落地后复跑**（2026-12-02 第二批）：262 个测试文件 / 1612 用例全绿；覆盖率 Statements 61.52% / Branches 53.99% / Functions 57.41% / Lines 62.62%（新增 `AIContextToggle.vue` 后略降）；`typecheck:node`、`typecheck:web` 均通过；`AIChatPage.vue` 拆组件后 952 行，低于棘轮 1000 行阈值。
 - **B1 第一刀 + C3 第一刀复跑**（2026-12-02 第三批）：262 个测试文件 / 1615 用例全绿（新增 `buildSelectionAsk` 3 条）；`typecheck:node`、`typecheck:web` 通过；新增 `e2e/ai-context.spec.mjs` 已在 build 产物上跑通 1 条；`LauncherApp.vue` 2228 → 2160（抽出 `ShortcutsPanel.vue`）。
+- **B1 第二刀 + C3 第二刀复跑**（2026-12-02 第四批）：263 个测试文件 / 1622 用例全绿（新增动作参数 2 条、`useEntryRunner` 4 条、热键冲突 1 条）；`typecheck:node`、`typecheck:web` 通过；build + `ai-context` e2e 通过；`LauncherApp.vue` 2160 → 2137（抽出 `useEntryRunner`）。
 - **未执行**：`pnpm dev`、`pnpm build`、`pnpm test:e2e`（e2e 需要 build 产物与 GUI 环境，本轮未触发）。
 - **推测项**：内存优化的具体收益（C8）为估算，需实机 profile；B1 的工作量按「复用现有动作面板 + AI 服务」估算，若需系统级全局划词捕获（模拟 ⌘C 或辅助功能 API），成本可能升到 L。
 - **复核方式**：任何「全仓零引用」结论均用内置 Grep 复核；文档数字以脚本读数为准，不手抄。

@@ -18,6 +18,58 @@ export interface AiAskSource {
   action?: { type?: string; path?: string; url?: string; content?: string }
 }
 
+/** 选中文本上限：Quick AI 一次带走的正文；够回答，不够把整篇文档寄出去 */
+export const AI_SELECTION_MAX = 3000
+
+export type SelectionAiActionId = 'explain' | 'translate' | 'summarize' | 'rewrite'
+
+export interface SelectionAiAction {
+  id: SelectionAiActionId
+  label: string
+  hint: string
+  instruction: string
+}
+
+/** 划词 Quick AI 的动作表：默认第一个是「解释」，与第一刀的默认行为一致 */
+export const SELECTION_AI_ACTIONS: SelectionAiAction[] = [
+  { id: 'explain', label: '解释', hint: '说明这段内容是什么', instruction: '解释这段选中的内容' },
+  {
+    id: 'translate',
+    label: '翻译',
+    hint: '中文译英文，其他语言译中文',
+    instruction: '翻译这段选中的内容（中文译英文，其他语言译中文）'
+  },
+  {
+    id: 'summarize',
+    label: '总结',
+    hint: '提炼要点',
+    instruction: '总结这段选中的内容，列出要点'
+  },
+  {
+    id: 'rewrite',
+    label: '改写',
+    hint: '保持原意，表达更清晰',
+    instruction: '改写这段选中的内容，保持原意但表达更清晰'
+  }
+]
+
+/**
+ * B1 · 系统级划词：选中文本 → 一次可解释的提问。
+ * 空文本返回空串，调用方据此不打开 AI 页（避免一个只有空白消息的空对话）。
+ */
+export function buildSelectionAsk(
+  text: string,
+  actionId: SelectionAiActionId = 'explain'
+): string {
+  const t = text.trim()
+  if (!t) return ''
+  const clipped =
+    t.length > AI_SELECTION_MAX ? `${t.slice(0, AI_SELECTION_MAX)}…（已截断）` : t
+  const action =
+    SELECTION_AI_ACTIONS.find((item) => item.id === actionId) ?? SELECTION_AI_ACTIONS[0]!
+  return `${action.instruction}：\n\n${clipped}`
+}
+
 /** 正文片段上限：够模型判断「这是什么」，不够把整篇文档寄出去 */
 export const AI_ASK_BODY_MAX = 1200
 

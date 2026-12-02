@@ -263,6 +263,45 @@
             关闭
           </button>
         </div>
+        <!-- B1 · 划词 Quick AI（默认 ⌘⇧Space，可重绑/关闭） -->
+        <div class="flex items-center gap-3 border-b border-line-subtle p-4">
+          <div
+            class="flex size-9 shrink-0 items-center justify-center rounded-md border border-brand-500/20 bg-brand-500/10 text-fg-brand"
+          >
+            <AppIcon icon="sparkling-2-line" :size="17" />
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="text-sm font-medium text-fg-primary">划词 Quick AI</div>
+            <div class="mt-0.5 text-xs text-fg-tertiary">
+              选中文本后按，弹动作选择（解释/翻译/总结/改写）；首次需辅助功能权限
+            </div>
+          </div>
+          <button
+            type="button"
+            class="shrink-0 rounded-md border px-3 py-1.5 font-mono text-xs transition-colors"
+            :class="
+              recording?.type === 'selectionAI'
+                ? 'border-brand-500/40 bg-brand-500/10 text-fg-brand'
+                : 'border-line-subtle bg-surface-0 text-fg-secondary hover:border-brand-500/40'
+            "
+            @click="startRecording('selectionAI')"
+          >
+            {{
+              recording?.type === 'selectionAI'
+                ? '按下组合键…'
+                : hotkeyConfig.selectionAI || '未设置'
+            }}
+          </button>
+          <button
+            v-if="hotkeyConfig.selectionAI"
+            type="button"
+            class="shrink-0 rounded-md border border-line-subtle px-2 py-1.5 text-xs text-fg-tertiary transition-colors hover:border-danger/40 hover:text-danger"
+            title="关闭划词 Quick AI"
+            @click="clearSelectionAIHotkey"
+          >
+            关闭
+          </button>
+        </div>
         <!-- 命令热键列表 -->
         <div class="max-h-72 divide-y divide-line-subtle overflow-y-auto">
           <div
@@ -721,16 +760,19 @@ type HotkeySpec = CommandHotkeySpec
 const hotkeyConfig = ref<{
   main: string
   screenshot: string
+  selectionAI: string
   commands: Record<string, HotkeySpec>
   chords?: Record<string, HotkeySpec>
 }>({
   main: 'Alt+Space',
   screenshot: 'Alt+Shift+S',
+  selectionAI: 'CommandOrControl+Shift+Space',
   commands: {}
 })
-const recording = ref<{ type: 'main' | 'command' | 'screenshot'; key?: string | undefined } | null>(
-  null
-)
+const recording = ref<{
+  type: 'main' | 'command' | 'screenshot' | 'selectionAI'
+  key?: string | undefined
+} | null>(null)
 
 /** 可绑热键的命令（静态命令注册表 → 热键 spec） */
 function specOfCommand(entry: CommandEntryLike): HotkeySpec | null {
@@ -880,7 +922,10 @@ function openA11ySettings(): void {
   }
 }
 
-function startRecording(type: 'main' | 'command' | 'screenshot', key?: string): void {
+function startRecording(
+  type: 'main' | 'command' | 'screenshot' | 'selectionAI',
+  key?: string
+): void {
   recording.value = { type, key }
 }
 
@@ -930,6 +975,10 @@ async function onRecordingKeydown(e: KeyboardEvent): Promise<void> {
       // 主进程注册失败会照实回报 conflicts，不能先报「已设置」再默默失效
       if (res.conflicts?.screenshot) toast.error(`${accel} 注册失败（可能被占用）`)
       else toast.success(`截图热键已设为 ${accel}`)
+    } else if (recording.value.type === 'selectionAI') {
+      const res = await window.api.launcher.hotkeysSetSelectionAI(accel)
+      if (res.conflicts?.selectionAI) toast.error(`${accel} 注册失败（可能被占用）`)
+      else toast.success(`划词 Quick AI 已设为 ${accel}`)
     } else {
       const entry = hotkeyCommands.value.find((r) => r.entry.key === recording.value?.key)
       if (entry?.spec) {
@@ -957,6 +1006,17 @@ async function clearScreenshotHotkey(): Promise<void> {
   try {
     await window.api.launcher.hotkeysSetScreenshot('')
     toast.info('已关闭截图热键')
+  } catch {
+    toast.error('热键设置失败')
+  }
+  await refreshHotkeys()
+}
+
+/** 关掉划词 Quick AI（'' 合法值：主进程不注册） */
+async function clearSelectionAIHotkey(): Promise<void> {
+  try {
+    await window.api.launcher.hotkeysSetSelectionAI('')
+    toast.info('已关闭划词 Quick AI')
   } catch {
     toast.error('热键设置失败')
   }

@@ -219,24 +219,16 @@
       </div>
     </div>
 
-    <!-- 快捷键速查面板（阶段5.3） -->
-    <div v-if="showShortcuts" class="shortcuts-overlay" @mousedown.prevent="showShortcuts = false">
-      <div class="shortcuts-panel" @mousedown.stop>
-        <div class="shortcuts-title">快捷键</div>
-        <div class="shortcuts-grid">
-          <div class="shortcut-item"><kbd>↑</kbd><kbd>↓</kbd><span>上下选择</span></div>
-          <div class="shortcut-item"><kbd>↵</kbd><span>执行命令</span></div>
-          <div class="shortcut-item"><kbd>⌘K</kbd><span>动作面板</span></div>
-          <div class="shortcut-item"><kbd>⌘1-9</kbd><span>快速打开</span></div>
-          <div class="shortcut-item"><kbd>Tab</kbd><span>Quick AI</span></div>
-          <div class="shortcut-item"><kbd>esc</kbd><span>关闭 / 返回</span></div>
-          <div class="shortcut-item"><kbd>?</kbd><span>快捷键面板</span></div>
-          <div class="shortcut-item"><kbd>⌘C</kbd><span>复制（文件/路径）</span></div>
-          <div class="shortcut-item"><kbd>⌘N</kbd><span>新建笔记</span></div>
-        </div>
-        <div class="shortcuts-hint">按任意键关闭</div>
-      </div>
-    </div>
+    <!-- 快捷键速查面板（阶段5.3）；C3 第一刀抽成组件 -->
+    <ShortcutsPanel :visible="showShortcuts" @close="showShortcuts = false" />
+
+    <!-- B1 第二刀：划词动作选择（选中文本先停在这里，选完才发） -->
+    <SelectionActionPanel
+      :visible="selectionPanelOpen"
+      :text="selectionText"
+      @select="runSelectionAction"
+      @close="selectionPanelOpen = false"
+    />
   </div>
 </template>
 
@@ -291,6 +283,10 @@ import { useMcpToolLaunch } from './composables/useMcpToolLaunch'
 import { usePluginArgLaunch } from './composables/usePluginArgLaunch'
 import { useQuicklinkArgLaunch } from './composables/useQuicklinkArgLaunch'
 import { useAiLaunch } from './composables/useAiLaunch'
+import { useEntryRunner } from './composables/useEntryRunner'
+import { buildSelectionAsk, type SelectionAiActionId } from '@shared/aiAsk'
+import ShortcutsPanel from './components/ShortcutsPanel.vue'
+import SelectionActionPanel from './components/SelectionActionPanel.vue'
 import { useArgSlots } from './composables/useArgSlots'
 import type { KindFilter } from './pages/clipboardLogic'
 import { useSearchHistoryNav } from './composables/useSearchHistoryNav'
@@ -346,6 +342,15 @@ function toggleFavorite(key: string): void {
 
 /** 阶段5.3：快捷键速查面板显示状态 */
 const showShortcuts = ref(false)
+
+/** 事件表单的编辑快照（P-3：SchedulePage「修改」进来的事件，eventform 据此预填并走更新） */
+const editingEvent = ref<{ id: string; title: string; startMs: number; endMs: number } | null>(
+  null
+)
+
+// B1 第二刀：划词后先选动作（解释/翻译/总结/改写），不默认直接发送
+const selectionText = ref('')
+const selectionPanelOpen = ref(false)
 
 /** 内联页导航栈（M5.2） */
 const { pageStack, firstPartyPage, pageRef, pushPage, popPage, beginShowCycle, pushedSince } =
@@ -791,6 +796,24 @@ const { aiReady, refreshAiReady, askAIWithText, askAIWithQuery, askAIAbout } = u
   searchBarRef
 })
 
+/** C3 第二刀：执行接线抽在 composables/useEntryRunner.ts；必须先于 useActionPanel */
+const { runEntry } = useEntryRunner({
+  query,
+  pageStack,
+  searchBarRef,
+  pageRef,
+  argTarget,
+  pluginArgTarget,
+  editingEvent,
+  hideWindow,
+  exitArgSlots,
+  pushPage,
+  buildPomodoroDigest,
+  openQuicklinkArg,
+  openPluginArg,
+  openMcpTool
+})
+
 /** ⌘K 动作面板 */
 const { actionPanelEntry, actionIndex, panelActions, actionsFor, toggleActionPanel } =
   useActionPanel({
@@ -868,7 +891,7 @@ function handleDigitShortcut(e: KeyboardEvent): void {
   const index = digitToIndex(e.key)
   if (index === null) return
   if (firstPartyPage.value || pluginState.value.open) return
-  if (actionPanelEntry.value || showShortcuts.value) return
+  if (actionPanelEntry.value || showShortcuts.value || selectionPanelOpen.value) return
   // 槽态里数字是**参数内容**，不是「执行第 N 条」：那会儿根列表整个藏着，
   // 而下面那句焦点比对靠的是搜索输入框——槽态下它没渲染，比出 null 永不相等
   if (argTarget.value) return
@@ -970,75 +993,6 @@ function closePluginForm(): void {
   pluginForm.value = null
   void window.api.launcher.closePlugin()
 }
-
-async function runEntry(entry: CommandEntry): Promise<void> {
-  // P2-9：最近搜索词 → 填入搜索框，不执行命令
-  if (entry.action.type === 'searchQuery') {
-    query.value = (entry.action as { query: string }).query
-    searchBarRef.value?.focus()
-    return
-  }
-  // 记录搜索历史（P2-9）：执行命令时把当前查询词记入历史
-  if (query.value.trim()) {
-    void window.api.searchHistory.add(query.value.trim()).catch(() => {})
-  }
-  await executeCommand(entry, {
-    inMainWindow: false,
-    close: hideWindow,
-    openFirstParty: (page) => {
-      exitArgSlots() // 内联页覆盖根列表：槽态与它互斥，留着 chip 就是挡住页面的一条填空栏
-      // 命令入口打开 eventform = 创建意图：清掉可能残留的编辑快照（编辑态入口
-      // 走 editScheduleEvent 直压页面，不经这里）
-      if (page === 'eventform') editingEvent.value = null
-      pushPage(page)
-      query.value = ''
-      searchBarRef.value?.focus()
-      // AI 预设命令：打开 AI 页后自动发送预设提示词 / 日报生成（V4 批次5）
-      if (page === 'ai' && entry.key.startsWith('ai:')) {
-        const preset = entry.key.replace('ai:', '')
-        if (preset === 'pomodoroReport') {
-          // 番茄钟日报：聚合今日数据 → AI 页排队生成（无今日数据时不发）
-          void buildPomodoroDigest().then((digest) => {
-            if (!digest) return
-            void nextTick(() => {
-              const aiPage = pageRef.value as unknown as {
-                queueInitial?: (text: string) => void
-              } | null
-              aiPage?.queueInitial?.(digest)
-            })
-          })
-        } else if (['translate', 'summarize', 'rewrite'].includes(preset)) {
-          const typed = preset as 'translate' | 'summarize' | 'rewrite'
-          void nextTick(() => {
-            const aiPage = pageRef.value as unknown as {
-              sendPreset?: (p: 'translate' | 'summarize' | 'rewrite') => void
-            } | null
-            aiPage?.sendPreset?.(typed)
-          })
-        }
-      }
-    },
-    // 参数化 Quicklink（URL 含 {query}）：胶囊内弹参数表单，
-    // 搜索词里标题之外的部分作为参数初值（"github react" → 预填 "react"）
-    openQuicklinkArg,
-    // MCP 工具（P-4②）：参数格与结果页都在胶囊里，两个入口都收在这一侧执行
-    openMcpTool: (target) => openMcpTool(target),
-    // 带参数声明的插件命令（多参数命令）：胶囊内逐参数填写后带参打开插件
-    openPluginArg
-  })
-  if (entry.action.type === 'plugin') {
-    if (pluginArgTarget.value) return // 已进入参数表单页，保留页栈
-    // 刚进内联槽（P-1.6b）：这条命令还没执行，插件视图也没起来，什么都不该清
-    if (argTarget.value === entry) return
-    if (argTarget.value) exitArgSlots() // 槽态指向别的命令 = 现场已失效，留着就是一张没人能填的填空条
-    pageStack.value = [] // 插件与内联页互斥
-    query.value = ''
-    return // 插件打开后胶囊窗保留，进入插件交互
-  }
-}
-
-/** 事件表单的编辑快照（P-3：SchedulePage「修改」进来的事件，eventform 据此预填并走更新） */
-const editingEvent = ref<{ id: string; title: string; startMs: number; endMs: number } | null>(null)
 
 /** SchedulePage「修改」：快照进编辑态并压入 eventform（props 侧据它切换预填与按钮文案） */
 function editScheduleEvent(item: unknown): void {
@@ -1467,11 +1421,27 @@ const compactIdle = computed(
  *  槽态必须收——不搜的话整窗是 64px 栏 + 456px 空白，正是紧凑模式要治的那个症状。 */
 const barOnlyMode = computed(() => compactIdle.value || argModeOn.value)
 
+/** B1 第二刀：动作选定后才构造 prompt，复用现有 AI 管线 */
+function runSelectionAction(action: SelectionAiActionId): void {
+  const ask = buildSelectionAsk(selectionText.value, action)
+  selectionPanelOpen.value = false
+  selectionText.value = ''
+  if (ask) askAIWithText(ask)
+}
+
 onMounted(() => {
   // 密度档 / 玻璃档 / 紧凑模式：读偏好 → 应用到根元素（或上报主进程）→ 订阅变更，
   // 统一由 useCapsuleAppearance 管（C3-3 Step 1 从本文件抽出，现在可单测）。
   // 注意它在 onMounted 里调而不是 setup 期：内部的 watch 会立刻求值 barOnlyMode。
   unsubscribers.push(startCapsuleAppearance())
+  // B1 · 系统级划词：主进程捕获选中文本 → 同一条 AI 管线（pushPage + queueInitial）
+  unsubscribers.push(
+    window.api.launcher.onSelectionAI(({ text }) => {
+      if (!text.trim()) return
+      selectionText.value = text
+      selectionPanelOpen.value = true
+    })
+  )
   searchBarRef.value?.focus()
   // I7 面包屑点击 = 逐级返回（CapsulePage 经 CustomEvent 上抛，页面无需各自接线）
   const onBreadcrumbPop = (): void => {
@@ -2164,65 +2134,4 @@ onMounted(() => {
   background: var(--frond-capsule-bg-elevated, var(--launcher-bg-elevated));
 }
 
-/* ── 快捷键速查面板 ── */
-.shortcuts-overlay {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.25);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 30;
-}
-
-.shortcuts-panel {
-  background: var(--frond-capsule-bg-elevated, var(--launcher-bg-elevated));
-  border: 1px solid var(--launcher-border);
-  border-radius: 12px;
-  padding: 20px 24px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
-  min-width: 320px;
-}
-
-.shortcuts-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--launcher-text);
-  margin-bottom: 16px;
-  text-align: center;
-}
-
-.shortcuts-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px 20px;
-}
-
-.shortcut-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--launcher-text-dim);
-}
-
-.shortcut-item kbd {
-  font-family: inherit;
-  font-size: 10px;
-  color: var(--launcher-text-dim);
-  border: 1px solid var(--launcher-border);
-  border-radius: 4px;
-  padding: 2px 6px;
-  background: var(--frond-capsule-bg-elevated, var(--launcher-bg-elevated));
-  min-width: 20px;
-  text-align: center;
-}
-
-.shortcuts-hint {
-  margin-top: 16px;
-  font-size: 11px;
-  color: var(--launcher-text-faint);
-  text-align: center;
-}
 </style>

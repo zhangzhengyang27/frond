@@ -11,7 +11,7 @@
  * 已配置字母 → 直达命令。要求修饰键仍按住，与「唤起后直接打字搜索」无冲突。
  * 配置变更后 re-register。命令分发在主进程完成（胶囊/主窗口都可不在前台）。
  */
-import { globalShortcut } from 'electron'
+import { globalShortcut, Notification } from 'electron'
 import { FIRST_PARTY_PAGE_VALUES } from '../../shared/commands'
 import { getLauncherDocStore } from './docStore'
 import { toggleLauncherWindow, showLauncherWindow, getLauncherWindow } from './window'
@@ -21,6 +21,7 @@ import { globalKeyHook } from '../modules/globalKeys'
 import { acceleratorModifiers, keycodeToLetter, keycodeToModifier } from '../modules/keycodes'
 import { dispatchMainAction } from './actionHandlers'
 import { log } from '../services/LogService'
+import { captureSelectedText } from '../utils/selectionCapture'
 
 const HOTKEY_NS = 'sys.hotkeys'
 const DEFAULT_MAIN = 'Alt+Space'
@@ -30,6 +31,8 @@ const DEFAULT_MAIN = 'Alt+Space'
  * globalShortcut，本文件的冲突检测根本看不见它。
  */
 const DEFAULT_SCREENSHOT = 'Alt+Shift+S'
+/** B1 · 系统级划词 Quick AI：选中文本 → 选动作 → 解释/翻译/总结/改写 */
+export const DEFAULT_SELECTION_AI = 'CommandOrControl+Shift+Space'
 /** 两段式字母直达的等待窗口（毫秒） */
 const CHORD_WINDOW_MS = 2000
 
@@ -47,6 +50,8 @@ export interface HotkeyConfig {
   main: string
   /** 截图热键；'' 表示用户关掉了它 */
   screenshot: string
+  /** 划词 Quick AI 热键；'' 表示用户关掉了它 */
+  selectionAI: string
   commands: Record<string, CommandHotkeySpec>
   /** 两段式直达：字母（小写 a-z）→ 命令 spec；主热键后按住修饰键再按字母触发 */
   chords: Record<string, CommandHotkeySpec>
@@ -60,11 +65,19 @@ export function readHotkeyConfig(): HotkeyConfig {
       main: typeof data.main === 'string' && data.main ? data.main : DEFAULT_MAIN,
       // 空串是用户主动「关闭截图热键」的有效值，不能一律回落到默认
       screenshot: typeof data.screenshot === 'string' ? data.screenshot : DEFAULT_SCREENSHOT,
+      selectionAI:
+        typeof data.selectionAI === 'string' ? data.selectionAI : DEFAULT_SELECTION_AI,
       commands: data.commands && typeof data.commands === 'object' ? data.commands : {},
       chords: data.chords && typeof data.chords === 'object' ? data.chords : {}
     }
   } catch {
-    return { main: DEFAULT_MAIN, screenshot: DEFAULT_SCREENSHOT, commands: {}, chords: {} }
+    return {
+      main: DEFAULT_MAIN,
+      screenshot: DEFAULT_SCREENSHOT,
+      selectionAI: DEFAULT_SELECTION_AI,
+      commands: {},
+      chords: {}
+    }
   }
 }
 
@@ -83,16 +96,24 @@ export interface HotkeyConflicts {
   main: boolean
   /** 截图热键注册失败（被其他应用占用 / 与主热键重复 / 加速器非法） */
   screenshot: boolean
+  /** 划词 Quick AI 热键注册失败 */
+  selectionAI: boolean
   /** 注册失败的命令热键加速器 */
   commands: string[]
 }
 
 let mainConflict = false
 let screenshotConflict = false
+let selectionAIConflict = false
 let commandConflicts: string[] = []
 
 export function getHotkeyConflicts(): HotkeyConflicts {
-  return { main: mainConflict, screenshot: screenshotConflict, commands: [...commandConflicts] }
+  return {
+    main: mainConflict,
+    screenshot: screenshotConflict,
+    selectionAI: selectionAIConflict,
+    commands: [...commandConflicts]
+  }
 }
 
 /**
@@ -288,11 +309,37 @@ function onScreenshotHotkey(): void {
     })
 }
 
+/** B1 · 划词热键：捕获选中文本后交给胶囊 AI 页；失败时给一条可解释通知 */
+async function onSelectionAIHotkey(): Promise<void> {
+  const result = await captureSelectedText()
+  if (!result.ok) {
+    const body =
+      result.error === 'accessibility-denied'
+        ? '需要「辅助功能」权限才能读取选中文本：系统设置 → 隐私与安全性 → 辅助功能'
+        : result.error === 'unsupported'
+          ? '当前平台不支持系统级划词'
+          : '没有读到选中文本：先在任意应用里选中一段文字，再按快捷键'
+    new Notification({ title: 'Quick AI', body }).show()
+    return
+  }
+
+  showLauncherWindow()
+  const win = getLauncherWindow()
+  if (!win) return
+  const send = (): void => {
+    win.webContents.send('launcher:selection-ai', { text: result.text ?? '' })
+  }
+  // 冷启动时窗口可能还在加载：等 did-finish-load 再发，否则消息直接丢
+  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', send)
+  else send()
+}
+
 /** 注册主热键 + 全部命令热键；配置变更 / 快捷键恢复时复用 */
 export function registerAllHotkeys(): void {
   unregisterAll()
   mainConflict = false
   screenshotConflict = false
+  selectionAIConflict = false
   commandConflicts = []
   const config = readHotkeyConfig()
 
@@ -318,6 +365,27 @@ export function registerAllHotkeys(): void {
       screenshotConflict = true
       // 把原因写出来：以前只记一句「加速器非法」，配置来自 DB/同步，看不出是哪种脏值
       console.warn('[Launcher] 截图热键注册异常:', config.screenshot, (error as Error).message)
+    }
+  }
+
+  // B1 · 系统级划词 Quick AI；'' = 用户关掉了它，与主热键/截图键同串时不注册
+  if (
+    config.selectionAI &&
+    config.selectionAI !== config.main &&
+    config.selectionAI !== config.screenshot
+  ) {
+    try {
+      const okSelection = globalShortcut.register(config.selectionAI, () => {
+        void onSelectionAIHotkey()
+      })
+      if (okSelection) registeredAccelerators.push(config.selectionAI)
+      else {
+        selectionAIConflict = true
+        console.warn('[Launcher] Quick AI 热键注册失败（可能被占用）:', config.selectionAI)
+      }
+    } catch (error) {
+      selectionAIConflict = true
+      console.warn('[Launcher] Quick AI 热键注册异常:', (error as Error).message)
     }
   }
 

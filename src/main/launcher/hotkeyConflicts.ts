@@ -11,6 +11,8 @@ export interface HotkeyGroupsConfig {
   main: string
   /** '' = 未启用截图热键 */
   screenshot: string
+  /** '' = 未启用划词 Quick AI */
+  selectionAI: string
 }
 
 /** 返回撞车的组名；无冲突返回 null（accel 大小写不敏感比较，Electron 加速器同义） */
@@ -18,7 +20,7 @@ export function findHotkeyConflict(
   accel: string,
   groups: HotkeyGroupsConfig & { showHide: string },
   /** 正在设置的那一组（不与自己比较） */
-  editing: 'main' | 'screenshot' | 'command'
+  editing: 'main' | 'screenshot' | 'selectionAI' | 'command'
 ): string | null {
   const norm = (s: string): string => s.trim().toLowerCase()
   const target = norm(accel)
@@ -26,12 +28,14 @@ export function findHotkeyConflict(
   const owners: Array<{ group: string; value: string }> = [
     { group: '主热键', value: groups.main },
     { group: '截图热键', value: groups.screenshot },
+    { group: '划词 Quick AI', value: groups.selectionAI },
     { group: '唤起/隐藏热键（⌘⇧M）', value: groups.showHide }
   ]
   for (const { group, value } of owners) {
     if (!value) continue
     if (editing === 'main' && group === '主热键') continue
     if (editing === 'screenshot' && group === '截图热键') continue
+    if (editing === 'selectionAI' && group === '划词 Quick AI') continue
     if (norm(value) === target) return group
   }
   return null

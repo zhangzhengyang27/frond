@@ -10,6 +10,7 @@ import { findHotkeyConflict } from '../hotkeyConflicts'
 const GROUPS = {
   main: 'Alt+Space',
   screenshot: 'CommandOrControl+Shift+A',
+  selectionAI: 'CommandOrControl+Shift+Space',
   showHide: 'CommandOrControl+Shift+M'
 }
 
@@ -38,6 +39,13 @@ describe('findHotkeyConflict（热键互斥）', () => {
 
   it('编辑截图热键时不与自身比较', () => {
     expect(findHotkeyConflict('CommandOrControl+Shift+A', GROUPS, 'screenshot')).toBeNull()
+  })
+
+  it('命令热键撞划词热键：报划词 Quick AI；编辑划词热键不与自己比较', () => {
+    expect(findHotkeyConflict('CommandOrControl+Shift+Space', GROUPS, 'command')).toBe(
+      '划词 Quick AI'
+    )
+    expect(findHotkeyConflict('CommandOrControl+Shift+Space', GROUPS, 'selectionAI')).toBeNull()
   })
 
   it('未启用的截图热键（空串）不参与互斥', () => {

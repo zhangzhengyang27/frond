@@ -164,7 +164,12 @@ export function registerLauncherIpc(): void {
   /** 热键互斥检查的输入：当前三组占用（主/截图/⌘⇧M，B40 保存时拒绝） */
   const hotkeyGroupsForCheck = () => {
     const c = readHotkeyConfig()
-    return { main: c.main, screenshot: c.screenshot, showHide: getShortcutConfig().showHide }
+    return {
+      main: c.main,
+      screenshot: c.screenshot,
+      selectionAI: c.selectionAI,
+      showHide: getShortcutConfig().showHide
+    }
   }
 
   typedHandle('launcher:listPlugins', () => listPlugins())
@@ -479,6 +484,17 @@ export function registerLauncherIpc(): void {
       if (conflict) return { ok: false, error: `与${conflict}冲突，请换一个加速器` }
     }
     const next = writeHotkeyConfig({ screenshot: accel })
+    registerAllHotkeys()
+    return { ok: true, config: next, conflicts: getHotkeyConflicts() }
+  })
+  typedHandle('launcher:hotkeys:setSelectionAI', (_e, { accelerator }) => {
+    // '' 是合法值：表示关掉划词 Quick AI（默认值由 hotkeys.ts 兜）
+    const accel = String(accelerator ?? '').trim()
+    if (accel) {
+      const conflict = findHotkeyConflict(accel, hotkeyGroupsForCheck(), 'selectionAI')
+      if (conflict) return { ok: false, error: `与${conflict}冲突，请换一个加速器` }
+    }
+    const next = writeHotkeyConfig({ selectionAI: accel })
     registerAllHotkeys()
     return { ok: true, config: next, conflicts: getHotkeyConflicts() }
   })

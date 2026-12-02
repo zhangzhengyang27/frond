@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { AI_ASK_BODY_MAX, buildEntryAsk } from '../aiAsk'
+import { AI_ASK_BODY_MAX, AI_SELECTION_MAX, buildEntryAsk, buildSelectionAsk } from '../aiAsk'
 
 /**
  * 「问 AI：解释这条」的提示词拼装（P-4③）。
@@ -67,5 +67,34 @@ describe('buildEntryAsk', () => {
   it('正文尾部空白清掉（剪贴板常见结尾一堆换行）', () => {
     const t = buildEntryAsk({ title: 'x', action: { type: 'clipboardItem', content: 'abc\n\n  ' } })
     expect(t.endsWith('abc')).toBe(true)
+  })
+})
+
+describe('buildSelectionAsk', () => {
+  it('空文本不产生提问（调用方据此不打开 AI 页）', () => {
+    expect(buildSelectionAsk('   ')).toBe('')
+  })
+
+  it('带出选中正文，并说明这是解释动作', () => {
+    const t = buildSelectionAsk('  Hello world  ')
+    expect(t).toContain('解释这段选中的内容')
+    expect(t).toContain('Hello world')
+  })
+
+  it('超长选中截断并明说，不把整篇文档寄出去', () => {
+    const long = '啊'.repeat(AI_SELECTION_MAX + 100)
+    const t = buildSelectionAsk(long)
+    expect(t).toContain('…（已截断）')
+    expect(t.length).toBeLessThan(AI_SELECTION_MAX + 100)
+  })
+
+  it('动作参数决定指令：翻译 / 总结 / 改写', () => {
+    expect(buildSelectionAsk('hello', 'translate')).toContain('翻译这段选中的内容')
+    expect(buildSelectionAsk('hello', 'summarize')).toContain('总结这段选中的内容')
+    expect(buildSelectionAsk('hello', 'rewrite')).toContain('改写这段选中的内容')
+  })
+
+  it('未知动作回落到解释，不产生空 prompt', () => {
+    expect(buildSelectionAsk('hello', 'unknown' as never)).toContain('解释这段选中的内容')
   })
 })

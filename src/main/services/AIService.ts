@@ -34,6 +34,7 @@ import {
 import { encryptText, decryptText } from '../utils/crypto'
 import { assertAiEndpointAllowed } from '../utils/aiEndpointGuard'
 import { typedHandle } from '../ipc/typedIpc'
+import { readFrontmostContext } from '../utils/screenAwareness'
 // AI 通道带 Bearer 凭据，必须走 DNS 钉住（B40）：全局 undici fetch 会静默忽略
 // agent 选项（守卫 check-then-fetch 之间的重绑定第二次解析不受拦），node-fetch
 // v2 的 agent selector 才真正落到连接层 lookup 复判——与插件代理/市场同款
@@ -504,6 +505,9 @@ export function registerAIIpc(): void {
   typedHandle('ai:setConfig', (_e, req) => setAIConfig(req.patch))
 
   typedHandle('ai:isConfigured', () => isAIConfigured())
+  // 前台上下文（P-4⑤ 第一层）：只读应用名 + 窗口标题，不碰剪贴板/不抓屏。
+  // 开关在 AI 页且默认关闭；未授权时返回可解释的 accessibility-denied。
+  typedHandle('ai:frontmostContext', () => readFrontmostContext())
   // 「拉取模型」（P-4① BYOM）：填的是地址，不拉一下用户不知道自己写对没有
   typedHandle('ai:listModels', () => listModels())
 

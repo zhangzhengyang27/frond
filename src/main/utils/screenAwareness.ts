@@ -11,20 +11,17 @@
  */
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import type { FrontmostContext, FrontmostContextError } from '../../shared/ai'
+import { formatFrontmostContext } from '../../shared/ai'
+
+// 类型与格式化函数放在 shared：渲染端（AI 页预览）与主进程必须用同一份，
+// 不允许两边各写一句「【当前前台】…」。
+export type { FrontmostContext } from '../../shared/ai'
+export type ContextError = FrontmostContextError
+export { formatFrontmostContext }
 
 const execFileAsync = promisify(execFile)
 const SCRIPT_TIMEOUT_MS = 3000
-
-export type ContextError = 'accessibility-denied' | 'no-frontmost' | 'unsupported' | 'failed'
-
-export interface FrontmostContext {
-  ok: boolean
-  appName: string | null
-  windowTitle: string | null
-  error?: ContextError
-  /** 提示要不要带「去开设置」的按钮 */
-  needsAccessibility?: boolean
-}
 
 /** 一段 applescript：应用名 + 前台窗口标题，取不到窗口时只给应用名 */
 export function frontmostContextScript(): string {
@@ -72,11 +69,7 @@ export function classifyContextError(stderr: string): ContextError {
   return 'failed'
 }
 
-/** 拼成给模型的一句话上下文（界面插入输入框也用这一句，两边不许各写一份） */
-export function formatFrontmostContext(ctx: FrontmostContext): string {
-  if (!ctx.appName && !ctx.windowTitle) return ''
-  return `【当前前台】${ctx.appName ?? '未知应用'}${ctx.windowTitle ? ` · ${ctx.windowTitle}` : ''}`
-}
+/** 拼成给模型的一句话上下文（实现见 shared/ai.ts，这里只保留 re-export） */
 
 type Exec = (script: string) => Promise<{ stdout: string; stderr: string }>
 

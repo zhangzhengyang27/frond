@@ -36,6 +36,7 @@ export interface Marker {
 }
 
 import type { PluginStateSnapshot } from './plugin-protocol'
+import type { FrontmostContext } from './ai'
 import type { EditorSettings, Preferences } from '../main/stores/PreferencesDataStore'
 import type { PopToRootMode } from './popToRoot'
 import type { Density } from './density'
@@ -560,6 +561,16 @@ export interface IpcContract {
       conflicts?: { main: boolean; screenshot: boolean; commands: string[] }
     }
   }
+  'launcher:hotkeys:setSelectionAI': {
+    /** '' = 关闭划词 Quick AI；未设置时主进程用默认值 ⌘⇧Space 兜 */
+    req: { accelerator: string }
+    res: {
+      ok: boolean
+      error?: string
+      config?: HotkeyConfig
+      conflicts?: HotkeyConflicts
+    }
+  }
   'launcher:hotkeys:setCommand': {
     req: { accelerator: string; spec: CommandHotkeySpec | null }
     res: { ok: true; config: HotkeyConfig; registered: string[] } | { ok: false; error: string }
@@ -1067,6 +1078,8 @@ export interface IpcContract {
   'ai:getConfig': { req: void; res: AIConfig }
   'ai:setConfig': { req: { patch: Partial<AIConfig> }; res: AIConfig }
   'ai:isConfigured': { req: void; res: boolean }
+  // 前台上下文（P-4⑤ 第一层）：只读应用名+窗口标题；开关在 AI 页，默认关闭
+  'ai:frontmostContext': { req: void; res: FrontmostContext }
   /** BYOM：拉当前端点的模型列表（P-4①），顺带回连接的是哪个地址 */
   'ai:listModels': {
     req: void

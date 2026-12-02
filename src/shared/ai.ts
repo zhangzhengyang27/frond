@@ -252,3 +252,27 @@ export function modelsPathFor(provider: AIProviderPreset['id'] | undefined): str
 export function providerModelEndpoint(p: AIProviderPreset): string | null {
   return aiModelsUrl(p.baseUrl, p.modelsPath)
 }
+
+// ───────────────────── 前台上下文（P-4⑤ Screen Awareness 第一层）─────────────────────
+
+/** 只读「应用名 + 窗口标题」；选中文本与截屏识图是后续能力，不在这一层 */
+export type FrontmostContextError =
+  | 'accessibility-denied'
+  | 'no-frontmost'
+  | 'unsupported'
+  | 'failed'
+
+export interface FrontmostContext {
+  ok: boolean
+  appName: string | null
+  windowTitle: string | null
+  error?: FrontmostContextError
+  /** 提示要不要带「去开设置」的按钮 */
+  needsAccessibility?: boolean
+}
+
+/** 拼成给模型的一句话上下文（界面预览与消息前缀共用这一句，两边不许各写一份） */
+export function formatFrontmostContext(ctx: FrontmostContext): string {
+  if (!ctx.appName && !ctx.windowTitle) return ''
+  return `【当前前台】${ctx.appName ?? '未知应用'}${ctx.windowTitle ? ` · ${ctx.windowTitle}` : ''}`
+}

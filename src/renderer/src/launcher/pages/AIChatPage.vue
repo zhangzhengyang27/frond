@@ -117,6 +117,9 @@
         </div>
       </div>
 
+      <!-- 前台上下文（P-4⑤ 第一层）：默认关闭，只读应用名+窗口标题，不读内容 -->
+      <AIContextToggle v-model:enabled="attachContext" @update:context="contextLine = $event" />
+
       <!-- 输入框 -->
       <div class="ai-input-bar">
         <!-- 内联 :emoji 补全（弹层定位在该容器上方） -->
@@ -145,6 +148,7 @@ import PageFooterBar from './PageFooterBar.vue'
 import AppIcon from '@components/AppIcon.vue'
 import EmojiSuggest from '@components/EmojiSuggest.vue'
 import { parseEmojiTrigger } from '@shared/emoji'
+import AIContextToggle from '../components/AIContextToggle.vue'
 import { formatSmartDate } from '@utils/format'
 
 interface ChatMsg {
@@ -178,6 +182,11 @@ const streamText = ref('')
 const scrollRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLInputElement | null>(null)
 const emojiSuggestRef = ref<{ consumeKey: (e: KeyboardEvent) => boolean } | null>(null)
+
+// 前台上下文（P-4⑤）：默认关闭，用户在本页手动开启；只读应用名+窗口标题。
+// 开关与读取在 AIContextToggle 组件内，这里只保留「是否附带 / 当前上下文」两格。
+const attachContext = ref(false)
+const contextLine = ref('')
 
 const showHistory = ref(false)
 const showPresetMenu = ref(false)
@@ -348,6 +357,16 @@ async function applyPreset(p: Preset): Promise<void> {
   }
 }
 
+/** 统一构造发给主进程的消息：上下文作为 system 前缀，不混进用户可见消息 */
+function buildHistory(): Array<{ role: 'user' | 'assistant' | 'system'; content: string }> {
+  const history: Array<{ role: 'user' | 'assistant' | 'system'; content: string }> =
+    messages.value.map((m) => ({ role: m.role, content: m.content }))
+  if (attachContext.value && contextLine.value) {
+    history.unshift({ role: 'system', content: contextLine.value })
+  }
+  return history
+}
+
 async function send(): Promise<void> {
   const text = input.value.trim()
   if (!text || streaming.value) return
@@ -357,7 +376,7 @@ async function send(): Promise<void> {
   streamText.value = ''
   scrollToBottom()
 
-  const history = messages.value.map((m) => ({ role: m.role, content: m.content }))
+  const history = buildHistory()
   try {
     await window.api.ai.chat(sessionId.value, history)
   } catch {
@@ -412,7 +431,7 @@ function sendInitial(text: string): void {
   streaming.value = true
   streamText.value = ''
   scrollToBottom()
-  const history = messages.value.map((m) => ({ role: m.role, content: m.content }))
+  const history = buildHistory()
   void window.api.ai.chat(sessionId.value, history).catch(() => {
     /* 错误由 stream chunk 传递 */
   })
@@ -453,7 +472,7 @@ async function sendPreset(preset: 'translate' | 'summarize' | 'rewrite'): Promis
   streaming.value = true
   streamText.value = ''
   scrollToBottom()
-  const history = messages.value.map((m) => ({ role: m.role, content: m.content }))
+  const history = buildHistory()
   try {
     await window.api.ai.chat(sessionId.value, history)
   } catch {

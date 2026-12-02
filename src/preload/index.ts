@@ -575,6 +575,12 @@ const api = {
       ipcRenderer.on('launcher:firstparty:open', l as never)
       return () => ipcRenderer.removeListener('launcher:firstparty:open', l as never)
     },
+    /** B1 系统级划词：主进程捕获到选中文本后交给胶囊，由 AI 页发起解释 */
+    onSelectionAI: (cb: (payload: { text: string }) => void): (() => void) => {
+      const l = (_e: unknown, payload: { text: string }): void => cb(payload)
+      ipcRenderer.on('launcher:selection-ai', l as never)
+      return () => ipcRenderer.removeListener('launcher:selection-ai', l as never)
+    },
     /** 独立模块窗已接管某路由（主窗口若正显示同路由应让位回 Hub） */
     onAppRouteTaken: (cb: (payload: { path: string }) => void): (() => void) => {
       const l = (_e: unknown, payload: { path: string }): void => cb(payload)
@@ -609,6 +615,9 @@ const api = {
     /** 截图热键（默认 ⌥⇧S）；传 '' 表示关闭 */
     hotkeysSetScreenshot: (accelerator: string) =>
       typedInvoke('launcher:hotkeys:setScreenshot', { accelerator }),
+    /** 划词 Quick AI 热键（默认 ⌘⇧Space）；传 '' 表示关闭 */
+    hotkeysSetSelectionAI: (accelerator: string) =>
+      typedInvoke('launcher:hotkeys:setSelectionAI', { accelerator }),
     hotkeysSetCommand: (accelerator: string, spec: CommandHotkeySpec | null) =>
       typedInvoke('launcher:hotkeys:setCommand', { accelerator, spec }),
     /** 两段式直达（主热键后按住修饰键再按字母） */
@@ -751,6 +760,8 @@ const api = {
     getConfig: () => typedInvoke('ai:getConfig'),
     setConfig: (patch: IpcRequest<'ai:setConfig'>['patch']) => typedInvoke('ai:setConfig', { patch }),
     isConfigured: () => typedInvoke('ai:isConfigured'),
+    /** 前台上下文（P-4⑤ 第一层）：只读应用名+窗口标题，开关在 AI 页 */
+    getFrontmostContext: () => typedInvoke('ai:frontmostContext'),
     /** BYOM：探测当前端点并拉模型列表（P-4①） */
     listModels: () => typedInvoke('ai:listModels'),
     /** MCP 客户端最小面（P-4②）：连接只认已存配置的 id */

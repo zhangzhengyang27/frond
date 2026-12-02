@@ -215,3 +215,36 @@ export function addDocumentListener(
   document.addEventListener(type, handler, opts)
   registry.push(() => document.removeEventListener(type, handler, opts))
 }
+
+/** 时长标签 → 分钟（创建表单的四个预设 + 编辑态现造的任意「N 分钟/N 小时」） */
+export function parseDurationMinutes(label: string): number {
+  const minutes = /^(\d+)\s*分钟$/.exec(label)
+  if (minutes) return Number(minutes[1])
+  const hours = /^(\d+)\s*小时$/.exec(label)
+  if (hours) return Number(hours[1]) * 60
+  return 60
+}
+
+/** 表单值 → 事件三要素；标题/日期/时间不合法返回 null（留在表单） */
+export function parseEventFormValues(
+  values: Record<string, string | boolean>
+): { title: string; startMs: number; endMs: number } | null {
+  const title = String(values.title ?? '').trim()
+  const date = String(values.date ?? '').trim()
+  const time = String(values.time ?? '').trim()
+  const durationLabel = String(values.duration ?? '1 小时')
+  if (!title || !date) return null
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  const timeMatch = /^(\d{1,2}):(\d{2})$/.exec(time)
+  if (!dateMatch || !timeMatch) return null
+  const start = new Date(
+    Number(dateMatch[1]),
+    Number(dateMatch[2]) - 1,
+    Number(dateMatch[3]),
+    Number(timeMatch[1]),
+    Number(timeMatch[2])
+  )
+  if (Number.isNaN(start.getTime())) return null
+  const minutes = parseDurationMinutes(durationLabel)
+  return { title, startMs: start.getTime(), endMs: start.getTime() + minutes * 60 * 1000 }
+}

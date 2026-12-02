@@ -43,41 +43,15 @@
     <!-- 插件 showHud 轻提示（spec 3.3）：plugapi:hud → launcher:plugin-hud → 此处 1.5s 淡出 -->
     <PluginHud ref="pluginHud" />
 
-    <!-- 结果级动作面板（M1.2 → I4 Raycast 化）：⌘K 呼出，右锚定浮层 + 底部过滤框 -->
-    <div v-if="actionPanelEntry" class="launcher-actions" data-testid="action-panel">
-      <div class="launcher-actions-title">{{ actionPanelEntry.title }}</div>
-      <div class="launcher-actions-list" role="listbox" aria-label="可用动作">
-        <div
-          v-for="(act, i) in filteredPanelActions"
-          :key="act.id"
-          class="launcher-action"
-          role="option"
-          :aria-selected="i === actionIndex"
-          :class="{ selected: i === actionIndex }"
-          @mouseenter="actionIndex = i"
-          @mousedown.prevent="act.run()"
-        >
-          <AppIcon :icon="act.icon" :size="14" class="launcher-action-icon" />
-          <span class="launcher-action-label">{{ act.label }}</span>
-          <!-- 键帽只由真实绑定生成：声明了 key 用 prettyKey，否则仅主动作的 ↵ -->
-          <kbd v-if="act.key || act.hint" class="launcher-action-keys">{{
-            act.key ? prettyKey(act.key) : act.hint
-          }}</kbd>
-        </div>
-        <div v-if="filteredPanelActions.length === 0" class="launcher-actions-empty">
-          没有匹配的动作
-        </div>
-      </div>
-      <input
-        ref="actionFilterRef"
-        v-model="actionFilter"
-        class="launcher-actions-filter"
-        type="text"
-        placeholder="搜索动作…"
-        spellcheck="false"
-        @keydown="onActionFilterKeydown"
-      />
-    </div>
+    <!-- 结果级动作面板（M1.2 → I4 Raycast 化）：C3 第三刀抽成组件 -->
+    <ActionPanel
+      v-if="actionPanelEntry"
+      v-model:action-index="actionIndex"
+      v-model:filter="actionFilter"
+      :title="actionPanelEntry.title"
+      :actions="filteredPanelActions"
+      @close="closeActionPanel"
+    />
 
     <!-- 内联页与插件的声明式视图：由注册表挑「这一次渲染谁」（P-2④）。
          以前这里是 24 节 v-if/v-else-if 硬链——加页面时漏一节只是一片空白，类型管不到；
@@ -91,133 +65,34 @@
       v-on="activeView.on"
     />
 
-    <div
+    <ResultsPane
       v-else-if="!pluginState.open && !compactIdle && !argModeOn && results.length > 0"
-      class="launcher-body"
-    >
-      <div
-        id="launcher-result-list"
-        class="launcher-results"
-        role="listbox"
-        aria-label="搜索结果"
-        :class="{ 'has-detail': currentDetail || detailLoading }"
-      >
-        <template v-for="group in resultGroups" :key="group.label">
-          <div class="launcher-section-label">{{ group.label }}</div>
-          <div
-            v-for="slotItem in group.items"
-            :id="`launcher-opt-${slotItem.index}`"
-            :key="slotItem.item.entry.key"
-            class="launcher-result"
-            :data-index="slotItem.index"
-            role="option"
-            :aria-selected="slotItem.index === selectedIndex"
-            :class="{ selected: slotItem.index === selectedIndex }"
-            @mouseenter="selectedIndex = slotItem.index"
-            @mousedown.prevent="runEntry(slotItem.item.entry)"
-          >
-            <div class="launcher-result-icon" :style="{ background: iconBg(slotItem.item.entry) }">
-              <img
-                v-if="faviconOf(slotItem.item.entry)"
-                class="launcher-result-favicon"
-                :src="`image://${encodeURI(faviconOf(slotItem.item.entry) ?? '')}`"
-                alt=""
-              />
-              <AppIcon
-                v-else
-                :icon="slotItem.item.entry.icon"
-                :size="16"
-                class="launcher-result-icon-svg"
-              />
-            </div>
-            <div class="launcher-result-text">
-              <div class="launcher-result-title">
-                <template v-if="highlightParts(slotItem.item)"
-                  >{{ highlightParts(slotItem.item)!.before
-                  }}<span class="hl">{{ highlightParts(slotItem.item)!.hit }}</span
-                  >{{ highlightParts(slotItem.item)!.after }}
-                </template>
-                <template v-else>{{ slotItem.item.entry.title }}</template>
-                <span v-if="slotItem.item.entry.subtitle" class="launcher-result-subtitle">{{
-                  slotItem.item.entry.subtitle
-                }}</span>
-              </div>
-            </div>
-            <div class="launcher-result-meta">
-              <span v-if="slotItem.item.entry.badge" class="launcher-result-badge">{{
-                slotItem.item.entry.badge
-              }}</span>
-              <!-- 数字徽标只发前 10 条（V3：Raycast 语义，1-9 + 0） -->
-              <span v-if="slotItem.index < 10" class="launcher-result-quick">{{
-                slotItem.index < 9 ? slotItem.index + 1 : 0
-              }}</span>
-            </div>
-          </div>
-        </template>
-      </div>
-      <!-- 右侧详情面板（Raycast List-Detail） -->
-      <div
-        v-if="currentDetail"
-        class="launcher-detail"
-        data-testid="detail-panel"
-        role="region"
-        aria-label="详情"
-        aria-live="polite"
-      >
-        <DetailPanel
-          :title="currentDetail.title"
-          :content="currentDetail.content"
-          :format="currentDetail.format"
-        />
-      </div>
-      <!-- 异步详情占位：宽度先占住，避免内容到达时结果列表跳一下 -->
-      <div v-else-if="detailLoading" class="launcher-detail" data-testid="detail-loading">
-        <div class="launcher-detail-loading-text">读取详情…</div>
-      </div>
-    </div>
+      v-model:selected-index="selectedIndex"
+      :groups="resultGroups"
+      :detail="currentDetail"
+      :detail-loading="detailLoading"
+      :icon-bg="iconBg"
+      :favicon-of="faviconOf"
+      :highlight-parts="highlightParts"
+      @run="runEntry"
+    />
 
-    <div v-else-if="query && !pluginState.open" class="launcher-empty">
-      <div class="launcher-empty-text">没有找到「{{ query }}」相关结果</div>
-      <div class="launcher-fallback-list">
-        <div
-          v-for="(cmd, i) in fallbackCommands"
-          :key="cmd.id"
-          class="launcher-fallback-item"
-          :class="{
-            selected: i === fallbackSelectedIndex,
-            'ai-emphasis': cmd.id === 'fallback:ai'
-          }"
-          @mouseenter="fallbackSelectedIndex = i"
-          @mousedown.prevent="runFallbackCommand(cmd)"
-        >
-          <AppIcon :icon="cmd.icon" :size="16" class="launcher-fallback-icon" />
-          <div class="launcher-fallback-text">
-            <div class="launcher-fallback-title">{{ cmd.title }}</div>
-            <div class="launcher-fallback-subtitle">{{ cmd.subtitle }}</div>
-          </div>
-          <span v-if="cmd.badge" class="launcher-fallback-badge">{{ cmd.badge }}</span>
-        </div>
-      </div>
-    </div>
+    <EmptyState
+      v-else-if="query && !pluginState.open"
+      v-model:selected-index="fallbackSelectedIndex"
+      :query="query"
+      :commands="fallbackCommands"
+      @run="runFallbackCommand"
+    />
 
-    <!-- 底部动作栏（B1 → V4 Raycast 化）：左图标按钮，右侧「主动作 ↵ / Actions ⌘K」 -->
-    <div v-if="!firstPartyPage && !pluginState.open" class="launcher-footer">
-      <button
-        class="launcher-footer-menu"
-        title="快捷键（?）"
-        @mousedown.prevent="showShortcuts = true"
-      >
-        <AppIcon icon="menu-line" :size="16" />
-      </button>
-      <div class="launcher-footer-actions">
-        <button class="launcher-footer-btn" @mousedown.prevent="runSelected">
-          <kbd>↵</kbd> {{ primaryLabel }}
-        </button>
-        <button class="launcher-footer-btn" @mousedown.prevent="toggleActionPanel">
-          <kbd>⌘K</kbd> 动作
-        </button>
-      </div>
-    </div>
+    <!-- 底部动作栏（B1 → V4 Raycast 化）：C3 第三刀抽成组件 -->
+    <CapsuleFooter
+      v-if="!firstPartyPage && !pluginState.open"
+      :primary-label="primaryLabel"
+      @shortcuts="showShortcuts = true"
+      @run="runSelected"
+      @actions="toggleActionPanel"
+    />
 
     <!-- 快捷键速查面板（阶段5.3）；C3 第一刀抽成组件 -->
     <ShortcutsPanel :visible="showShortcuts" @close="showShortcuts = false" />
@@ -245,14 +120,13 @@
  * - useActionPanel        结果级 ⌘K 动作面板
  * 模板中的内联页分发与结果列表保持内联（拆子组件见后续批次）。
  */
-import { computed, onMounted, onUnmounted, ref, nextTick, watch } from 'vue'
+import { computed, onMounted, ref, nextTick, watch } from 'vue'
 import AppIcon from '@components/AppIcon.vue'
 import LauncherSearchBar from './LauncherSearchBar.vue'
-import { FIRST_PARTY_COMMANDS, type CommandEntry, type FirstPartyPage } from '@shared/commands'
+import type { CommandEntry, FirstPartyPage } from '@shared/commands'
 import { normalizeWithMap, type ScoredEntry } from '@shared/search'
 import {
   normalizePopToRootMode,
-  shouldPopToRootOnShow,
   type PopToRootMode
 } from '@shared/popToRoot'
 import {
@@ -266,11 +140,10 @@ import { executeCommand } from '@renderer/utils/commandRunner'
 import DetailPanel from './components/DetailPanel.vue'
 import PluginHud from './components/PluginHud.vue'
 import {
-  addDocumentListener,
-  addWindowListener,
   digitToIndex,
-  fileEntryFromKey,
   groupResultsForDisplay,
+  parseDurationMinutes,
+  parseEventFormValues,
   primaryActionLabel
 } from './composables/launcherInteractions'
 import {
@@ -284,19 +157,30 @@ import { usePluginArgLaunch } from './composables/usePluginArgLaunch'
 import { useQuicklinkArgLaunch } from './composables/useQuicklinkArgLaunch'
 import { useAiLaunch } from './composables/useAiLaunch'
 import { useEntryRunner } from './composables/useEntryRunner'
+import { useLauncherSuggestions } from './composables/useLauncherSuggestions'
+import { useLauncherIpc } from './composables/useLauncherIpc'
+import { usePomodoroDigest } from './composables/usePomodoroDigest'
+import { useCapsuleKeyboard } from './composables/useCapsuleKeyboard'
+import { useCapsuleLifecycle } from './composables/useCapsuleLifecycle'
+import { useFallbackRunner } from './composables/useFallbackRunner'
+import { useQuicklinkForm } from './composables/useQuicklinkForm'
 import { buildSelectionAsk, type SelectionAiActionId } from '@shared/aiAsk'
 import ShortcutsPanel from './components/ShortcutsPanel.vue'
+import CapsuleFooter from './components/CapsuleFooter.vue'
+import EmptyState from './components/EmptyState.vue'
+import ActionPanel from './components/ActionPanel.vue'
+import ResultsPane from './components/ResultsPane.vue'
 import SelectionActionPanel from './components/SelectionActionPanel.vue'
 import { useArgSlots } from './composables/useArgSlots'
 import type { KindFilter } from './pages/clipboardLogic'
 import { useSearchHistoryNav } from './composables/useSearchHistoryNav'
 import { useIdleWatcher } from './composables/useIdleWatcher'
-import { useCommandSources, moduleToEntry } from './composables/useCommandSources'
+import { useCommandSources } from './composables/useCommandSources'
 import { pickPageView, type LauncherViewCtx } from './composables/launcherPageViews'
 import { useUnifiedSearch } from './composables/useUnifiedSearch'
 import { useActionPanel } from './composables/useActionPanel'
 import { useCapsuleAppearance } from './composables/useCapsuleAppearance'
-import { isReservedCombo, prettyKey, resolveModifierAction } from './composables/modifierKeys'
+import { prettyKey } from './composables/modifierKeys'
 import { DetailToken, detailKind } from './composables/detailLogic'
 import type { CommandDetail } from '@shared/commandRegistry'
 import type { PluginListItem, PluginFormNode } from '@shared/plugin-protocol'
@@ -430,144 +314,12 @@ const {
   entries
 } = useCommandSources(undefined, () => rerunSearch())
 
-/** 空态建议：固定动作 + 最近使用 + 收藏（按 key 去重） */
-const suggestions = ref<ScoredEntry[]>([])
-
-/** 空态置顶「下一个会议」愿意等多久（超了就先上固定建议，见 refreshSuggestions） */
-const MEETING_WAIT_MS = 400
-
-/** 下一个会议条目（V4 P0-1 批次4：Raycast 空态「next event」对齐）。
- *  仅在有可入会链接时展示；未授权/非 mac/查询失败静默无条目。 */
-async function fetchNextMeetingEntry(): Promise<CommandEntry | null> {
-  try {
-    const { auth, next } = await window.api.calendar.next()
-    if (auth !== 'authorized' || !next?.meeting) return null
-    const start = new Date(next.startMs)
-    const hm = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`
-    return {
-      key: 'cal:next',
-      icon: 'calendar-line',
-      title: `${hm} ${next.title}`,
-      subtitle: `日程 · ${next.meeting.provider}`,
-      badge: '会议',
-      action: { type: 'openUrl', url: next.meeting.url }
-    }
-  } catch {
-    return null
-  }
-}
-
-/** 置顶剪贴板条目（P-3 空态上下文第二批）：走主进程投影（filter+截断在主进程内，
- *  不把含解密全文的整份历史拉过 IPC——审查 Important #2，对齐 B53-3a 口径）。 */
-async function fetchPinnedClipEntries(limit: number): Promise<CommandEntry[]> {
-  try {
-    const items = (await window.api.clipHist.listPinned(limit)) as Array<{
-      id: string
-      kind: 'text' | 'image' | 'files' | 'link'
-      title: string
-    }>
-    return items.map((it): CommandEntry => ({
-      key: `clip:${it.id}`,
-      icon: it.kind === 'image' ? 'image-line' : 'clipboard-line',
-      title: it.title || (it.kind === 'image' ? '图片' : '剪贴板'),
-      subtitle: '剪贴板 · 置顶',
-      badge: '剪贴板',
-      action: { type: 'clipboardItem', id: it.id }
-    }))
-  } catch {
-    return []
-  }
-}
-
-async function refreshSuggestions(): Promise<void> {
-  const seen = new Set<string>()
-  const list: CommandEntry[] = []
-  // 下一个会议置顶（Raycast 空态对齐）。**不能无限等它**：EventKit 首次授权/慢查询时
-  // 这一路会挂住，整个空态就成了空白面板（e2e 实测 25s 采不到一行）。
-  // 400ms 拿不到就先上固定建议，下一次唤起/查询自然会再补——少一行会议比一屏空白好。
-  const meeting = await Promise.race([
-    fetchNextMeetingEntry(),
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), MEETING_WAIT_MS))
-  ])
-  if (meeting) {
-    seen.add(meeting.key)
-    list.push(meeting)
-  }
-  // 置顶剪贴板（P-3 空态上下文）：与会更同款限时竞速——cliphist:list 是主进程内存读，
-  // 通常远快于 400ms，但万一挂住同样不许拖空白整屏
-  const pinnedClips = await Promise.race([
-    fetchPinnedClipEntries(3),
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), MEETING_WAIT_MS))
-  ])
-  for (const e of pinnedClips ?? []) {
-    if (!seen.has(e.key)) {
-      seen.add(e.key)
-      list.push(e)
-    }
-  }
-  // 固定命令：第一方内联页（Raycast 根态建议）
-  for (const entry of FIRST_PARTY_COMMANDS) {
-    if (!seen.has(entry.key)) {
-      seen.add(entry.key)
-      list.push(entry)
-    }
-  }
-  try {
-    const [recentIds, favIds] = await Promise.all([
-      // frecency 全类型后记录含 app:/syscmd: 等非模块 key：多取一些，
-      // 只让能映射成模块条目的前 6 个占用建议位
-      window.api.usage.getRecent(20),
-      window.api.usage.getFavorites()
-    ])
-    // 同一份数据供查询态置顶用（refreshSuggestions 在 onShown 里会重跑）
-    favoriteKeys.value = favIds
-    let recentTaken = 0
-    for (const raw of recentIds) {
-      if (recentTaken >= 6) break
-      // P-3 frecency 全类型：app/plugin 等同步条目直接在全量条目里反查；文件 key
-      // 从路径合成条目；clip:/snip: 展示数据不在本进程，防悬空跳过（置顶剪贴板
-      // 已走上面的专用段，不靠 usage 反查）
-      const e =
-        entries.value.find((x) => x.key === raw) ?? moduleToEntry(raw) ?? fileEntryFromKey(raw)
-      if (!e || seen.has(e.key)) continue
-      seen.add(e.key)
-      list.push(e)
-      recentTaken++
-    }
-    for (const raw of favIds) {
-      // key 可以是任意条目类型（app:/quicklink:/firstparty:…）：先在当前全量条目里解析，
-      // 解析不到（应用卸载、快捷链接删除）才跳过。moduleToEntry 兜住历史上的模块 key 形态。
-      const e = entries.value.find((x) => x.key === raw) ?? moduleToEntry(raw)
-      if (!e || seen.has(e.key)) continue
-      seen.add(e.key)
-      list.push(e)
-    }
-  } catch {
-    /* 使用记录读取失败时仅展示固定动作 */
-  }
-  // P2-9：最近搜索历史（最多 5 条，排在固定动作之后）
-  try {
-    const history = await window.api.searchHistory.get()
-    historyCache.value = history // B1：↑ 恢复搜索历史用（最新在前）
-    for (const q of history.slice(0, 5)) {
-      const key = `history:${q}`
-      if (!seen.has(key)) {
-        seen.add(key)
-        list.push({
-          key,
-          icon: 'history-line',
-          title: q,
-          subtitle: '最近搜索',
-          badge: '最近搜索',
-          action: { type: 'searchQuery', query: q }
-        })
-      }
-    }
-  } catch {
-    /* 搜索历史读取失败不阻塞 */
-  }
-  suggestions.value = list.slice(0, 10).map((entry) => ({ entry, highlight: null, score: 0 }))
-}
+/** 空态建议抽在 composables/useLauncherSuggestions.ts（C3 第三刀） */
+const { suggestions, refreshSuggestions } = useLauncherSuggestions({
+  entries,
+  favoriteKeys,
+  historyCache
+})
 
 /** 使用统计（排序自学习，维度 1）：频次 × 新近混合加权，与 ⌘K 面板共用 */
 const { refresh: refreshRecentUsage, boost: usageBoost } = useUsageBoost()
@@ -797,6 +549,8 @@ const { aiReady, refreshAiReady, askAIWithText, askAIWithQuery, askAIAbout } = u
 })
 
 /** C3 第二刀：执行接线抽在 composables/useEntryRunner.ts；必须先于 useActionPanel */
+const { buildPomodoroDigest } = usePomodoroDigest()
+
 const { runEntry } = useEntryRunner({
   query,
   pageStack,
@@ -831,7 +585,6 @@ const { actionPanelEntry, actionIndex, panelActions, actionsFor, toggleActionPan
 
 /** I4 动作面板过滤：底部过滤框词 → 过滤动作列表（Raycast ActionPanel 底部搜索语义） */
 const actionFilter = ref('')
-const actionFilterRef = ref<HTMLInputElement | null>(null)
 const filteredPanelActions = computed(() => {
   const kw = actionFilter.value.trim().toLowerCase()
   if (!kw) return panelActions.value
@@ -840,37 +593,14 @@ const filteredPanelActions = computed(() => {
 watch(actionFilter, () => {
   actionIndex.value = 0
 })
-// 面板打开时清空过滤并把焦点交给过滤框（Raycast 行为：呼出即可键入过滤）
-watch(actionPanelEntry, (entry) => {
+// 面板打开时清空过滤（Raycast 行为：呼出即可键入过滤；聚焦在 ActionPanel 挂载时做）
+watch(actionPanelEntry, () => {
   actionFilter.value = ''
-  if (entry) {
-    void nextTick(() => actionFilterRef.value?.focus())
-  }
 })
 
-/** 动作面板过滤框键盘：↑↓ 选择 / ↵ 执行 / Esc 关面板回主输入框 */
-function onActionFilterKeydown(e: KeyboardEvent): void {
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    e.preventDefault()
-    const count = filteredPanelActions.value.length
-    if (count === 0) return
-    actionIndex.value =
-      e.key === 'ArrowDown'
-        ? Math.min(actionIndex.value + 1, count - 1)
-        : Math.max(actionIndex.value - 1, 0)
-    return
-  }
-  if (e.key === 'Enter') {
-    e.preventDefault()
-    filteredPanelActions.value[actionIndex.value]?.run()
-    return
-  }
-  if (e.key === 'Escape') {
-    e.preventDefault()
-    e.stopPropagation()
-    actionPanelEntry.value = null
-    searchBarRef.value?.focus()
-  }
+function closeActionPanel(): void {
+  actionPanelEntry.value = null
+  searchBarRef.value?.focus()
 }
 
 /** Raycast 式分区（V5）：根态「建议」；查询态拆「结果/文件」。纯函数见 launcherInteractions。 */
@@ -904,34 +634,8 @@ function handleDigitShortcut(e: KeyboardEvent): void {
   void runEntry(item.entry)
 }
 
-/** 执行兜底命令 */
-function runFallbackCommand(cmd: FallbackCommand): void {
-  const action = cmd.action
-  if (action.type === 'firstParty') {
-    pushPage(action.page as FirstPartyPage)
-    if (action.query) {
-      if (action.page === 'ai') {
-        // Quick AI 兜底：把当前搜索词交给 AI 页自动发送（一次直达）
-        query.value = ''
-        void nextTick(() => {
-          const page = pageRef.value as unknown as { queueInitial?: (text: string) => void } | null
-          page?.queueInitial?.(action.query as string)
-        })
-      } else {
-        query.value = action.query
-      }
-    }
-  } else if (action.type === 'searchFiles') {
-    pushPage('files')
-    query.value = action.query
-  } else if (action.type === 'openUrl') {
-    void window.api.system.openExternal(action.url)
-    hideWindow()
-  } else if (action.type === 'copyText') {
-    navigator.clipboard.writeText(action.text).catch(() => {})
-    hideWindow()
-  }
-}
+/** 兜底命令执行抽在 composables/useFallbackRunner.ts（C3 第三刀） */
+const { runFallbackCommand } = useFallbackRunner({ pushPage, query, pageRef, hideWindow })
 
 // 输入变化：选中复位 + debounce 触发统一搜索；
 // 用户键入（非历史导航回填）即退出历史导航（B1 ↑ 恢复搜索历史）
@@ -981,6 +685,47 @@ async function runSelected(): Promise<void> {
   if (item) await runEntry(item.entry)
 }
 
+/** 生命周期小动作抽在 composables/useCapsuleLifecycle.ts（C3 第三刀） */
+const { onEscape, onInput, onSnippetCopied } = useCapsuleLifecycle({
+  argTarget,
+  exitArgSlots,
+  pluginState,
+  firstPartyPage,
+  popPage,
+  searchBarRef,
+  hideWindow,
+  noteActivity,
+  query
+})
+
+/** 键盘分发抽在 composables/useCapsuleKeyboard.ts（C3 第三刀） */
+const { onKeydown } = useCapsuleKeyboard({
+  actionPanelEntry,
+  actionIndex,
+  filteredPanelActions,
+  searchBarRef,
+  firstPartyPage,
+  pageRef,
+  onEscape,
+  pluginState,
+  declaredList,
+  results,
+  selectedIndex,
+  actionsFor,
+  runEntry,
+  askAIWithQuery,
+  showShortcuts,
+  query,
+  historyNavActive,
+  enterHistoryNav,
+  stepHistoryNav,
+  fallbackCommands,
+  fallbackSelectedIndex,
+  runFallbackCommand,
+  moveSelection,
+  runSelected
+})
+
 /** React 表单提交（#11 M2）：值回传插件 onSubmit；胶囊保持可见（插件可再 renderView） */
 async function submitPluginForm(values: Record<string, string | boolean>): Promise<void> {
   const form = pluginForm.value
@@ -1002,38 +747,8 @@ function editScheduleEvent(item: unknown): void {
   pushPage('eventform')
 }
 
-/** 时长标签 → 分钟（创建表单的四个预设 + 编辑态现造的任意「N 分钟/N 小时」） */
-function parseDurationMinutes(label: string): number {
-  const minutes = /^(\d+)\s*分钟$/.exec(label)
-  if (minutes) return Number(minutes[1])
-  const hours = /^(\d+)\s*小时$/.exec(label)
-  if (hours) return Number(hours[1]) * 60
-  return 60
-}
-
-/** 表单值 → 事件三要素；标题/日期/时间不合法返回 null（留在表单） */
-function parseEventFormValues(
-  values: Record<string, string | boolean>
-): { title: string; startMs: number; endMs: number } | null {
-  const title = String(values.title ?? '').trim()
-  const date = String(values.date ?? '').trim()
-  const time = String(values.time ?? '').trim()
-  const durationLabel = String(values.duration ?? '1 小时')
-  if (!title || !date) return null
-  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
-  const timeMatch = /^(\d{1,2}):(\d{2})$/.exec(time)
-  if (!dateMatch || !timeMatch) return null
-  const start = new Date(
-    Number(dateMatch[1]),
-    Number(dateMatch[2]) - 1,
-    Number(dateMatch[3]),
-    Number(timeMatch[1]),
-    Number(timeMatch[2])
-  )
-  if (Number.isNaN(start.getTime())) return null
-  const minutes = parseDurationMinutes(durationLabel)
-  return { title, startMs: start.getTime(), endMs: start.getTime() + minutes * 60 * 1000 }
-}
+/** Quicklink 表单提交抽在 composables/useQuicklinkForm.ts（C3 第三刀） */
+const { saveQuicklinkForm } = useQuicklinkForm({ loadDynamicCommands, popPage, query })
 
 /** 事件表单提交：编辑态走 updateEvent，创建态走 createEvent（主进程失败时弹系统通知） */
 async function submitEventForm(values: Record<string, string | boolean>): Promise<void> {
@@ -1100,276 +815,12 @@ const viewCtx: LauncherViewCtx = {
 const activeView = computed(() => pickPageView(firstPartyPage.value, viewCtx))
 
 /** 键盘集中分发：ESC 三段式归胶囊；内联页打开时其余按键先交给页面；否则走根列表 */
-function onKeydown(e: KeyboardEvent): void {
-  // IME 组合态（中文输入法选拼音）：↑↓/Tab/Esc 是输入法自身的按键语义，
-  // 全部放行——否则 ↑ 选候选词会触发历史导航回填、打断组合（中文用户高频路径）
-  if (e.isComposing || e.keyCode === 229) return
-  if (e.key === 'Escape') {
-    e.preventDefault()
-    // 动作面板打开时 ESC 只关面板
-    if (actionPanelEntry.value) {
-      actionPanelEntry.value = null
-      searchBarRef.value?.focus()
-      return
-    }
-    // 内联页先处理自己的 ESC 语义（如插件中心的「取消卸载确认」），
-    // 不消费才落到 popPage——否则页内确认态永远收不到 ESC
-    if (firstPartyPage.value && pageRef.value?.handleKey?.(e)) {
-      return
-    }
-    onEscape()
-    return
-  }
-  if (firstPartyPage.value) {
-    if (pageRef.value?.handleKey?.(e)) {
-      e.preventDefault()
-      e.stopPropagation()
-    }
-    return
-  }
-  // 插件已打开（传统模式，未提交 declaredList）：插件视图覆盖根结果列表，
-  // 按键不应再作用于被遮挡的列表（否则 ⌘K/↑↓ 移动的是看不见的选中项）
-  if (pluginState.value.open && !declaredList.value) {
-    // 仅保留 ESC 的归胶囊职责（上方已处理）；其余按键交给插件副输入框
-    return
-  }
-  // 声明式插件列表（M3.1）：↑↓/Enter/⌘数字 交给原生渲染的列表；
-  // 字符输入不拦截，继续作为插件副输入框
-  if (pluginState.value.open && declaredList.value) {
-    if (pageRef.value?.handleKey?.(e)) {
-      e.preventDefault()
-      e.stopPropagation()
-    }
-    return
-  }
-  // P-1.2：修饰键二级动作直触（⌘⌫ 在 Finder 中显示 / ⌘⇧C 复制路径 / ⌘⇧V 粘贴回前台）。
-  // 取「当前高亮条目」的动作集而非面板状态——面板没打开也要能按；键位由 PanelAction.key
-  // 声明，命中判定在 modifierKeys.ts（纯函数，可单测）
-  const modifierTarget = results.value[selectedIndex.value]?.entry ?? null
-  const modifierHit = resolveModifierAction(actionsFor(modifierTarget), e)
-  if (modifierHit) {
-    e.preventDefault()
-    e.stopPropagation()
-    modifierHit.run()
-    return
-  }
-  if (isReservedCombo(e)) {
-    // 当前行没有这个动作，但组合已被占用：吞掉，别让它清掉查询词
-    e.preventDefault()
-  }
-  // ⌘K：对选中结果呼出动作面板（M1.2）
-  if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
-    e.preventDefault()
-    const item = results.value[selectedIndex.value]
-    if (item) {
-      actionPanelEntry.value = item.entry
-      actionIndex.value = 0
-    }
-    return
-  }
-  // 阶段5.2：⌘1-9 快捷执行对应位置的结果（Raycast 风格）
-  if (e.metaKey && /^[1-9]$/.test(e.key)) {
-    const index = parseInt(e.key) - 1
-    const item = results.value[index]
-    if (item) {
-      e.preventDefault()
-      selectedIndex.value = index
-      void runEntry(item.entry)
-    }
-    return
-  }
-  // B1 · Tab Quick AI：输入框聚焦（本 handler 绑定于输入框）且非插件态、
-  // 非速查面板态时，Tab 进入 AI 页并自动发送当前 query（复用兜底「询问 AI」
-  // 的 queueInitial 排队）。速查面板打开时不拦截——否则 overlay 叠 AI 页成脏状态
-  if (
-    e.key === 'Tab' &&
-    !e.metaKey &&
-    !e.ctrlKey &&
-    !e.altKey &&
-    !pluginState.value.open &&
-    !firstPartyPage.value &&
-    !actionPanelEntry.value &&
-    !showShortcuts.value
-  ) {
-    e.preventDefault()
-    askAIWithQuery()
-    return
-  }
-  if (actionPanelEntry.value) {
-    const actions = filteredPanelActions.value
-    if (actions.length === 0) return
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      actionIndex.value = Math.min(actionIndex.value + 1, actions.length - 1)
-      return
-    }
-    if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      actionIndex.value = Math.max(actionIndex.value - 1, 0)
-      return
-    }
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      actions[actionIndex.value]?.run()
-      return
-    }
-    return
-  }
-  // B1 · 搜索历史 ↑ 恢复：空查询按 ↑ 回填最近搜索词；激活后 ↑/↓ 循环导航。
-  // 仅根列表态生效（插件/内联页/动作面板已在上方分支 return 或被排除）。
-  // 无历史时不消费 ↑，保持原有「绕到列表末项」行为
-  if (!pluginState.value.open && !firstPartyPage.value && !actionPanelEntry.value) {
-    if (e.key === 'ArrowUp' && !query.value.trim() && !historyNavActive.value) {
-      if (enterHistoryNav()) {
-        e.preventDefault()
-        return
-      }
-      // fallthrough：历史为空，交给下方通用 ↑ 导航
-    } else if (historyNavActive.value && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-      e.preventDefault()
-      stepHistoryNav(e.key === 'ArrowUp' ? 'up' : 'down')
-      return
-    }
-  }
-  // Fallback Commands：搜索无结果时用 ↑↓ 导航兜底命令，Enter 执行
-  const showFallback =
-    query.value.trim() &&
-    results.value.length === 0 &&
-    !pluginState.value.open &&
-    !firstPartyPage.value
-  if (showFallback && fallbackCommands.value.length > 0) {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      fallbackSelectedIndex.value = Math.min(
-        fallbackSelectedIndex.value + 1,
-        fallbackCommands.value.length - 1
-      )
-      return
-    }
-    if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      fallbackSelectedIndex.value = Math.max(fallbackSelectedIndex.value - 1, 0)
-      return
-    }
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      const cmd = fallbackCommands.value[fallbackSelectedIndex.value]
-      if (cmd) runFallbackCommand(cmd)
-      return
-    }
-  }
-  if (e.key === 'ArrowDown') {
-    e.preventDefault()
-    moveSelection(1)
-    return
-  }
-  if (e.key === 'ArrowUp') {
-    e.preventDefault()
-    moveSelection(-1)
-    return
-  }
-  if (e.key === 'Enter') {
-    e.preventDefault()
-    void runSelected()
-    return
-  }
-  // 阶段5.3：? 键显示快捷键速查面板
-  if (e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey) {
-    e.preventDefault()
-    showShortcuts.value = !showShortcuts.value
-    return
-  }
-}
-
-/** 片段复制完成 → 反馈后收起胶囊（Raycast 的 copy-then-close） */
-function onSnippetCopied(title: string): void {
-  if (!title) return
-  hideWindow()
-}
-
-/** Quicklink 表单提交（M5.2 Form 基元）：保存后提示并返回 */
-async function saveQuicklinkForm(values: Record<string, string | boolean>): Promise<void> {
-  const name = String(values.name ?? '').trim()
-  const url = String(values.url ?? '').trim()
-  if (!name || !/^https?:\/\//.test(url)) {
-    // 校验失败：留在表单（焦点本就在表单字段，用户可直接修正）
-    return
-  }
-  try {
-    const list = (await window.api.launcher.quicklinksList()) as Array<{
-      id: string
-      name: string
-      url: string
-    }>
-    list.push({ id: `ql-${Date.now().toString(36)}`, name, url })
-    await window.api.launcher.quicklinksSave(list)
-    await loadDynamicCommands()
-    popPage()
-    query.value = name // 搜出刚添加的链接（Raycast 提交后可见结果）
-  } catch {
-    /* 保存失败留在表单 */
-  }
-}
-
-/** 搜索框输入：插件打开时转发 SubInputChange；键入重置 Pop to Root 计时（IME 兜底） */
-function onInput(): void {
-  noteActivity()
-  if (pluginState.value.open) {
-    window.api.launcher.input(query.value)
-  }
-}
-
-/** 番茄钟日报数据聚合（V4 批次5）：今日 trend + 项目分布 → AI 提示词；无数据返回 null */
-async function buildPomodoroDigest(): Promise<string | null> {
-  try {
-    const [trend, dist] = await Promise.all([
-      window.api.pomodoro.stats.getDailyTrend(1),
-      window.api.pomodoro.stats.getProjectDistribution(Date.now() - 86400000, Date.now())
-    ])
-    const today = trend[trend.length - 1]
-    if (!today || (today.workMinutes === 0 && today.completedPomodoros === 0)) return null
-    const projects = dist
-      .filter((d) => d.workMinutes > 0)
-      .map((d) => `${d.projectName} ${d.workMinutes} 分钟`)
-      .join('、')
-    return [
-      '请基于我今天的番茄钟专注数据写一份简短日报（中文，3-5 句）：',
-      '- 给出整体节奏点评',
-      '- 给一条改进建议',
-      '',
-      `今日数据：完成番茄钟 ${today.completedPomodoros} 个，专注 ${today.workMinutes} 分钟，完成任务 ${today.completedTasks} 个${projects ? `；项目分布：${projects}` : ''}。`
-    ].join('\n')
-  } catch {
-    return null
-  }
-}
-
 // AI 的三个发送入口（askAIWithText/WithQuery/About）与 refreshAiReady 已抽至 useAiLaunch；
 // 挂载补读一次配置态，另在面板打开后补读（补读对本次列表不生效，影响下一次打开）
 void refreshAiReady()
 watch(actionPanelEntry, (entry) => {
   if (entry) void refreshAiReady()
 })
-
-/** ESC：关插件 → 内联页逐级返回（M5.2 导航栈）→ 隐藏窗口 */
-function onEscape(): void {
-  // 槽态优先：Esc 先退出参数模式回到搜索，不是直接关窗
-  if (argTarget.value) {
-    exitArgSlots()
-    return
-  }
-  if (pluginState.value.open) {
-    // 插件自己压的层先退它（P-2④ 第二半）。顺序反了的后果很具体：用户在插件里
-    // 按一次返回，整个插件被弹掉 —— 而他要的只是从详情页回到列表。
-    if (pluginState.value.canGoBack) void window.api.launcher.popPluginView()
-    else void window.api.launcher.closePlugin()
-  } else if (firstPartyPage.value) {
-    popPage()
-    searchBarRef.value?.focus()
-  } else {
-    hideWindow()
-  }
-}
 
 function hideWindow(): void {
   // Pop to Root 三态：immediately（缺省）隐藏即清栈；其余模式保留现场，
@@ -1391,13 +842,6 @@ function hideWindow(): void {
   }
   void window.api.launcher.hide()
 }
-
-// IPC 订阅退订函数集中保存，卸载时统一释放（常驻窗口下影响小，但生命周期要正确）
-const unsubscribers: Array<() => void> = []
-onUnmounted(() => {
-  unsubscribers.forEach((fn) => fn())
-  unsubscribers.length = 0
-})
 
 /* ── 紧凑模式（P-6⑤）：空查询时整窗收成一条栏 ──
  * 默认关：开着它空态那一屏（下一个会议、固定建议、最近搜索）就不显示了，
@@ -1429,219 +873,56 @@ function runSelectionAction(action: SelectionAiActionId): void {
   if (ask) askAIWithText(ask)
 }
 
-onMounted(() => {
-  // 密度档 / 玻璃档 / 紧凑模式：读偏好 → 应用到根元素（或上报主进程）→ 订阅变更，
-  // 统一由 useCapsuleAppearance 管（C3-3 Step 1 从本文件抽出，现在可单测）。
-  // 注意它在 onMounted 里调而不是 setup 期：内部的 watch 会立刻求值 barOnlyMode。
-  unsubscribers.push(startCapsuleAppearance())
-  // B1 · 系统级划词：主进程捕获选中文本 → 同一条 AI 管线（pushPage + queueInitial）
-  unsubscribers.push(
-    window.api.launcher.onSelectionAI(({ text }) => {
-      if (!text.trim()) return
-      selectionText.value = text
-      selectionPanelOpen.value = true
-    })
-  )
-  searchBarRef.value?.focus()
-  // I7 面包屑点击 = 逐级返回（CapsulePage 经 CustomEvent 上抛，页面无需各自接线）
-  const onBreadcrumbPop = (): void => {
-    noteActivity()
-    if (pluginState.value.open || !firstPartyPage.value) return
-    popPage()
-    searchBarRef.value?.focus()
-  }
-  window.addEventListener('frond:launcher-pop', onBreadcrumbPop)
-  unsubscribers.push(() => window.removeEventListener('frond:launcher-pop', onBreadcrumbPop))
-  // 快捷键面板「按任意键关闭」：捕获阶段吞掉按键，避免面板开着时按键漏进底层输入框
-  const onShortcutsAnyKey = (e: KeyboardEvent): void => {
-    if (!showShortcuts.value) return
-    e.preventDefault()
-    e.stopPropagation()
-    showShortcuts.value = false
-  }
-  window.addEventListener('keydown', onShortcutsAnyKey, { capture: true })
-  unsubscribers.push(() =>
-    window.removeEventListener('keydown', onShortcutsAnyKey, { capture: true })
-  )
-  // B1：数字直达 + Pop to Root 活动探测（键入/点击/鼠标移动/滚轮均重置 60s 计时）
-  addWindowListener(unsubscribers, 'keydown', onWindowKeydown)
-  addWindowListener(unsubscribers, 'mousedown', () => noteActivity())
-  addWindowListener(unsubscribers, 'mousemove', onWindowMouseMove, { passive: true })
-  addWindowListener(unsubscribers, 'wheel', () => noteActivity(), { passive: true })
-  addDocumentListener(unsubscribers, 'visibilitychange', onVisibilityChangeForIdle)
-  noteActivity()
-  // 初始化：空查询展示建议
-  resetToSuggestions()
-  // 阶段1.1：加载统一 Command Registry（应用扫描慢批的重跑走 onSlowBatch 钩子——loadRegistryCommands 在快批后就 resolve，挂后面的时机是错的）
-  void loadRegistryCommands()
-  // 先注册订阅（同步），再异步加载数据——避免慢速 IO（应用扫描）阻塞监听注册
-  void loadPopToRootMode()
-  unsubscribers.push(
-    window.api.launcher.onShown(() => {
-      // Pop to Root 三态（V4 P0-3）：immediately 唤起即回根（Raycast 缺省行为）；
-      // afterInterval 30s 内保留现场；manually 永不自动清。数据加载始终执行。
-      const cycle = beginShowCycle()
-      void loadPopToRootMode().then(() => {
-        // 这一轮唤起里有人**显式**要过页面（⌘K 转交的 MCP 调用、openFirstParty）：
-        // 那是比「唤起即回根」更新的用户意图。只让开这四行——后面的焦点、刷新、
-        // 槽态清理照做（早退会把整块都跳掉，那是一次「什么都不刷新」的隐蔽回归）
-        const keepRequestedPage = pushedSince(cycle)
-        if (
-          !keepRequestedPage &&
-          shouldPopToRootOnShow(popToRootMode.value, lastHiddenAt, Date.now())
-        ) {
-          query.value = ''
-          selectedIndex.value = 0
-          pageStack.value = [] // 每次唤起回到根态（Raycast 行为）
-          actionPanelEntry.value = null
-          exitHistoryNav() // B1：唤起复位历史导航态
-        }
-        lastHiddenAt = null
-        // 槽态不能跨隐藏留着：这次隐藏可能是失焦（主进程直接 hide()，不走 hideWindow），
-        // 回来时查询词已被清掉，chip 还在就等于挂着一条指向不明命令的填空条
-        exitArgSlots()
-        searchBarRef.value?.focus()
-        noteActivity() // B1：Pop to Root 计时从唤起重新开始
-        // 常驻窗口：每次唤起刷新插件命令与建议（管理页装/停插件后立即生效）
-        void loadRegistryCommands().then(() => enrichAliases())
-        void loadPluginCommands().then(() => enrichAliases())
-        // 工具清单缓存变便宜（一次 pref 读），每次唤起顺手重拉：
-        // 连上服务器再回胶囊这条路本来就靠「唤起即重拉」，不靠推送也能对上
-        void loadMcpCommands().then(() => enrichAliases())
-        void loadPluginSearchItems()
-        // P-3 2.7：脚本目录由用户在盘上改，唤起即重拉（readdir 极便宜）
-        void loadScriptCommands()
-        void loadFallbackConfig()
-        void refreshSuggestions().then(() => {
-          if (!query.value.trim()) resetToSuggestions()
-        })
-        void refreshRecentUsage()
-      })
-    })
-  )
-  // ⌘K 等外部入口打开第一方内联页（主进程唤起胶囊后转发）
-  unsubscribers.push(
-    window.api.launcher.onOpenFirstParty((page) => {
-      exitArgSlots() // 外部入口（⌘K）插进来的页覆盖根列表：槽态与它互斥
-      pushPage(page)
-      query.value = ''
-      searchBarRef.value?.focus()
-    })
-  )
-  // ⌘K 面板把 MCP 调用转交过来（那边既没有参数格也没有结果页）：
-  // 按它给的清单现场重建成一条命令，再走与胶囊回车完全同一条路
-  unsubscribers.push(
-    window.api.launcher.onRunMcpTool((p) => {
-      const specs = p.argSpecs ?? []
-      const entry: CommandEntry = {
-        key: `mcp:${p.serverId}:${p.tool}`,
-        icon: 'tools',
-        title: p.tool,
-        subtitle: p.serverLabel,
-        badge: 'MCP',
-        acceptsArgs: specs.length > 0,
-        action: {
-          type: 'mcpTool',
-          serverId: p.serverId,
-          serverLabel: p.serverLabel,
-          tool: p.tool,
-          args: specs
-        }
-      }
-      exitArgSlots() // 与 onOpenFirstParty 同一条规矩：内联页覆盖根列表，槽态与它互斥
-      openMcpTool(entry)
-      searchBarRef.value?.focus()
-    })
-  )
-  // 握手：挂载后主动拉一次状态，兜住 mount 前丢失的一次性推送
-  void window.api.launcher.getPluginState().then((state) => {
-    if (state && state.open) {
-      pluginState.value = state
-      declaredList.value = state.declaredList ?? null
-      declaredLoading.value = state.declaredLoading === true
-      declaredEmptyMessage.value = state.declaredEmptyMessage ?? null
-      pluginForm.value = state.declaredForm ?? null
-      searchBarRef.value?.focus()
-    }
-  })
-  unsubscribers.push(
-    window.api.launcher.onPluginChanged((state) => {
-      const wasOpen = pluginState.value.open
-      const wasTakenOver = tookSearchBox(pluginState.value)
-      pluginState.value = state
-      // 声明式列表随插件状态同步（关闭即清空）；表单视图同步（#11 M2）
-      declaredList.value = state.open ? (state.declaredList ?? null) : null
-      declaredLoading.value = state.open && state.declaredLoading === true
-      declaredEmptyMessage.value = state.open ? (state.declaredEmptyMessage ?? null) : null
-      pluginForm.value = state.open ? (state.declaredForm ?? null) : null
-      if (state.open && !wasOpen) {
-        // 进入插件**且它真接管了胶囊**才清搜索词：Action 命令（headless）跑完就走，
-        // 清词等于把用户刚搜出来的那一屏抹掉——Raycast 的 action 不碰搜索框
-        if (tookSearchBox(state)) {
-          query.value = ''
-          searchBarRef.value?.focus()
-        }
-      } else if (!state.open) {
-        // 插件关闭：只有它生前占过搜索框，才需要把界面恢复成默认态
-        if (wasTakenOver) query.value = ''
-        searchBarRef.value?.focus()
-      }
-      // placeholder 更新等其余情况不动焦点，避免抢插件视图的交互
-    })
-  )
-  // 声明式插件视图（列表/表单）只走 onPluginChanged 的整份快照：两条独立推送
-  // 会让同一次更新过两遍 IPC，且后到的列表/placeholder 会把表单清掉
-  // #5 插件双通道：searchable 插件提交新条目集 → 刷新合并缓存（当前查询激活则重跑）
-  unsubscribers.push(
-    window.api.launcher.onPluginSearchIndexUpdated(() => {
-      // 重跑当前查询必须排在**拉取之后**：并行的话这一跑用的还是旧条目集，
-      // 表现就是「插件提交了新条目，但搜索框里要再敲一个字才看得到」
-      void loadPluginSearchItems().then(() => rerunSearch())
-    })
-  )
-  // 命令表变了（插件装 / 卸 / 启停 / 市场更新，以及 MCP 工具清单变化）：
-  // 两路都要重拉——以前只重拉插件那一路，于是「在设置页连上服务器，回到搜索框搜不到工具，
-  // 收起再唤起才有」这条老毛病换到 MCP 身上又犯了一遍
-  unsubscribers.push(
-    window.api.launcher.onCommandTableChanged(() => {
-      // MCP 那一路不能漏（注释说的「以及 MCP 工具清单变化」曾只停留在注释上）：
-      // 推送一次 pref 读，代价可忽略；漏了就是「连上服务器回到搜索框搜不到工具」
-      void Promise.all([loadPluginCommands(), loadRegistryCommands(), loadMcpCommands()]).then(
-        async () => {
-          await enrichAliases()
-          rerunSearch()
-        }
-      )
-    })
-  )
-
-  // 插件 showHud（spec 3.3）：瞬时事件不进快照，独立通道直打 HUD 组件
-  unsubscribers.push(
-    window.api.launcher.onPluginHud(({ title }) => {
-      pluginHud.value?.show(title)
-    })
-  )
-
-  void (async () => {
-    try {
-      // 阶段1.1：应用命令已迁移到 ApplicationCommandProvider
-      await loadRegistryCommands()
-      await enrichAliases()
-    } catch {
-      /* Registry 加载失败不阻塞 */
-    }
-  })()
-  void loadPluginCommands().then(() => enrichAliases())
-  void loadMcpCommands().then(() => enrichAliases())
-  void loadDynamicCommands().then(() => enrichAliases())
-  // 冷启动这一屏不能只依赖 launcher:shown：主进程的补发挂在 did-finish-load，
-  // 那可能早于组件注册监听（Vue 还没挂载），事件就没人接了 → 空态整片空白。
-  void refreshSuggestions().then(() => {
-    if (!query.value.trim()) resetToSuggestions()
-  })
-  void refreshRecentUsage()
-  void loadFallbackConfig()
+/** 主进程接线抽在 composables/useLauncherIpc.ts（C3 第三刀） */
+const { mount: mountLauncherIpc } = useLauncherIpc({
+  startCapsuleAppearance,
+  selectionText,
+  selectionPanelOpen,
+  searchBarRef,
+  noteActivity,
+  pluginState,
+  firstPartyPage,
+  popPage,
+  showShortcuts,
+  onWindowKeydown,
+  onWindowMouseMove,
+  onVisibilityChangeForIdle,
+  resetToSuggestions,
+  loadRegistryCommands,
+  loadPopToRootMode,
+  beginShowCycle,
+  pushedSince,
+  popToRootMode,
+  getLastHiddenAt: () => lastHiddenAt,
+  setLastHiddenAt: (v) => {
+    lastHiddenAt = v
+  },
+  query,
+  selectedIndex,
+  pageStack,
+  actionPanelEntry,
+  exitHistoryNav,
+  exitArgSlots,
+  loadPluginCommands,
+  loadMcpCommands,
+  loadPluginSearchItems,
+  loadScriptCommands,
+  loadFallbackConfig,
+  refreshSuggestions,
+  refreshRecentUsage,
+  enrichAliases,
+  loadDynamicCommands,
+  rerunSearch,
+  pushPage,
+  openMcpTool,
+  declaredList,
+  declaredLoading,
+  declaredEmptyMessage,
+  pluginForm,
+  tookSearchBox,
+  pluginHud
 })
+onMounted(mountLauncherIpc)
 </script>
 
 <style scoped>
@@ -1707,431 +988,5 @@ onMounted(() => {
 }
 
 /* ── 动作面板（I4：Raycast 化——右锚定浮层 ~460px、动作行图标+键帽、底部过滤框）── */
-.launcher-actions {
-  position: absolute;
-  top: calc(var(--launcher-search-height) + 4px);
-  right: 12px;
-  z-index: 20;
-  width: 460px;
-  max-height: 380px;
-  display: flex;
-  flex-direction: column;
-  border-radius: 10px;
-  border: 1px solid var(--launcher-border);
-  background: var(--launcher-popover-bg);
-  backdrop-filter: var(--launcher-blur);
-  -webkit-backdrop-filter: var(--launcher-blur);
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
-  padding: 6px;
-  box-sizing: border-box;
-}
-
-.launcher-actions-title {
-  padding: 4px 10px 8px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--launcher-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex-shrink: 0;
-}
-
-.launcher-actions-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.launcher-action {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 7px;
-  font-size: 13px;
-  color: var(--launcher-text-dim);
-  cursor: pointer;
-}
-
-.launcher-action.selected {
-  background: var(--launcher-selected-bg);
-  color: var(--launcher-text);
-}
-
-.launcher-action-icon {
-  color: var(--launcher-text-muted);
-  flex-shrink: 0;
-}
-
-.launcher-action.selected .launcher-action-icon {
-  color: var(--launcher-accent);
-}
-
-.launcher-action-label {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.launcher-action-keys {
-  font-family: inherit;
-  font-size: 11px;
-  color: var(--launcher-text-dim);
-  border: 1px solid var(--launcher-border);
-  border-radius: 4px;
-  padding: 2px 6px;
-  background: var(--frond-capsule-bg-elevated, var(--launcher-bg-elevated));
-  flex-shrink: 0;
-}
-
-.launcher-actions-empty {
-  padding: 14px 10px;
-  font-size: 12px;
-  color: var(--launcher-text-faint);
-  text-align: center;
-}
-
-.launcher-actions-filter {
-  flex-shrink: 0;
-  margin-top: 6px;
-  height: 32px;
-  border: 1px solid var(--launcher-hairline);
-  outline: none;
-  background: var(--launcher-input-bg);
-  color: var(--launcher-text);
-  font-size: 13px;
-  border-radius: 7px;
-  padding: 0 10px;
-  box-sizing: border-box;
-}
-
-.launcher-actions-filter::placeholder {
-  color: var(--launcher-text-faint);
-}
-
 /* ── 结果列表 + 详情面板（List-Detail） ── */
-.launcher-body {
-  flex: 1;
-  display: flex;
-  overflow: hidden;
-}
-
-.launcher-results {
-  flex: 1;
-  overflow-y: auto;
-  padding: 4px 0;
-  min-width: 0;
-}
-
-.launcher-results.has-detail {
-  border-right: 1px solid var(--launcher-hairline);
-}
-
-.launcher-detail {
-  width: var(--launcher-detail-width);
-  flex-shrink: 0;
-  overflow: hidden;
-  background: var(--frond-capsule-bg-elevated, var(--launcher-bg-elevated));
-}
-
-.launcher-detail-loading-text {
-  padding: 16px;
-  font-size: 12px;
-  color: var(--launcher-text-muted);
-}
-
-.launcher-section-label {
-  padding: var(--frond-section-gap, 6px) 16px 4px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--launcher-text-muted);
-}
-
-.launcher-result {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  /* 密度档（P-6 Compact Mode）由根元素上的 CSS 变量给；这里的兜底值就是 comfortable */
-  padding: var(--frond-row-pad-y, 8px) 16px;
-  min-height: var(--frond-row-min-h, 38px);
-  box-sizing: border-box;
-  cursor: pointer;
-  transition: background 0.1s ease;
-}
-
-.launcher-result.selected {
-  background: var(--launcher-selected-bg);
-}
-
-.launcher-result-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  border-radius: 5px;
-  color: var(--text-inverse);
-}
-
-.launcher-result-icon-svg {
-  filter: brightness(0) invert(1);
-}
-
-.launcher-result-favicon {
-  width: 18px;
-  height: 18px;
-  object-fit: contain;
-  border-radius: 4px;
-}
-
-.launcher-result-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.launcher-result-title {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--launcher-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.launcher-result-title .hl {
-  color: var(--launcher-accent);
-  font-weight: 600;
-}
-
-.launcher-result-subtitle {
-  font-size: 12px;
-  color: var(--launcher-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  /* 可收缩 + min-width:0：空间不足时副标题先出自己的省略号；
-     flex-shrink:0 时永远收不动，溢出只能被父容器硬切半字（badge 前无省略） */
-  flex-shrink: 1;
-  min-width: 0;
-}
-
-.launcher-result-meta {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.launcher-result-badge {
-  font-size: 11px;
-  color: var(--launcher-accent);
-  font-weight: 500;
-}
-
-.launcher-result-quick {
-  font-size: 10px;
-  color: var(--launcher-text-muted);
-  font-family: inherit;
-  font-weight: 500;
-  min-width: 18px;
-  text-align: center;
-  padding: 1px 0;
-  border-radius: 4px;
-  background: var(--frond-capsule-bg-elevated, var(--launcher-bg-elevated));
-}
-
-.launcher-result.selected .launcher-result-quick {
-  color: var(--launcher-text-dim);
-}
-
-/* ── 空态 + Fallback Commands ── */
-.launcher-empty {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: 10px;
-  padding: 16px 12px;
-  overflow-y: auto;
-}
-
-.launcher-empty-text {
-  font-size: 13px;
-  color: var(--launcher-text-muted);
-  text-align: center;
-  padding: 4px 0;
-}
-
-.launcher-fallback-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.launcher-fallback-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background 0.12s;
-}
-
-.launcher-fallback-item:hover,
-.launcher-fallback-item.selected {
-  background: var(--launcher-result-hover);
-}
-
-.launcher-fallback-icon {
-  color: var(--launcher-text-muted);
-  flex-shrink: 0;
-}
-
-.launcher-fallback-item.selected .launcher-fallback-icon {
-  color: var(--launcher-accent);
-}
-
-/* Quick AI 兜底项视觉强调 */
-.launcher-fallback-item.ai-emphasis .launcher-fallback-title {
-  color: var(--launcher-accent);
-}
-
-.launcher-fallback-item.ai-emphasis.selected {
-  background: var(--launcher-accent-soft);
-}
-
-.launcher-fallback-item.ai-emphasis.selected .launcher-fallback-title {
-  color: var(--launcher-accent);
-}
-
-.launcher-fallback-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.launcher-fallback-title {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--launcher-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.launcher-fallback-subtitle {
-  font-size: 11px;
-  color: var(--launcher-text-muted);
-  margin-top: 1px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.launcher-fallback-badge {
-  font-size: 10px;
-  color: var(--launcher-text-faint);
-  background: var(--launcher-badge-bg);
-  padding: 2px 6px;
-  border-radius: 4px;
-  flex-shrink: 0;
-}
-
-.launcher-empty-ai {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 18px;
-  border: 1px solid var(--launcher-accent-strong);
-  border-radius: 8px;
-  background: var(--launcher-accent-soft);
-  color: var(--launcher-accent);
-  font-size: 13px;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.launcher-empty-ai:hover {
-  background: var(--launcher-accent-strong);
-}
-
-/* ── 底部操作栏 ── */
-.launcher-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  border-top: 1px solid var(--launcher-hairline);
-  flex-shrink: 0;
-  min-height: var(--launcher-footer-height);
-  box-sizing: border-box;
-}
-
-.launcher-footer-menu {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: none;
-  background: transparent;
-  color: var(--launcher-text-muted);
-  border-radius: 6px;
-  cursor: pointer;
-  transition: background 0.1s ease;
-}
-
-.launcher-footer-menu:hover {
-  background: var(--launcher-selected-bg);
-  color: var(--launcher-text);
-}
-
-.launcher-footer-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.launcher-footer-btn {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  border: 1px solid var(--launcher-border);
-  background: var(--frond-capsule-bg-elevated, var(--launcher-bg-elevated));
-  color: var(--launcher-text-dim);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  padding: 0 10px;
-  border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  transition: all 0.1s ease;
-  box-sizing: border-box;
-}
-
-.launcher-footer-btn:hover {
-  background: var(--launcher-result-hover);
-  color: var(--launcher-text);
-}
-
-.launcher-footer-btn kbd {
-  font-family: inherit;
-  font-size: 10px;
-  color: var(--launcher-text-muted);
-  border: 1px solid var(--launcher-border);
-  border-radius: 4px;
-  padding: 1px 5px;
-  background: var(--frond-capsule-bg-elevated, var(--launcher-bg-elevated));
-}
-
 </style>

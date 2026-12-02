@@ -1,0 +1,246 @@
+<template>
+  <div class="launcher-body">
+    <div
+      id="launcher-result-list"
+      class="launcher-results"
+      role="listbox"
+      aria-label="搜索结果"
+      :class="{ 'has-detail': detail || detailLoading }"
+    >
+      <template v-for="group in groups" :key="group.label">
+        <div class="launcher-section-label">{{ group.label }}</div>
+        <div
+          v-for="slotItem in group.items"
+          :id="`launcher-opt-${slotItem.index}`"
+          :key="slotItem.item.entry.key"
+          class="launcher-result"
+          :data-index="slotItem.index"
+          role="option"
+          :aria-selected="slotItem.index === selectedIndex"
+          :class="{ selected: slotItem.index === selectedIndex }"
+          @mouseenter="$emit('update:selectedIndex', slotItem.index)"
+          @mousedown.prevent="$emit('run', slotItem.item.entry)"
+        >
+          <div class="launcher-result-icon" :style="{ background: iconBg(slotItem.item.entry) }">
+            <img
+              v-if="faviconOf(slotItem.item.entry)"
+              class="launcher-result-favicon"
+              :src="`image://${encodeURI(faviconOf(slotItem.item.entry) ?? '')}`"
+              alt=""
+            />
+            <AppIcon
+              v-else
+              :icon="slotItem.item.entry.icon"
+              :size="16"
+              class="launcher-result-icon-svg"
+            />
+          </div>
+          <div class="launcher-result-text">
+            <div class="launcher-result-title">
+              <template v-if="highlightParts(slotItem.item)"
+                >{{ highlightParts(slotItem.item)!.before
+                }}<span class="hl">{{ highlightParts(slotItem.item)!.hit }}</span
+                >{{ highlightParts(slotItem.item)!.after }}
+              </template>
+              <template v-else>{{ slotItem.item.entry.title }}</template>
+              <span v-if="slotItem.item.entry.subtitle" class="launcher-result-subtitle">{{
+                slotItem.item.entry.subtitle
+              }}</span>
+            </div>
+          </div>
+          <div class="launcher-result-meta">
+            <span v-if="slotItem.item.entry.badge" class="launcher-result-badge">{{
+              slotItem.item.entry.badge
+            }}</span>
+            <!-- 数字徽标只发前 10 条（V3：Raycast 语义，1-9 + 0） -->
+            <span v-if="slotItem.index < 10" class="launcher-result-quick">{{
+              slotItem.index < 9 ? slotItem.index + 1 : 0
+            }}</span>
+          </div>
+        </div>
+      </template>
+    </div>
+    <!-- 右侧详情面板（Raycast List-Detail） -->
+    <div
+      v-if="detail"
+      class="launcher-detail"
+      data-testid="detail-panel"
+      role="region"
+      aria-label="详情"
+      aria-live="polite"
+    >
+      <DetailPanel :title="detail.title" :content="detail.content" :format="detail.format" />
+    </div>
+    <!-- 异步详情占位：宽度先占住，避免内容到达时结果列表跳一下 -->
+    <div v-else-if="detailLoading" class="launcher-detail" data-testid="detail-loading">
+      <div class="launcher-detail-loading-text">读取详情…</div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import AppIcon from '@components/AppIcon.vue'
+import type { CommandEntry } from '@shared/commands'
+import type { CommandDetail } from '@shared/commandRegistry'
+import type { ScoredEntry } from '@shared/search'
+import type { ResultGroup } from '../composables/launcherInteractions'
+import DetailPanel from './DetailPanel.vue'
+
+/** 结果列表 + 详情面板（List-Detail）；C3 第三刀自 LauncherApp 抽出 */
+defineProps<{
+  groups: ResultGroup<ScoredEntry>[]
+  selectedIndex: number
+  detail: CommandDetail | null
+  detailLoading: boolean
+  iconBg: (entry: CommandEntry) => string
+  faviconOf: (entry: CommandEntry) => string | null
+  highlightParts: (item: ScoredEntry) => { before: string; hit: string; after: string } | null
+}>()
+defineEmits<{
+  (e: 'update:selectedIndex', index: number): void
+  (e: 'run', entry: CommandEntry): void
+}>()
+</script>
+
+<style scoped>
+.launcher-body {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+}
+
+.launcher-results {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 0;
+  min-width: 0;
+}
+
+.launcher-results.has-detail {
+  border-right: 1px solid var(--launcher-hairline);
+}
+
+.launcher-detail {
+  width: var(--launcher-detail-width);
+  flex-shrink: 0;
+  overflow: hidden;
+  background: var(--frond-capsule-bg-elevated, var(--launcher-bg-elevated));
+}
+
+.launcher-detail-loading-text {
+  padding: 16px;
+  font-size: 12px;
+  color: var(--launcher-text-muted);
+}
+
+.launcher-section-label {
+  padding: var(--frond-section-gap, 6px) 16px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--launcher-text-muted);
+}
+
+.launcher-result {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  /* 密度档（P-6 Compact Mode）由根元素上的 CSS 变量给；这里的兜底值就是 comfortable */
+  padding: var(--frond-row-pad-y, 8px) 16px;
+  min-height: var(--frond-row-min-h, 38px);
+  box-sizing: border-box;
+  cursor: pointer;
+  transition: background 0.1s ease;
+}
+
+.launcher-result.selected {
+  background: var(--launcher-selected-bg);
+}
+
+.launcher-result-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  color: var(--text-inverse);
+}
+
+.launcher-result-icon-svg {
+  filter: brightness(0) invert(1);
+}
+
+.launcher-result-favicon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.launcher-result-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.launcher-result-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--launcher-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.launcher-result-title .hl {
+  color: var(--launcher-accent);
+  font-weight: 600;
+}
+
+.launcher-result-subtitle {
+  font-size: 12px;
+  color: var(--launcher-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* 可收缩 + min-width:0：空间不足时副标题先出自己的省略号；
+     flex-shrink:0 时永远收不动，溢出只能被父容器硬切半字（badge 前无省略） */
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.launcher-result-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.launcher-result-badge {
+  font-size: 11px;
+  color: var(--launcher-accent);
+  font-weight: 500;
+}
+
+.launcher-result-quick {
+  font-size: 10px;
+  color: var(--launcher-text-muted);
+  font-family: inherit;
+  font-weight: 500;
+  min-width: 18px;
+  text-align: center;
+  padding: 1px 0;
+  border-radius: 4px;
+  background: var(--frond-capsule-bg-elevated, var(--launcher-bg-elevated));
+}
+
+.launcher-result.selected .launcher-result-quick {
+  color: var(--launcher-text-dim);
+}
+
+/* ── 空态 + Fallback Commands ── */
+</style>

@@ -1,0 +1,228 @@
+/**
+ * IPC 契约 · AI 助手（2026-12-02 自 ipc-contract.ts 拆出，C3-6）
+ */
+import type { AIChatMessage, AIChatSession, AIConfig, AIModelPreset, AppEntry, ArchiveInfo, AutomationTaskView, BrowserTab, DictionaryDefinition, FileSearchOptions, FrontmostContext, McpCallResult, McpOverview, McpServerPublic, McpServerView, McpToolCommand, MenuBarItem, PermissionId, PermissionState, PermissionStatus, ProcessInfo, TrashItem, WindowInfo, backupFullDb, calendarService, dataSyncStatus, getAliases, getAliasesForCommand, listCloudBackups, pullDataSync, pushDataSync, removeAlias, restoreFullDb, setAlias } from './contract-types'
+
+export interface AiIpc {
+  // ─────────── AI 助手（ai:*）───────────
+  // 类型全在 src/shared/ai.ts（本来就是两端共用），不引 AIService.ts：
+  // 后者 import electron + db/repos，会把主进程依赖拖进 web 编译程序。
+  'ai:getConfig': { req: void; res: AIConfig }
+  'ai:setConfig': { req: { patch: Partial<AIConfig> }; res: AIConfig }
+  'ai:isConfigured': { req: void; res: boolean }
+  // 前台上下文（P-4⑤ 第一层）：只读应用名+窗口标题；开关在 AI 页，默认关闭
+  'ai:frontmostContext': { req: void; res: FrontmostContext }
+  /** BYOM：拉当前端点的模型列表（P-4①），顺带回连接的是哪个地址 */
+  'ai:listModels': {
+    req: void
+    res: { ok: boolean; models: string[]; error?: string; url?: string }
+  }
+  // ── MCP 客户端最小面（P-4②）：连接只认已存配置的 id ──
+  'mcp:overview': { req: void; res: McpOverview }
+  'mcp:setServers': {
+    req: { servers: unknown }
+    res: {
+      servers: McpServerPublic[]
+      rejected: Array<{ index: number; reason: string }>
+    }
+  }
+  'mcp:connect': { req: { id: string }; res: McpServerView }
+  'mcp:stop': { req: { id: string }; res: boolean }
+  'mcp:callTool': {
+    req: { id: string; tool: string; args: Record<string, unknown> }
+    res: { ok: boolean; text: string; ignoredContent: number; error?: string | undefined }
+  }
+  /** 工具清单缓存 → 根搜索命令行（P-4② 收尾）：不 spawn，纯读缓存 */
+  'mcp:toolCommands': { req: void; res: McpToolCommand[] }
+  /** 从搜索框跑一个工具：认 id + 工具名，参数是**字符串**（类型由主进程按 schema 定） */
+  'mcp:runTool': {
+    req: { id: string; tool: string; args: Record<string, string> }
+    res: McpCallResult
+  }
+  // ── Automations（P-4④）：定时跑主进程可无界面执行的动作 ──
+  'automation:list': { req: void; res: AutomationTaskView[] }
+  'automation:save': {
+    req: { tasks: unknown }
+    res: {
+      tasks: AutomationTaskView[]
+      rejected: Array<{ index: number; reason: string }>
+    }
+  }
+  'automation:runNow': { req: { id: string }; res: { ok: boolean; error?: string | undefined } }
+  'automation:setEnabled': { req: { id: string; enabled: boolean }; res: AutomationTaskView[] }
+  'ai:listSessions': { req: void; res: AIChatSession[] }
+  'ai:getSession': { req: { id: string }; res: AIChatSession | null }
+  'ai:saveSession': { req: AIChatSession; res: AIChatSession }
+  'ai:deleteSession': { req: { id: string }; res: boolean }
+  'ai:clearSessions': { req: void; res: boolean }
+  'ai:listPresets': { req: void; res: AIModelPreset[] }
+  'ai:savePreset': { req: { preset: AIModelPreset }; res: AIModelPreset[] }
+  'ai:deletePreset': { req: { id: string }; res: AIModelPreset[] }
+  'ai:applyPreset': { req: { id: string }; res: AIConfig | null }
+  'ai:chat': {
+    req: { sessionId: string; messages: AIChatMessage[] }
+    res: { ok: boolean; text?: string; error?: string }
+  }
+
+  // ─────────── 迁移 / 备份 / 同步（migration:* / cloudBackup:* / syncdata:*）───────────
+  'migration:listArchives': { req: void; res: ArchiveInfo[] }
+  'migration:deleteArchive': { req: { archivePath: string }; res: { ok: boolean; error?: string } }
+  'migration:restoreArchive': {
+    req: { archivePath: string }
+    res: { ok: boolean; restored: string[]; errors: string[] }
+  }
+  'migration:exportDb': { req: void; res: string | null }
+  'migration:importDb': { req: void; res: { imported: boolean; filePath: string | null } }
+  'migration:factoryReset': { req: void; res: boolean }
+  'cloudBackup:list': {
+    req: void
+    res: Awaited<ReturnType<typeof listCloudBackups>>
+  }
+  'cloudBackup:backup': {
+    req: { password: string }
+    res: { ok: false; error: string } | Awaited<ReturnType<typeof backupFullDb>>
+  }
+  'cloudBackup:restore': {
+    req: { password: string; fileName?: string }
+    res: { ok: false; error: string } | Awaited<ReturnType<typeof restoreFullDb>>
+  }
+  'syncdata:status': { req: void; res: ReturnType<typeof dataSyncStatus> }
+  'syncdata:push': { req: void; res: Awaited<ReturnType<typeof pushDataSync>> }
+  'syncdata:pull': { req: void; res: Awaited<ReturnType<typeof pullDataSync>> }
+
+  // ─────────── 日历（calendar:*，返回形状全部从 CalendarService 派生）───────────
+  'calendar:status': {
+    req: void
+    res: { auth: Awaited<ReturnType<typeof calendarService.getNextEvent>>['auth'] }
+  }
+  'calendar:requestAccess': {
+    req: void
+    res: Awaited<ReturnType<typeof calendarService.requestAccess>>
+  }
+  'calendar:next': { req: void; res: Awaited<ReturnType<typeof calendarService.getNextEvent>> }
+  'calendar:createEvent': {
+    req: Parameters<typeof calendarService.createEvent>[0]
+    res: Awaited<ReturnType<typeof calendarService.createEvent>>
+  }
+  'calendar:updateEvent': {
+    req: Parameters<typeof calendarService.updateEvent>[0]
+    res: Awaited<ReturnType<typeof calendarService.updateEvent>>
+  }
+  'calendar:deleteEvent': {
+    req: { id: string }
+    res: Awaited<ReturnType<typeof calendarService.deleteEvent>>
+  }
+  'calendar:schedule': {
+    req: void
+    res: Awaited<ReturnType<typeof calendarService.getSchedule>>
+  }
+
+  // ─────────── 杂项小家族 ───────────
+  'trash:list': { req: void; res: TrashItem[] }
+  'trash:empty': { req: void; res: boolean }
+  'trash:restore': { req: { itemPath: string }; res: boolean }
+  'trash:delete': { req: { itemPath: string }; res: boolean }
+  'trash:open': { req: void; res: boolean }
+
+  'alias:getAll': { req: void; res: ReturnType<typeof getAliases> }
+  'alias:get': { req: { commandKey: string }; res: ReturnType<typeof getAliasesForCommand> }
+  'alias:set': {
+    req: { commandKey: string; alias: string }
+    res: ReturnType<typeof setAlias>
+  }
+  'alias:remove': {
+    req: { commandKey: string; alias: string }
+    res: ReturnType<typeof removeAlias>
+  }
+
+  'search:history:get': { req: void; res: string[] }
+  'search:history:add': { req: { query: string }; res: string[] }
+  'search:history:clear': { req: void; res: boolean }
+
+  'get-applications': { req: void; res: AppEntry[] }
+  'refresh-applications': { req: void; res: AppEntry[] }
+  'launch-application': { req: { appPath: string }; res: { success: boolean; error?: string } }
+  'create-new-window': { req: { route: string }; res: boolean }
+  'app:isPrimaryWindow': { req: void; res: boolean }
+  /** 隐藏主窗口（route-taken 让位 / 设置页 ESC 兜底；Raycast 式主窗退后台） */
+  'app:hideMainWindow': { req: void; res: void }
+
+  'find:files': {
+    req: { query: string; limit?: number | undefined; opts?: FileSearchOptions | undefined }
+    res: {
+      ok: boolean
+      supported: boolean
+      items: Array<{
+        path: string
+        name: string
+        dir: string
+        size?: number | undefined
+        modifiedAt?: number | undefined
+      }>
+      /** 'index' = #9 自建索引命中；其余为系统检索回退路径 */
+      source?: 'index' | 'mdfind' | 'powershell'
+      error?: string
+    }
+  }
+  'find:reveal': { req: { filePath: string }; res: { ok: boolean; error?: string } }
+
+  /** E2E-only：主进程通道调用计数快照（仅 FROND_E2E=1 时注册，见 src/main/e2eProbe.ts） */
+  'e2e:probeCounts': { req: void; res: Record<string, number> }
+
+  'systemcmd:run': { req: { id: string }; res: { ok: boolean; error?: string | undefined } }
+  'systemcmd:ids': {
+    req: void
+    res: { system: string[]; window: string[] }
+  }
+
+  'browser:tabs:list': {
+    req: void
+    res: { ok: boolean; tabs: BrowserTab[]; supported: boolean }
+  }
+  'browser:tabs:activate': { req: { tab: BrowserTab }; res: { ok: boolean; error?: string } }
+
+  'dictionary:open': { req: { word: string }; res: boolean }
+  'dictionary:query': { req: { word: string }; res: DictionaryDefinition[] }
+
+  'windows:list': { req: void; res: WindowInfo[] }
+  'windows:activate': {
+    req: {
+      pid: number
+      title: string
+      /** B41-2：同 pid+title 的第 N 个窗口 */ occurrence?: number
+    }
+    res: boolean
+  }
+
+  // Kill Process（Raycast parity，2026-09-28；macOS，Windows 未验证由 handler 平台守卫）
+  'process:list': { req: void; res: ProcessInfo[] }
+  'process:kill': { req: { pid: number }; res: { success: boolean; error?: string } }
+
+  // 菜单栏项搜索（Raycast「Search Menu Bar Items」parity；macOS，需辅助功能授权）
+  'menubar:list': {
+    req: void
+    res: { ok: boolean; app: string | null; items: MenuBarItem[]; reason?: string }
+  }
+  'menubar:trigger': {
+    req: { segments: string[]; title: string }
+    res: { ok: boolean; error?: string }
+  }
+
+  // ── macOS 权限面板（P-3.5）：真状态 / 真申请 / 真跳转 ──
+  'permissions:probe': { req: void; res: PermissionStatus[] }
+  'permissions:request': {
+    req: { id: PermissionId }
+    res: { fired: boolean; state: PermissionState; note?: string | undefined }
+  }
+  'permissions:openSettings': {
+    req: { id: PermissionId | 'privacy' }
+    res: { ok: boolean; error?: string }
+  }
+  /** extension：录制引擎决定容器（mediarecorder=webm，webcodecs=mp4）；缺省 webm 兼容旧渲染端 */
+  /** 分片写盘与一次性写盘共用同一返回形状（成功带 filePath/historyId，失败带 error） */
+
+  'pomodoro:dispatchShortcut': {
+    req: { action: 'toggle' | 'skip' | 'reset' }
+    res: boolean
+  }
+}

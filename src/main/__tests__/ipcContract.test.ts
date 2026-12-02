@@ -25,6 +25,15 @@ import { execSync } from 'node:child_process'
 
 const REPO_ROOT = join(__dirname, '../../..')
 
+// 2026-12-02：IpcContract 按家族拆到 src/shared/ipc/*.ts，登记册 = 聚合文件 + 全部分片
+const CONTRACT_FILES = [
+  join(REPO_ROOT, 'src/shared/ipc-contract.ts'),
+  ...readdirSync(join(REPO_ROOT, 'src/shared/ipc'))
+    .filter((f) => f.endsWith('.ts'))
+    .sort()
+    .map((f) => join(REPO_ROOT, 'src/shared/ipc', f))
+]
+
 /**
  * 扫描结果缓存（2026-09-23）。
  *
@@ -174,15 +183,12 @@ function walkTsFiles(dir: string): string[] {
  * 'system'（实际 'auto'）、setTheme 写成了对象入参（实际位置参数）。
  */
 describe('IPC 登记册（shared/ipc-contract.ts）不得含虚构通道', { timeout: 120_000 }, () => {
-  const CONTRACT_FILE = join(REPO_ROOT, 'src/shared/ipc-contract.ts')
-
   function contractKeys(): string[] {
-    const src = readSource(CONTRACT_FILE)
-    const body = src.slice(
-      src.indexOf('export interface IpcContract'),
-      src.indexOf('\nexport type IpcKey')
-    )
-    return [...body.matchAll(/^ {2}'([^']+)':\s*\{/gm)].map((m) => m[1]!)
+    const keys: string[] = []
+    for (const file of CONTRACT_FILES) {
+      for (const m of readSource(file).matchAll(/^ {2}'([^']+)':\s*\{/gm)) keys.push(m[1]!)
+    }
+    return keys
   }
 
   let realChannelsCache: Set<string> | null = null
@@ -534,11 +540,13 @@ describe('环境 / 仓库 sanity', () => {
 describe('IPC 单对象入参门禁（req 非 void ⇒ 必须 typedHandle）', { timeout: 120_000 }, () => {
   /** channel → req 是否为 void（只解析登记册里的条目） */
   function contractReqVoidFlags(): Map<string, boolean> {
-    const src = readSource(join(REPO_ROOT, 'src/shared/ipc-contract.ts'))
     const out = new Map<string, boolean>()
     const keyRe = /'([^']+)'\s*:\s*\{/g
-    let m: RegExpExecArray | null
-    while ((m = keyRe.exec(src))) {
+    for (const file of CONTRACT_FILES) {
+      const src = readSource(file)
+      keyRe.lastIndex = 0
+      let m: RegExpExecArray | null
+      while ((m = keyRe.exec(src))) {
       const channel = m[1]
       const open = m.index + m[0].length - 1
       // 找配平的 '}'
@@ -578,6 +586,7 @@ describe('IPC 单对象入参门禁（req 非 void ⇒ 必须 typedHandle）', {
         }
       }
       out.set(channel!, afterReq.slice(0, cut).trim() === 'void')
+      }
     }
     return out
   }

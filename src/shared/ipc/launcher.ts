@@ -1,0 +1,283 @@
+/**
+ * IPC 契约 · 启动器 / 插件面 / 文件索引（2026-12-02 自 ipc-contract.ts 拆出，C3-6）
+ */
+import type { AutomationTaskView, CommandHotkeySpec, DevPluginInfo, ExpansionConfig, HotkeyConfig, HotkeyConflicts, HyperKeyConfig, InstalledPlugin, MainAction, MarketItem, PluginCtx, PluginSearchItemStored, PluginStateSnapshot, Quicklink, SyncConfig, SyncRunResult, addDevPlugin, clearDeclaredList, computePluginUpdates, dispatchMainAction, fileIndex, getPluginPreference, installFromMarket, listPluginPreferences, listScriptCommands, marketIndexInfo, probeGlobalKeys, proxyPluginFetch, refreshRemoteIndex, reloadDevPlugin, runPluginCallback, runScriptCommand, setDeclaredList, setDeclaredView, setDevAutoReload, setPluginPreference, submitPluginFormValues, testConnection } from './contract-types'
+
+export interface LauncherIpc {
+  // ─────────── 启动器（launcher:* / plugapi:* / fileIndex:* / action:invoke）───────────
+  // res 尽量写成 ReturnType<typeof 真实函数>：这些通道的返回值就是仓库/服务层的返回类型，
+  // 在登记册里再抄一份只会造出第二个真相（pomodoro 家族已验证编译器能抓到这种漂移）。
+  'launcher:listPlugins': { req: void; res: InstalledPlugin[] }
+  'launcher:perf': { req: void; res: { lastShowLatencyMs: number } }
+  /** P-1.3 keep-open：钉住时失焦不隐藏（会话级，窗口销毁复位） */
+  'launcher:setPinned': { req: { pinned: boolean }; res: { pinned: boolean } }
+  /** 应用包元数据（只认绝对路径下的 .app，见 main/ipc/applications.ts） */
+  'applications:readInfo': {
+    req: { appPath: string }
+    res: {
+      bundleId: string | null
+      version: string | null
+      buildVersion: string | null
+      executable: string | null
+      modifiedMs: number | null
+    }
+  }
+  'launcher:installFromFolder': {
+    req: { dirPath: string }
+    res: { success: boolean; plugin?: InstalledPlugin; error?: string }
+  }
+  'launcher:market:list': { req: void; res: MarketItem[] }
+  /** 索引来源与新鲜度（打包索引路径 / 远程地址 / 上次拉取时间 / 被挡条目） */
+  'launcher:market:indexInfo': {
+    req: void
+    res: ReturnType<typeof marketIndexInfo>
+  }
+  'launcher:market:setIndexUrl': {
+    req: { url: string }
+    res: { ok: boolean; error?: string }
+  }
+  'launcher:market:refreshIndex': {
+    req: void
+    res: Awaited<ReturnType<typeof refreshRemoteIndex>>
+  }
+  'launcher:market:install': {
+    req: { entryId: string }
+    res: Awaited<ReturnType<typeof installFromMarket>>
+  }
+  'launcher:market:update': {
+    req: { entryId: string }
+    res: Awaited<ReturnType<typeof installFromMarket>>
+  }
+  /** P-3.2：已装插件可更新清单（插件中心徽标数据源；bundled 来源由启动链自动处理） */
+  'launcher:pluginUpdates:list': {
+    req: void
+    res: ReturnType<typeof computePluginUpdates>
+  }
+  // ─────────── 脚本命令目录（P-3 2.7：userData/scripts 平铺 .sh/.ps1 → 根搜索）───────────
+  'scriptCmds:list': { req: void; res: ReturnType<typeof listScriptCommands> }
+  'scriptCmds:run': {
+    req: { id: string }
+    res: Awaited<ReturnType<typeof runScriptCommand>>
+  }
+  'scriptCmds:openDir': { req: void; res: { ok: boolean; error?: string } }
+  'launcher:devPlugins:list': { req: void; res: DevPluginInfo[] }
+  'launcher:devPlugins:add': {
+    req: { dirPath: string }
+    res: { ok: false; error: string } | Awaited<ReturnType<typeof addDevPlugin>>
+  }
+  'launcher:devPlugins:remove': {
+    req: { pluginId: string }
+    res: { ok: boolean; error?: string }
+  }
+  'launcher:devPlugins:setAutoReload': {
+    req: { pluginId: string; autoReload: boolean }
+    res: Awaited<ReturnType<typeof setDevAutoReload>>
+  }
+  'launcher:devPlugins:reload': {
+    req: { pluginId: string }
+    res: Awaited<ReturnType<typeof reloadDevPlugin>>
+  }
+  'launcher:hyperkey:getConfig': { req: void; res: HyperKeyConfig }
+  'launcher:hyperkey:setEnabled': {
+    req: { enabled: boolean }
+    res: { ok: boolean; config: HyperKeyConfig; error?: string }
+  }
+  'launcher:hyperkey:setQuickPress': {
+    /** 任意输入都被 normalizeQuickPress 收敛，故 req 侧不做类型承诺 */
+    req: { action: unknown }
+    res: { ok: true; config: HyperKeyConfig }
+  }
+  'launcher:pluginDevtools': {
+    req: { pluginId: string }
+    res: { success: boolean; error?: string }
+  }
+  'launcher:removePlugin': { req: { pluginId: string }; res: { success: boolean; error?: string } }
+  'launcher:getPluginState': {
+    req: void
+    // 形状单一来源 = runtime 的 PluginStateSnapshot（推送 launcher:plugin-changed 同一形状）
+    res: PluginStateSnapshot
+  }
+  'launcher:setPluginEnabled': {
+    req: { pluginId: string; enabled: boolean }
+    res: { success: boolean; plugin?: InstalledPlugin }
+  }
+  'launcher:selectPluginFolder': {
+    req: void
+    res: { success: boolean; canceled?: boolean; dirPath?: string | undefined }
+  }
+  'launcher:hotkeys:getConfig': { req: void; res: HotkeyConfig }
+  'launcher:hotkeys:getConflicts': { req: void; res: HotkeyConflicts }
+  'launcher:hotkeys:setMain': {
+    req: { accelerator: string }
+    res: { ok: boolean; error?: string; config?: HotkeyConfig }
+  }
+  'launcher:hotkeys:setScreenshot': {
+    /** '' = 关闭截图热键；未设置时主进程用默认值 ⌥⇧S 兜 */
+    req: { accelerator: string }
+    res: {
+      ok: boolean
+      error?: string
+      config?: HotkeyConfig
+      conflicts?: { main: boolean; screenshot: boolean; commands: string[] }
+    }
+  }
+  'launcher:hotkeys:setSelectionAI': {
+    /** '' = 关闭划词 Quick AI；未设置时主进程用默认值 ⌘⇧Space 兜 */
+    req: { accelerator: string }
+    res: {
+      ok: boolean
+      error?: string
+      config?: HotkeyConfig
+      conflicts?: HotkeyConflicts
+    }
+  }
+  'launcher:hotkeys:setCommand': {
+    req: { accelerator: string; spec: CommandHotkeySpec | null }
+    res: { ok: true; config: HotkeyConfig; registered: string[] } | { ok: false; error: string }
+  }
+  'launcher:hotkeys:setChord': {
+    req: { letter: string; spec: CommandHotkeySpec | null }
+    res: { ok: boolean; error?: string; config?: HotkeyConfig }
+  }
+  'action:invoke': {
+    /** 主进程仍按未信任输入校验（createDispatchMainAction 逐字段判型），这里声明的是调用方该发的形状 */
+    req: { action: MainAction }
+    res: Awaited<ReturnType<typeof dispatchMainAction>>
+  }
+  'launcher:pluginSearchItems:list': { req: void; res: PluginSearchItemStored[] }
+  'fileIndex:status': { req: void; res: ReturnType<typeof fileIndex.getStatus> }
+  'fileIndex:addScope': {
+    req: void
+    res: { ok: boolean; canceled?: boolean; scopes?: string[] }
+  }
+  'fileIndex:removeScope': { req: { dir: string }; res: { ok: true; scopes: string[] } }
+  'fileIndex:rebuild': { req: void; res: { ok: true } }
+  'fileIndex:setHidden': { req: { value: boolean }; res: void }
+  'launcher:expansion:getConfig': {
+    req: void
+    res: ExpansionConfig & { triggerCount: number; hookAvailable: boolean }
+  }
+  'launcher:expansion:setConfig': {
+    req: { patch: Partial<ExpansionConfig> }
+    res: ExpansionConfig
+  }
+  'launcher:expansion:probe': {
+    req: void
+    res: Awaited<ReturnType<typeof probeGlobalKeys>> & { hookAvailable: boolean }
+  }
+  'launcher:getPreference': {
+    req: { pluginId: string; name: string }
+    res: ReturnType<typeof getPluginPreference>
+  }
+  'launcher:setPreference': {
+    req: { pluginId: string; name: string; value: unknown }
+    res: ReturnType<typeof setPluginPreference>
+  }
+  // ── 插件受控面（plugapi:*：preload/plugin.ts 暴露给插件，按 sender 解析身份）──
+  'plugapi:submitSearchItems': {
+    req: { items: unknown }
+    res: { ok: boolean; error?: string }
+  }
+  'plugapi:getPreference': {
+    req: { name: string }
+    res: ReturnType<typeof getPluginPreference> | { ok: false; error: string }
+  }
+  'plugapi:setPreference': {
+    req: { name: string; value: unknown }
+    res: ReturnType<typeof setPluginPreference> | { ok: false; error: string }
+  }
+  'plugapi:fetch': {
+    req: {
+      url: string
+      init?: { method?: string; headers?: Record<string, string>; body?: string }
+    }
+    res: Awaited<ReturnType<typeof proxyPluginFetch>> | { ok: false; error: string }
+  }
+  /** push = 「我进下一层」（栈里留住当前层）；不带就是当前层重绘。id 是渲染端的稳定 key */
+  'plugapi:renderList': {
+    req: { items: unknown; push: boolean; id: string }
+    res: ReturnType<typeof setDeclaredList>
+  }
+  /** 插件退一层（P-2④ 第二半）。depth = 退完剩下的栈深；第一层退不动，交给胶囊关插件 */
+  'plugapi:popView': {
+    req: void
+    res: { ok: boolean; depth: number; error?: string }
+  }
+  'plugapi:clearList': { req: void; res: ReturnType<typeof clearDeclaredList> }
+  'plugapi:renderView': { req: { view: unknown }; res: ReturnType<typeof setDeclaredView> }
+  'plugapi:getContext': {
+    req: void
+    res: {
+      pluginId: PluginCtx['plugin']['id']
+      name: PluginCtx['plugin']['name']
+      cmd: PluginCtx['cmd']
+      args: PluginCtx['args']
+    } | null
+  }
+  'plugapi:setExpandHeight': { req: { height: number }; res: boolean }
+  'plugapi:setSubInput': { req: { placeholder: string }; res: boolean }
+  'plugapi:notify': { req: { body: unknown }; res: boolean }
+  /** 插件 showHud 轻提示（spec 3.3）：纯 UI 反馈无需 manifest 权限；主进程转 launcher:plugin-hud 推送胶囊 */
+  'plugapi:hud': { req: { title: unknown }; res: boolean }
+  'plugapi:copyText': { req: { text: unknown }; res: boolean }
+  'plugapi:readText': { req: void; res: string }
+  'plugapi:openPath': { req: { path: string }; res: boolean }
+  /** open(url)（P-2.5）：交给系统浏览器，需 net 权限 + http/https/mailto 白名单 */
+  'plugapi:openUrl': { req: { url: string }; res: boolean }
+  /** Alert（P-2.5）：宿主原生模态框；回被按下的动作 id，无对应动作时 null。
+   *  同插件同时只一条框，抢不到名额也回 null（与「用户没选」同一个返回值，插件侧不需要分支） */
+  'plugapi:alert': {
+    req: { title: string; message: string; actions: unknown[] }
+    res: string | null
+  }
+  /** 一次取回声明过的全部偏好（P-2.5：getPreferenceValues） */
+  // 插件登记自己的定时任务（P-2③「生命周期外执行」）：owner 由 handler 按 sender 定，
+  // 插件传不进别人的身份，也只能排 mode:'action' 的命令
+  'plugapi:scheduleList': { req: void; res: AutomationTaskView[] }
+  'plugapi:scheduleAdd': {
+    req: {
+      label?: string
+      cron: string
+      cmd: string
+      arguments?: Record<string, string>
+    }
+    res: { ok: boolean; id?: string; error?: string }
+  }
+  'plugapi:scheduleRemove': { req: { id: string }; res: { ok: boolean; error?: string } }
+  'plugapi:listPreferences': {
+    req: void
+    res: ReturnType<typeof listPluginPreferences>
+  }
+  'plugapi:detach': { req: void; res: boolean }
+  'plugapi:close': { req: void; res: boolean }
+  'plugapi:dbPut': {
+    req: { id: string; data: unknown }
+    res: { id: string } | { error: string }
+  }
+  'plugapi:dbGet': { req: { id: string }; res: { id: string; data: unknown } | null }
+  'plugapi:dbRemove': { req: { id: string }; res: { ok: boolean } | { error: string } }
+  'plugapi:dbList': { req: void; res: Array<{ id: string; data: unknown; updatedAt: number }> }
+  'launcher:plugin-form-submit': {
+    req: { values: unknown }
+    res: ReturnType<typeof submitPluginFormValues>
+  }
+  'launcher:plugin-run-action': {
+    req: { pluginId: string; itemIndex: number; actionIndex: number }
+    res: ReturnType<typeof runPluginCallback>
+  }
+  'launcher:quicklinks:list': { req: void; res: Quicklink[] }
+  'launcher:quicklink:favicon': { req: { url: string }; res: string | null }
+  'launcher:quicklinks:save': {
+    req: { items: unknown[] }
+    res: { success: true; removed: number }
+  }
+  'launcher:syncGetConfig': { req: void; res: SyncConfig }
+  'launcher:syncSetConfig': { req: { config: SyncConfig }; res: { success: true } }
+  'launcher:syncTest': {
+    req: { configOverride?: SyncConfig | null }
+    res: Awaited<ReturnType<typeof testConnection>>
+  }
+  'launcher:syncBackup': { req: void; res: SyncRunResult }
+  'launcher:syncRestore': { req: void; res: SyncRunResult }
+
+}

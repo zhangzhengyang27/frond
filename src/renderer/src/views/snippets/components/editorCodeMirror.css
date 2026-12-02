@@ -1,0 +1,35 @@
+/* CodeMirror 容器：旧版写死 white !important，导致暗色主题下编辑器仍是白底
+   （主题切换只换了 CodeMirror 主题类，背景被这条规则覆盖）→ 改为跟随 token */
+.CodeMirror {
+  font-size: var(--editor-font-size, 14px);
+  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+  line-height: calc(var(--editor-font-size, 14px) * 1.5);
+  height: 100%;
+  background-color: var(--surface-1) !important;
+  color: var(--text-primary) !important;
+}
+
+.CodeMirror-gutters {
+  background-color: var(--surface-0) !important;
+  border-right: 1px solid var(--border-subtle) !important;
+}
+
+.CodeMirror-linenumber {
+  color: var(--text-muted) !important;
+}
+
+.CodeMirror-cursor {
+  border-left: 2px solid var(--text-primary) !important;
+  background-color: transparent !important;
+}
+
+.CodeMirror-selected {
+  background-color: var(--surface-active) !important;
+}
+
+.CodeMirror .cm-searching {
+  background-color: var(--warning) !important;
+  color: var(--surface-0) !important;
+  border-radius: 2px;
+  padding: 1px 2px;
+}

@@ -24,6 +24,19 @@ import { compile } from '@tailwindcss/node'
 const repoRoot = join(__dirname, '../../../..')
 const stylesDir = join(repoRoot, 'src/renderer/src/styles')
 
+function collectCssFiles(dir: string): string[] {
+  const out: string[] = []
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (e.isDirectory()) {
+      if (e.name === 'node_modules' || e.name === 'styles') continue
+      out.push(...collectCssFiles(join(dir, e.name)))
+    } else if (e.name.endsWith('.css')) {
+      out.push(join(dir, e.name))
+    }
+  }
+  return out
+}
+
 function collectVueFiles(dir: string): string[] {
   const out: string[] = []
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -62,8 +75,14 @@ function buildExtraFacts(): string {
     const src = readFileSync(f, 'utf-8')
     for (const m of src.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) styleText += m[1] + '\n'
   }
+  // 2026-12-02：视图样式开始外置（<style scoped src>），同目录 .css 也是事实源
+  let externalCss = ''
+  for (const f of collectCssFiles(join(repoRoot, 'src/renderer/src'))) {
+    externalCss += readFileSync(f, 'utf-8') + '\n'
+  }
   return (
     styleText +
+    externalCss +
     readFileSync(join(stylesDir, 'global.css'), 'utf-8') +
     readFileSync(join(stylesDir, 'legacy-preflight.css'), 'utf-8') +
     readFileSync(join(repoRoot, 'node_modules/remixicon/fonts/remixicon.css'), 'utf-8')

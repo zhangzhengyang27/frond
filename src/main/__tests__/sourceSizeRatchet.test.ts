@@ -6,11 +6,11 @@
  * 本仓的防幻觉制度（结论带 文件:行号）在 2000 行文件面前是脆的。
  *
  * 棘轮规则（2026-09-24 基线，只许降不许升）：
- *   1. 任何源文件不得超过当前最大者（pomodoro/index.vue 1598 行）——
+ *   1. 任何源文件不得超过当前最大者（shared/ipc-contract.ts 1354 行）——
  *      「再造一个更大的」必须显式改数字，让决策可见
  *   2. 超 1000 行的文件清单精确等于 KNOWN_OVER_1000 —— 拆掉一个就从清单
  *      移除一行（棘轮咬紧）；新进一个就红灯，逼先拆再写。
- *      2026-12-02：LauncherApp.vue 992、SettingsView.vue 958、Editor.vue 966，均已从清单移除
+ *      2026-12-02：LauncherApp.vue 992、SettingsView.vue 958、Editor.vue 966、pomodoro/index.vue 886，均已从清单移除
  *
  * ⚠ 本测试**不是**反巨型化纲领的自动执行者：它只防「静默变糟」。
  * 存量 7 个的拆分是刻意的工作（见 HANDOFF 工程评估 P1），不在本门禁范围内。
@@ -28,14 +28,13 @@ const SRC_DIR = join(__dirname, '..', '..')
 /** 2026-09-24 基线：超 1000 行的全部源文件（按行数降序）。拆掉一个就删一行。 */
 const KNOWN_OVER_1000 = [
   'shared/ipc-contract.ts', // 1567
-  'renderer/src/views/pomodoro/index.vue', // 1539
   'renderer/src/views/settings/LauncherManagePanel.vue' // 1395
 ]
 
 /** 体量哨兵基线：任何文件不得超过此行数（= 当前最大者 + 余量）。
- * 2026-12-02：Editor.vue 拆到 966 行，最大者降到 pomodoro/index.vue 1598，
- * 上限从 2441 咬到 1700、再咬到 1600（只许降）。 */
-const MAX_LINES = 1600
+ * 2026-12-02：pomodoro/index.vue 样式外置后降到 886 行，最大者降到 shared/ipc-contract.ts 1354，
+ * 上限从 2441 一路咬到 1400（只许降）。 */
+const MAX_LINES = 1400
 
 interface Sized {
   rel: string

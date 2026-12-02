@@ -6,11 +6,11 @@
  * 本仓的防幻觉制度（结论带 文件:行号）在 2000 行文件面前是脆的。
  *
  * 棘轮规则（2026-09-24 基线，只许降不许升）：
- *   1. 任何源文件不得超过当前最大者（LauncherApp.vue 2437 行）——
+ *   1. 任何源文件不得超过当前最大者（Editor.vue 1683 行）——
  *      「再造一个更大的」必须显式改数字，让决策可见
  *   2. 超 1000 行的文件清单精确等于 KNOWN_OVER_1000 —— 拆掉一个就从清单
  *      移除一行（棘轮咬紧）；新进一个就红灯，逼先拆再写。
- *      2026-12-02：LauncherApp.vue 拆到 992 行，已从清单移除
+ *      2026-12-02：LauncherApp.vue 拆到 992 行、SettingsView.vue 拆到 991 行，均已从清单移除
  *
  * ⚠ 本测试**不是**反巨型化纲领的自动执行者：它只防「静默变糟」。
  * 存量 7 个的拆分是刻意的工作（见 HANDOFF 工程评估 P1），不在本门禁范围内。
@@ -27,16 +27,16 @@ const SRC_DIR = join(__dirname, '..', '..')
 
 /** 2026-09-24 基线：超 1000 行的全部源文件（按行数降序）。拆掉一个就删一行。 */
 const KNOWN_OVER_1000 = [
-  'renderer/src/views/SettingsView.vue', // 1743
   'shared/ipc-contract.ts', // 1567
   'renderer/src/views/pomodoro/index.vue', // 1539
   'renderer/src/views/snippets/components/Editor.vue', // 1515
   'renderer/src/views/settings/LauncherManagePanel.vue' // 1395
 ]
 
-/** 体量哨兵基线：任何文件不得超过此行数（= 当前最大者）。
- * 2026-09-25 从 2437 → 2441：LauncherApp 因 MCP 推送重拉补了 4 行——已顶着上限，下次再动它必须先拆 */
-const MAX_LINES = 2441
+/** 体量哨兵基线：任何文件不得超过此行数（= 当前最大者 + 余量）。
+ * 2026-12-02：LauncherApp/SettingsView 均已拆到 1000 以下，最大者降到 Editor.vue 1683，
+ * 上限从 2441 咬到 1700（只许降）。 */
+const MAX_LINES = 1700
 
 interface Sized {
   rel: string

@@ -2,10 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '@components/AppIcon.vue'
-import { AI_PROVIDERS, findProvider, type AIProviderPreset } from '@shared/ai'
 import { DENSITY_VALUES, normalizeDensity, type Density } from '@shared/density'
 import { CAPSULE_GLASS_VALUES, normalizeGlass, type CapsuleGlass } from '@shared/capsuleGlass'
-import { ownerPluginId } from '@shared/automation'
 import PermissionPanel from '@components/PermissionPanel.vue'
 import UBadge from '@components/ui/UBadge.vue'
 import UButton from '@components/ui/UButton.vue'
@@ -14,7 +12,6 @@ import USwitch from '@components/ui/USwitch.vue'
 import UInput from '@components/ui/UInput.vue'
 import USlider from '@components/ui/USlider.vue'
 import UOptionPills from '@components/ui/UOptionPills.vue'
-import UTextarea from '@components/ui/UTextarea.vue'
 import { resetOnboardingState } from '../router'
 import { useTheme, type Theme } from '../composables/useTheme'
 import { useUserTheme } from '../composables/useUserTheme'
@@ -22,6 +19,11 @@ import type { UpdateStatus, UpdateEvent } from '../types/update'
 import type { SystemInfo } from '../types/system'
 import type { TelemetryMode } from '../types/log'
 import LauncherManagePanel from './settings/LauncherManagePanel.vue'
+import AISection from './settings/AISection.vue'
+import McpSection from './settings/McpSection.vue'
+import FocusSection from './settings/FocusSection.vue'
+import AutomationsSection from './settings/AutomationsSection.vue'
+import CrashReportSection from './settings/CrashReportSection.vue'
 
 // 设置页面标题
 document.title = '设置'
@@ -148,15 +150,8 @@ const sections: SettingsSection[] = [
   }
 ]
 const activeSection = ref('general')
-// B44 后主窗开机即落 /settings（Home 已删）：自动化列表只在 onMounted 拉一次的话，
-// 插件后建的任务永远不出现。切到「高级」页签时刷新——顺带治长期开着设置页的数据陈旧
-watch(activeSection, (id) => {
-  if (id === 'advanced') {
-    void loadAutomations()
-    // 崩溃转储可能在设置页开着的时候新增（如刚经历一次异常退出），每次进页都重读
-    void loadCrashStatus()
-  }
-})
+// 分区组件走 v-if 重建：切到某一页时组件自己 onMounted 重读（崩溃/定时任务都是这口径），
+// 父级不再替它们维护「切页刷新」的旁路。
 const searchQuery = ref('')
 
 const filteredSections = computed(() => {
@@ -223,123 +218,15 @@ const appVersion = ref('—')
 const systemInfo = ref<SystemInfo | null>(null)
 
 // ── 专注护盾 ──
-const shieldEnabled = ref(false)
-const shieldSupported = ref(true)
-const shieldWebsiteSupported = ref(true)
-const shieldAppsDraft = ref('')
-const shieldWebsitesDraft = ref('')
-const shieldMode = ref<'remind' | 'hide' | 'quit'>('remind')
-
 // ── AI 配置 ──
-const aiEnabled = ref(false)
-const aiApiKey = ref('')
-// 脱敏回传（B40）：本机是否已存 Key（口令框占位提示用；留空保存 = 保持原值）
-const aiHasStoredKey = ref(false)
-const aiBaseUrl = ref('https://api.openai.com/v1')
-const aiModel = ref('gpt-4o-mini')
-const aiSystemPrompt = ref('你是一个简洁高效的助手，回答尽量简短直接。')
-const aiTemperature = ref(0.7)
-const aiSaving = ref(false)
-const aiSaveMsg = ref('')
-/** BYOM（P-4①）：内置 provider 选择 + 端点探测到的模型清单 */
-const aiProvider = ref<AIProviderPreset['id'] | ''>('')
-const aiModels = ref<string[]>([])
-const aiProbing = ref(false)
-const aiProbeMsg = ref('')
-
-const pickedProvider = computed(() => findProvider(aiProvider.value || undefined))
-
-/** 选 provider = 把这张表填好，不自动保存：改哪个字段都还得用户自己确认 */
-function pickProvider(p: AIProviderPreset): void {
-  aiProvider.value = p.id
-  if (p.baseUrl) aiBaseUrl.value = p.baseUrl
-  if (p.model) aiModel.value = p.model
-  aiProbeMsg.value = p.keyRequired ? '' : '本地端点不需要 API Key，直接保存后点「探测」'
-}
-
-async function probeModels(): Promise<void> {
-  aiProbing.value = true
-  aiProbeMsg.value = ''
-  aiModels.value = []
-  try {
-    // 探测的是**已保存**的配置，所以未保存的改动要先落盘
-    await saveAIConfig()
-    const res = await window.api.ai.listModels()
-    aiModels.value = res.models
-    aiProbeMsg.value = res.ok
-      ? `连上了，${res.models.length} 个模型（${res.url ?? ''}）`
-      : `连不上：${res.error ?? '未知错误'}`
-  } catch (error) {
-    aiProbeMsg.value = `连不上：${(error as Error).message}`
-  } finally {
-    aiProbing.value = false
-  }
-}
-
-async function loadAIConfig(): Promise<void> {
-  try {
-    const cfg = (await window.api.ai.getConfig()) as {
-      enabled: boolean
-      apiKey: string
-      hasApiKey?: boolean
-      baseUrl: string
-      model: string
-      systemPrompt: string
-      temperature: number
-      provider?: AIProviderPreset['id']
-    }
-    aiProvider.value = cfg.provider ?? ''
-    aiEnabled.value = cfg.enabled
-    aiApiKey.value = cfg.apiKey
-    aiHasStoredKey.value = !!cfg.hasApiKey
-    aiBaseUrl.value = cfg.baseUrl
-    aiModel.value = cfg.model
-    aiSystemPrompt.value = cfg.systemPrompt
-    aiTemperature.value = cfg.temperature
-    await loadMcp()
-  } catch {
-    /* AI 配置读取失败 */
-  }
-  // MCP 与 AI 配置是两回事：上面失败也要能管服务器。这里同样不许让 loadMcp 的
-  // 异常炸断整条加载链 —— 2026-09-24 前它一抛，后面的 loadAutomations 就永远不执行，
-  // 设置页定时任务一行不渲染（e2e plugin-schedule ③ 红的根因）。
-  try {
-    await loadMcp()
-  } catch {
-    /* MCP 读取失败不阻塞其余设置项 */
-  }
+/** 外观档位初始化（原 loadAIConfig 顺带读取，AI 分区独立后单独保留） */
+async function loadDensityGlassCompact(): Promise<void> {
   try {
     density.value = normalizeDensity(await window.api.preferences.getDensity())
     glass.value = normalizeGlass(await window.api.preferences.getCapsuleGlass())
     compactMode.value = await window.api.preferences.getCompactMode()
   } catch {
     /* 读不到就按默认档显示 */
-  }
-  await loadCrashStatus()
-  await loadAutomations()
-}
-
-async function saveAIConfig(): Promise<void> {
-  aiSaving.value = true
-  aiSaveMsg.value = ''
-  try {
-    await window.api.ai.setConfig({
-      enabled: aiEnabled.value,
-      apiKey: aiApiKey.value,
-      baseUrl: aiBaseUrl.value,
-      model: aiModel.value,
-      systemPrompt: aiSystemPrompt.value,
-      temperature: Number(aiTemperature.value),
-      provider: aiProvider.value || undefined
-    } as unknown as Parameters<NonNullable<(typeof window.api)['ai']>['setConfig']>[0])
-    aiSaveMsg.value = '已保存'
-    setTimeout(() => {
-      aiSaveMsg.value = ''
-    }, 2000)
-  } catch {
-    aiSaveMsg.value = '保存失败'
-  } finally {
-    aiSaving.value = false
   }
 }
 
@@ -361,273 +248,6 @@ async function chooseDensity(d: Density): Promise<void> {
   density.value = await window.api.preferences.setDensity(d)
 }
 
-// ── 崩溃上报（opt-in：仅本地收集转储，无服务器自动上传）──
-const crashOptIn = ref(false)
-const crashPending = ref(0)
-const crashMsg = ref('')
-async function loadCrashStatus(): Promise<void> {
-  try {
-    const s = await window.api.crash.getStatus()
-    crashOptIn.value = s.optIn
-    crashPending.value = s.pendingCount
-  } catch {
-    /* 状态读不到就按默认关显示 */
-  }
-}
-async function chooseCrashOptIn(on: boolean): Promise<void> {
-  try {
-    const s = await window.api.crash.setOptIn(on)
-    crashOptIn.value = s.optIn
-    crashPending.value = s.pendingCount
-    crashMsg.value = on ? '已开启：只在本机记录崩溃转储，不会自动上传' : '已关闭'
-  } catch {
-    crashMsg.value = '保存失败'
-  }
-}
-async function onOpenCrashIssue(): Promise<void> {
-  const res = await window.api.crash.openIssueTemplate()
-  crashMsg.value = res.ok ? '诊断信息已复制，粘贴到 Issue 正文即可' : `打开失败：${res.error ?? ''}`
-}
-
-// ── MCP 客户端（P-4②）──
-type McpOverviewT = Awaited<ReturnType<typeof window.api.ai.mcpOverview>>
-const mcp = ref<McpOverviewT | null>(null)
-/** 编辑器里是「公开形态」，所以永远不含 env 值——保存时主进程按 id 沿用本机原值 */
-const mcpJson = ref('[]')
-const mcpBusyId = ref<string | null>(null)
-const mcpMsg = ref('')
-const mcpCallResult = ref<Record<string, string>>({})
-
-async function loadMcp(): Promise<void> {
-  try {
-    const view = await window.api.ai.mcpOverview()
-    mcp.value = view
-    mcpJson.value = JSON.stringify(
-      view.servers.map((x) => ({
-        id: x.id,
-        label: x.label,
-        command: x.command,
-        args: x.args,
-        enabled: x.enabled
-      })),
-      null,
-      2
-    )
-  } catch {
-    mcpMsg.value = '读取 MCP 配置失败'
-  }
-}
-
-async function saveMcpJson(): Promise<void> {
-  mcpMsg.value = ''
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(mcpJson.value)
-  } catch (error) {
-    mcpMsg.value = `JSON 不合法：${(error as Error).message}`
-    return
-  }
-  const res = await window.api.ai.mcpSetServers(parsed)
-  if (res.rejected.length > 0) {
-    mcpMsg.value =
-      `已保存 ${res.servers.length} 个，拒绝 ${res.rejected.length} 个：` +
-      res.rejected.map((r) => `第 ${r.index + 1} 条 ${r.reason}`).join('；')
-  } else {
-    mcpMsg.value = `已保存 ${res.servers.length} 个`
-  }
-  await loadMcp()
-}
-
-async function mcpConnect(id: string): Promise<void> {
-  mcpBusyId.value = id
-  mcpMsg.value = ''
-  try {
-    const view = await window.api.ai.mcpConnect(id)
-    mcpMsg.value =
-      view.status === 'ready'
-        ? `${view.serverName ?? id} 已连接，${view.tools.length} 个工具${
-            view.skipped > 0 ? `（${view.skipped} 个非法条目已忽略）` : ''
-          }`
-        : `连不上：${view.error ?? view.status}`
-    await loadMcp()
-  } finally {
-    mcpBusyId.value = null
-  }
-}
-
-async function mcpStop(id: string): Promise<void> {
-  mcpBusyId.value = id
-  try {
-    await window.api.ai.mcpStop(id)
-    await loadMcp()
-  } finally {
-    mcpBusyId.value = null
-  }
-}
-
-async function mcpCall(id: string, tool: string): Promise<void> {
-  mcpBusyId.value = `${id}:${tool}`
-  try {
-    const res = await window.api.ai.mcpCallTool(id, tool, {})
-    mcpCallResult.value = {
-      ...mcpCallResult.value,
-      [`${id}:${tool}`]: res.ok
-        ? res.text +
-          (res.ignoredContent > 0 ? `\n（忽略了 ${res.ignoredContent} 段非文本内容）` : '')
-        : `失败：${res.error ?? '未知错误'}`
-    }
-  } finally {
-    mcpBusyId.value = null
-  }
-}
-
-// ── Automations（P-4④）──
-type AutomationView = Awaited<ReturnType<typeof window.api.ai.automationList>>[number]
-const autoTasks = ref<AutomationView[]>([])
-const autoJson = ref('[]')
-const autoMsg = ref('')
-const autoBusyId = ref<string | null>(null)
-
-async function loadAutomations(): Promise<void> {
-  try {
-    autoTasks.value = await window.api.ai.automationList()
-    autoJson.value = JSON.stringify(
-      autoTasks.value.map((t) => ({
-        id: t.id,
-        label: t.label,
-        cron: t.cron,
-        enabled: t.enabled,
-        action: t.action
-      })),
-      null,
-      2
-    )
-  } catch {
-    autoMsg.value = '读取定时任务失败'
-  }
-}
-
-async function saveAutomations(): Promise<void> {
-  autoMsg.value = ''
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(autoJson.value)
-  } catch (error) {
-    autoMsg.value = `JSON 不合法：${(error as Error).message}`
-    return
-  }
-  const res = await window.api.ai.automationSave(parsed)
-  autoMsg.value =
-    res.rejected.length > 0
-      ? `已保存 ${res.tasks.length} 条，拒绝 ${res.rejected.length} 条：` +
-        res.rejected.map((r) => `第 ${r.index + 1} 条 ${r.reason}`).join('；')
-      : `已保存 ${res.tasks.length} 条`
-  autoTasks.value = res.tasks
-}
-
-/** 任务归属（只认 `plugin:<id>` 这一种形态，认不出的不当用户的任务来标） */
-function automationOwner(t: AutomationView): string {
-  const id = ownerPluginId(t.owner)
-  return id ? `来自插件 ${id}` : ''
-}
-
-/**
- * 动作那一栏的文案。插件命令要单独写：宿主只能看到「投递到了插件」，
- * 插件里那条命令跑成什么样看不到——写「成功」是替插件撒的谎。
- */
-function automationActionLabel(t: AutomationView): string {
-  const a = t.action
-  if (a.type === 'plugin') return `插件命令 ${'cmd' in a ? a.cmd : ''}`.trim()
-  return a.type
-}
-
-/** 上次触发的结果。只在 `lastFiredAt` 存在时渲染，所以 null 那档只会是「跑过但没记结果」 */
-function automationResultLabel(t: AutomationView): string {
-  // 插件任务宿主只知道「投递到了插件」，不知道执行结果 —— 文案按 runtime.ts:736 的
-  // 设计契约写「已交给插件」而不是「成功」（不假装看得见）。e2e plugin-schedule ③ 钉这句。
-  if (ownerPluginId(t.owner)) return t.lastOk ? '已交给插件' : `失败：${t.lastError ?? '未知错误'}`
-  if (t.lastOk) return '成功'
-  return `失败：${t.lastError ?? '未知错误'}`
-}
-
-async function runAutomationNow(id: string): Promise<void> {
-  autoBusyId.value = id
-  autoMsg.value = ''
-  try {
-    const res = await window.api.ai.automationRunNow(id)
-    autoMsg.value = res.ok ? '已执行一次' : `执行失败：${res.error ?? '未知错误'}`
-    await loadAutomations()
-  } finally {
-    autoBusyId.value = null
-  }
-}
-
-async function toggleAutomation(task: AutomationView): Promise<void> {
-  autoBusyId.value = task.id
-  try {
-    autoTasks.value = await window.api.ai.automationSetEnabled(task.id, !task.enabled)
-  } finally {
-    autoBusyId.value = null
-  }
-}
-
-async function loadShieldConfig(): Promise<void> {
-  try {
-    const cfg = await window.api.focusShield.getConfig()
-    shieldEnabled.value = cfg.enabled
-    shieldSupported.value = cfg.supported
-    shieldWebsiteSupported.value = cfg.websiteBlockSupported ?? true
-    shieldAppsDraft.value = cfg.apps.join(', ')
-    shieldWebsitesDraft.value = (cfg.websites ?? []).join(', ')
-    shieldMode.value = cfg.mode ?? 'remind'
-  } catch {
-    shieldSupported.value = false
-  }
-}
-
-async function setShieldMode(mode: 'remind' | 'hide' | 'quit'): Promise<void> {
-  const cfg = await window.api.focusShield.setConfig({ mode })
-  shieldMode.value = cfg.mode ?? mode
-}
-
-async function toggleShieldEnabled(): Promise<void> {
-  const next = !shieldEnabled.value
-  try {
-    const cfg = await window.api.focusShield.setConfig({ enabled: next })
-    shieldEnabled.value = cfg.enabled
-  } catch {
-    /* 设置失败保持原状态 */
-  }
-}
-
-async function saveShieldApps(): Promise<void> {
-  const apps = shieldAppsDraft.value
-    .split(/[,，\n]/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-  shieldAppsDraft.value = apps.join(', ')
-  try {
-    const cfg = await window.api.focusShield.setConfig({ apps })
-    shieldAppsDraft.value = cfg.apps.join(', ')
-  } catch (e) {
-    console.debug('[settings] 护盾应用保存失败:', e)
-  }
-}
-
-async function saveShieldWebsites(): Promise<void> {
-  const websites = shieldWebsitesDraft.value
-    .split(/[,，\n]/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-  shieldWebsitesDraft.value = websites.join(', ')
-  try {
-    const cfg = await window.api.focusShield.setConfig({ websites })
-    shieldWebsitesDraft.value = (cfg.websites ?? []).join(', ')
-  } catch (e) {
-    console.debug('[settings] 护盾网站保存失败:', e)
-  }
-}
-
 onMounted(() => {
   window.addEventListener('keydown', handleSettingsEsc)
 })
@@ -647,8 +267,7 @@ onMounted(async () => {
   } catch (e) {
     console.debug('[settings] 取系统信息失败:', e)
   }
-  void loadShieldConfig()
-  void loadAIConfig()
+  void loadDensityGlassCompact()
 })
 
 const onOpenDataDir = (): void => {
@@ -1049,360 +668,14 @@ const canInstall = (): boolean => updateStatus.value === 'downloaded'
             AI 助手配置。OpenAI 兼容 API，支持 DeepSeek / 通义 / Ollama 等。
           </p>
 
-          <section class="mb-8">
-            <div class="overflow-hidden rounded-xl bg-surface-1 ring-1 ring-line-subtle">
-              <!-- 启用开关 -->
-              <div class="flex items-center gap-3 border-b border-line-subtle px-4 py-3">
-                <div
-                  class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500"
-                >
-                  <AppIcon icon="sparkling-2-line" :size="16" />
-                </div>
-                <div class="min-w-0 flex-1">
-                  <div class="text-[14px] font-medium text-fg-primary">AI 助手</div>
-                  <div class="mt-0.5 text-[12px] text-fg-tertiary">配置仅存本机</div>
-                </div>
-                <USwitch v-model="aiEnabled" label="AI 助手" />
-              </div>
+          <AISection />
 
-              <!-- 配置表单 -->
-              <div class="space-y-4 px-4 py-4">
-                <!-- provider 目录（P-4① BYOM）：点一下只是把表填好，不自动保存 -->
-                <div>
-                  <label class="mb-1.5 block text-[12px] font-medium text-fg-tertiary"
-                    >服务方</label
-                  >
-                  <UOptionPills
-                    :model-value="aiProvider"
-                    variant="pill"
-                    size="sm"
-                    :options="
-                      AI_PROVIDERS.map((p) => ({
-                        label: p.label,
-                        value: p.id,
-                        attrs: { title: p.hint || p.baseUrl }
-                      }))
-                    "
-                    @update:model-value="
-                      (id: string) => pickProvider(AI_PROVIDERS.find((p) => p.id === id)!)
-                    "
-                  />
-                  <p v-if="pickedProvider?.hint" class="mt-1.5 text-[12px] text-fg-tertiary">
-                    {{ pickedProvider.hint }}
-                  </p>
-                </div>
-                <div>
-                  <label class="mb-1.5 block text-[12px] font-medium text-fg-tertiary">
-                    API Key
-                    <span
-                      v-if="pickedProvider && !pickedProvider.keyRequired"
-                      class="text-fg-tertiary/70"
-                    >
-                      （本地端点可留空）
-                    </span>
-                  </label>
-                  <UInput
-                    v-model="aiApiKey"
-                    type="password"
-                    :placeholder="aiHasStoredKey ? '已保存（留空保持不变）' : 'sk-...'"
-                  />
-                </div>
-                <div class="grid grid-cols-2 gap-3">
-                  <div>
-                    <label class="mb-1.5 block text-[12px] font-medium text-fg-tertiary"
-                      >Base URL</label
-                    >
-                    <UInput v-model="aiBaseUrl" placeholder="https://api.openai.com/v1" />
-                  </div>
-                  <div>
-                    <label class="mb-1.5 block text-[12px] font-medium text-fg-tertiary"
-                      >模型</label
-                    >
-                    <UInput v-model="aiModel" placeholder="gpt-4o-mini" />
-                  </div>
-                </div>
-                <div>
-                  <label class="mb-1.5 block text-[12px] font-medium text-fg-tertiary"
-                    >系统提示词</label
-                  >
-                  <UTextarea v-model="aiSystemPrompt" :rows="2" />
-                </div>
-                <div class="flex items-center gap-3">
-                  <label class="shrink-0 text-[12px] font-medium text-fg-tertiary"
-                    >温度 {{ aiTemperature }}</label
-                  >
-                  <USlider
-                    v-model="aiTemperature"
-                    :min="0"
-                    :max="2"
-                    :step="0.1"
-                    label="AI 温度"
-                    class="flex-1"
-                  />
-                </div>
-                <div v-if="aiModels.length > 0" class="space-y-1.5">
-                  <label class="mb-1.5 block text-[12px] font-medium text-fg-tertiary">
-                    探测到的模型（{{ aiModels.length }}）
-                  </label>
-                  <UOptionPills
-                    v-model="aiModel"
-                    variant="pill"
-                    size="sm"
-                    class="max-h-28 overflow-y-auto"
-                    :options="aiModels.map((m) => ({ label: m, value: m }))"
-                  />
-                </div>
-                <div class="flex items-center gap-3">
-                  <UButton size="sm" variant="primary" :loading="aiSaving" @click="saveAIConfig"
-                    >保存配置</UButton
-                  >
-                  <UButton size="sm" variant="ghost" :loading="aiProbing" @click="probeModels">
-                    探测端点
-                  </UButton>
-                  <span v-if="aiSaveMsg" class="text-[12px] text-fg-tertiary">{{ aiSaveMsg }}</span>
-                </div>
-                <p
-                  v-if="aiProbeMsg"
-                  class="text-[12px] text-fg-tertiary"
-                  data-testid="ai-probe-msg"
-                >
-                  {{ aiProbeMsg }}
-                </p>
-              </div>
-            </div>
-          </section>
-
-          <!-- MCP 服务器（P-4②）：本期只做到「连上、列工具、零参数工具能调一次」 -->
-          <section class="mb-8">
-            <h2 class="mb-3 text-[12px] font-medium uppercase tracking-wider text-fg-tertiary">
-              MCP 服务器
-            </h2>
-            <div class="overflow-hidden rounded-xl bg-surface-1 ring-1 ring-line-subtle">
-              <div class="border-b border-line-subtle px-4 py-3">
-                <div class="text-[13px] text-fg-tertiary">
-                  这些命令会在本机直接执行（不经过 shell），只连接你在下面写下的服务器。
-                </div>
-              </div>
-
-              <div
-                v-for="srv in mcp?.servers ?? []"
-                :key="srv.id"
-                class="border-b border-line-subtle px-4 py-3"
-                data-testid="mcp-server-row"
-              >
-                <div class="flex items-center gap-2">
-                  <span class="text-[14px] font-medium text-fg-primary">{{ srv.label }}</span>
-                  <span
-                    class="rounded-full px-2 py-0.5 text-[11px]"
-                    :class="
-                      srv.status === 'ready'
-                        ? 'bg-fg-success/15 text-fg-success'
-                        : srv.status === 'error'
-                          ? 'bg-fg-danger/10 text-fg-danger'
-                          : 'bg-surface-2 text-fg-tertiary'
-                    "
-                  >
-                    {{
-                      srv.status === 'ready'
-                        ? `已连接 · ${srv.tools.length} 个工具`
-                        : srv.status === 'error'
-                          ? '连接失败'
-                          : srv.status === 'connecting'
-                            ? '连接中'
-                            : '未连接'
-                    }}
-                  </span>
-                  <span v-if="!srv.enabled" class="text-[11px] text-fg-tertiary">（已停用）</span>
-                  <span class="min-w-0 flex-1 truncate font-mono text-[11px] text-fg-tertiary">
-                    {{ [srv.command, ...srv.args].join(' ') }}
-                  </span>
-                  <UButton
-                    v-if="srv.status === 'ready'"
-                    size="sm"
-                    variant="ghost"
-                    :loading="mcpBusyId === srv.id"
-                    @click="mcpStop(srv.id)"
-                  >
-                    停止
-                  </UButton>
-                  <UButton
-                    v-else
-                    size="sm"
-                    variant="ghost"
-                    :loading="mcpBusyId === srv.id"
-                    @click="mcpConnect(srv.id)"
-                  >
-                    连接
-                  </UButton>
-                </div>
-                <div v-if="srv.error" class="mt-1 text-[12px] text-fg-danger">
-                  {{ srv.error }}
-                </div>
-                <div v-if="srv.skipped > 0" class="mt-1 text-[12px] text-fg-tertiary">
-                  {{ srv.skipped }} 个非法工具条目已忽略
-                </div>
-                <div v-if="srv.envKeys.length > 0" class="mt-1 text-[11px] text-fg-tertiary">
-                  env：{{ srv.envKeys.join(', ') }}（值不回显，保存时按 id 沿用本机原值）
-                </div>
-                <div v-if="srv.tools.length > 0" class="mt-2 space-y-1.5">
-                  <div
-                    v-for="t in srv.tools"
-                    :key="t.name"
-                    class="flex items-center gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5"
-                  >
-                    <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-primary">
-                      {{ t.name }}
-                    </span>
-                    <span class="shrink-0 text-[11px] text-fg-tertiary">
-                      {{
-                        t.required.length > 0 ? `需参数：${t.required.join(', ')}` : '无必填参数'
-                      }}
-                    </span>
-                    <UButton
-                      v-if="t.required.length === 0"
-                      size="sm"
-                      variant="ghost"
-                      :loading="mcpBusyId === `${srv.id}:${t.name}`"
-                      @click="mcpCall(srv.id, t.name)"
-                    >
-                      调用
-                    </UButton>
-                  </div>
-                  <!-- v-for 包 template：v-show 与 v-for 同节点时 key 的位置在 Vue 3 里不合法 -->
-                  <template v-for="(result, key) in mcpCallResult" :key="key">
-                    <div
-                      v-if="key.startsWith(`${srv.id}:`)"
-                      class="whitespace-pre-wrap rounded-lg bg-surface-inverse px-2.5 py-2 font-mono text-[11px] text-white/90"
-                      data-testid="mcp-call-result"
-                    >
-                      {{ result }}
-                    </div>
-                  </template>
-                </div>
-              </div>
-              <div
-                v-if="!mcp || mcp.servers.length === 0"
-                class="px-4 py-6 text-center text-[12px] text-fg-tertiary"
-              >
-                还没有配置 MCP 服务器
-              </div>
-
-              <div class="px-4 py-3">
-                <label class="mb-1.5 block text-[12px] font-medium text-fg-tertiary">
-                  配置（JSON 数组）
-                </label>
-                <UTextarea
-                  v-model="mcpJson"
-                  :rows="7"
-                  mono
-                  resize="y"
-                  data-testid="mcp-json"
-                  spellcheck="false"
-                  placeholder='[{ "id": "demo", "command": "node", "args": ["server.mjs"] }]'
-                />
-                <div class="mt-2 flex items-center gap-3">
-                  <UButton size="sm" variant="primary" @click="saveMcpJson">保存并生效</UButton>
-                  <UButton size="sm" variant="ghost" @click="loadMcp">重新读取</UButton>
-                  <span v-if="mcpMsg" class="text-[12px] text-fg-tertiary" data-testid="mcp-msg">
-                    {{ mcpMsg }}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </section>
+          <McpSection />
         </template>
 
         <!-- ═══ 专注 ═══ -->
         <template v-else-if="activeSection === 'focus'">
-          <h1 class="mb-1 text-[28px] font-semibold tracking-tight text-fg-primary">专注</h1>
-          <p class="mb-8 text-[14px] text-fg-tertiary">番茄钟专注时屏蔽干扰应用和网站。</p>
-
-          <section class="mb-8">
-            <div class="overflow-hidden rounded-xl bg-surface-1 ring-1 ring-line-subtle">
-              <!-- 启用开关 -->
-              <div class="flex items-center gap-3 border-b border-line-subtle px-4 py-3">
-                <div
-                  class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-warning)]/10 text-[var(--color-warning)]"
-                >
-                  <AppIcon icon="ri-shield-line" :size="16" />
-                </div>
-                <div class="min-w-0 flex-1">
-                  <div class="text-[14px] font-medium text-fg-primary">专注护盾</div>
-                  <div class="mt-0.5 text-[12px] text-fg-tertiary">
-                    工作计时进行中，清单内应用/网站切到前台即弹出全屏提醒
-                  </div>
-                </div>
-                <USwitch
-                  :model-value="shieldEnabled"
-                  :disabled="!shieldSupported"
-                  label="专注护盾"
-                  @update:model-value="toggleShieldEnabled"
-                />
-              </div>
-
-              <!-- 拦截档位（2026-09-28 真拦截升级：应用命中才执行 hide/quit；网站命中恒为遮罩） -->
-              <div class="border-b border-line-subtle px-4 py-4">
-                <label class="mb-1.5 block text-[12px] font-medium text-fg-tertiary"
-                  >拦截方式（应用命中时；网站命中始终为遮罩提醒）</label
-                >
-                <div class="flex gap-2">
-                  <button
-                    v-for="opt in [
-                      { value: 'remind', label: '遮罩提醒', hint: '仅弹出全屏提醒' },
-                      { value: 'hide', label: '隐藏应用', hint: '会话结束自动恢复' },
-                      { value: 'quit', label: '退出应用', hint: '优雅退出，保存提示照常' }
-                    ]"
-                    :key="opt.value"
-                    type="button"
-                    :disabled="!shieldSupported || !shieldEnabled"
-                    class="flex-1 rounded-lg px-3 py-2 text-left ring-1 transition-all disabled:opacity-40"
-                    :class="
-                      shieldMode === opt.value
-                        ? 'bg-brand-500/10 ring-brand-500/50'
-                        : 'ring-line-subtle hover:bg-surface-hover'
-                    "
-                    @click="setShieldMode(opt.value as 'remind' | 'hide' | 'quit')"
-                  >
-                    <div class="text-[13px] font-medium text-fg-primary">{{ opt.label }}</div>
-                    <div class="mt-0.5 text-[11px] text-fg-tertiary">{{ opt.hint }}</div>
-                  </button>
-                </div>
-              </div>
-
-              <!-- 屏蔽清单 -->
-              <div class="space-y-4 px-4 py-4">
-                <div>
-                  <label class="mb-1.5 block text-[12px] font-medium text-fg-tertiary"
-                    >屏蔽清单（应用名片段，逗号分隔）</label
-                  >
-                  <UTextarea
-                    v-model="shieldAppsDraft"
-                    :rows="2"
-                    mono
-                    :disabled="!shieldSupported"
-                    placeholder="游戏, chrome, bilibili"
-                    @blur="saveShieldApps"
-                  />
-                </div>
-                <div>
-                  <label class="mb-1.5 block text-[12px] font-medium text-fg-tertiary">
-                    网站屏蔽（域名片段，逗号分隔）
-                    <span v-if="!shieldWebsiteSupported" class="text-[var(--color-warning)]"
-                      >（仅 macOS 支持）</span
-                    >
-                  </label>
-                  <UTextarea
-                    v-model="shieldWebsitesDraft"
-                    :rows="2"
-                    mono
-                    :disabled="!shieldSupported || !shieldWebsiteSupported"
-                    placeholder="youtube.com, twitter.com, bilibili.com"
-                    @blur="saveShieldWebsites"
-                  />
-                </div>
-              </div>
-            </div>
-          </section>
+          <FocusSection />
         </template>
 
         <!-- ═══ 更新 ═══ -->
@@ -1560,94 +833,7 @@ const canInstall = (): boolean => updateStatus.value === 'downloaded'
             日志、遥测与开发者选项。系统权限已移至「通用」。
           </p>
 
-          <!-- 定时任务（P-4④）：cron 按本机本地时间判定，动作面只留无人值守说得通的几类 -->
-          <section class="mb-8">
-            <h2 class="mb-3 text-[12px] font-medium uppercase tracking-wider text-fg-tertiary">
-              定时任务
-            </h2>
-            <div class="overflow-hidden rounded-xl bg-surface-1 ring-1 ring-line-subtle">
-              <div class="border-b border-line-subtle px-4 py-2.5 text-[12px] text-fg-tertiary">
-                标准 5 字段 cron（分 时 日 月 周，本机时间）。应用没在跑的时候不会补跑。
-              </div>
-              <div
-                v-for="t in autoTasks"
-                :key="t.id"
-                class="border-b border-line-subtle px-4 py-3"
-                data-testid="automation-row"
-              >
-                <div class="flex items-center gap-2">
-                  <span class="text-[14px] font-medium text-fg-primary">{{ t.label }}</span>
-                  <span class="font-mono text-[11px] text-fg-tertiary">{{ t.cron }}</span>
-                  <span
-                    v-if="!t.cronValid"
-                    class="rounded-full bg-fg-danger/10 px-2 py-0.5 text-[11px] text-fg-danger"
-                  >
-                    表达式不合法
-                  </span>
-                  <span class="min-w-0 flex-1 truncate font-mono text-[11px] text-fg-tertiary">
-                    {{ automationActionLabel(t) }}
-                  </span>
-                  <!-- 后台会跑的东西必须看得见是谁安排的：插件登记的那条带上来源 -->
-                  <span
-                    v-if="automationOwner(t)"
-                    class="shrink-0 rounded-full bg-surface-active px-2 py-0.5 text-[11px] text-fg-secondary"
-                  >
-                    {{ automationOwner(t) }}
-                  </span>
-                  <UButton
-                    size="sm"
-                    variant="ghost"
-                    :loading="autoBusyId === t.id"
-                    @click="runAutomationNow(t.id)"
-                  >
-                    立刻跑一次
-                  </UButton>
-                  <USwitch
-                    :model-value="t.enabled"
-                    label="自动化开关"
-                    @update:model-value="toggleAutomation(t)"
-                  />
-                </div>
-                <div v-if="t.lastFiredAt" class="mt-1 text-[11px] text-fg-tertiary">
-                  上次 {{ new Date(t.lastFiredAt).toLocaleString('zh-CN', { hour12: false }) }} ·
-                  <span :class="t.lastOk ? 'text-fg-success' : 'text-fg-danger'">
-                    {{ automationResultLabel(t) }}
-                  </span>
-                </div>
-              </div>
-              <div
-                v-if="autoTasks.length === 0"
-                class="px-4 py-6 text-center text-[12px] text-fg-tertiary"
-              >
-                还没有定时任务
-              </div>
-              <div class="px-4 py-3">
-                <label class="mb-1.5 block text-[12px] font-medium text-fg-tertiary">
-                  任务列表（JSON 数组）
-                </label>
-                <UTextarea
-                  v-model="autoJson"
-                  :rows="8"
-                  mono
-                  resize="y"
-                  spellcheck="false"
-                  data-testid="automation-json"
-                  placeholder='[{ "id": "morning", "label": "早上问一句", "cron": "30 9 * * *", "action": { "type": "ai", "prompt": "今天有什么安排" } }]'
-                />
-                <div class="mt-2 flex items-center gap-3">
-                  <UButton size="sm" variant="primary" @click="saveAutomations">保存并生效</UButton>
-                  <UButton size="sm" variant="ghost" @click="loadAutomations">重新读取</UButton>
-                  <span
-                    v-if="autoMsg"
-                    class="text-[12px] text-fg-tertiary"
-                    data-testid="automation-msg"
-                  >
-                    {{ autoMsg }}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </section>
+          <AutomationsSection />
 
           <!-- 日志模式 -->
           <section class="mb-8">
@@ -1715,51 +901,7 @@ const canInstall = (): boolean => updateStatus.value === 'downloaded'
             </div>
           </section>
 
-          <!-- 崩溃上报（opt-in）：转储只留本机，发不发由用户在下次启动的提醒里决定 -->
-          <section class="mb-8">
-            <h2 class="mb-3 text-[12px] font-medium uppercase tracking-wider text-fg-tertiary">
-              崩溃上报
-            </h2>
-            <div class="overflow-hidden rounded-xl bg-surface-1 ring-1 ring-line-subtle">
-              <div class="flex items-center gap-3 px-4 py-3">
-                <div
-                  class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-tertiary"
-                >
-                  <AppIcon icon="ri-bug-line" :size="16" />
-                </div>
-                <div class="min-w-0 flex-1">
-                  <div class="text-[14px] font-medium text-fg-primary">收集崩溃转储</div>
-                  <div class="text-[12px] text-fg-tertiary">
-                    仅在本机记录异常退出的转储文件，不会自动上传；下次启动发现新记录时会提醒你
-                  </div>
-                </div>
-                <USwitch
-                  :model-value="crashOptIn"
-                  label="崩溃收集开关"
-                  @update:model-value="chooseCrashOptIn"
-                />
-              </div>
-              <div
-                v-if="crashPending > 0"
-                class="flex items-center gap-3 border-t border-line-subtle px-4 py-3"
-                data-testid="crash-pending"
-              >
-                <div class="min-w-0 flex-1 text-[12px] text-fg-tertiary">
-                  检测到 {{ crashPending }} 份未处理的崩溃记录
-                </div>
-                <UButton size="sm" variant="secondary" @click="onOpenCrashIssue">
-                  打开 Issue 页面
-                </UButton>
-              </div>
-              <div
-                v-if="crashMsg"
-                class="border-t border-line-subtle px-4 py-2 text-[12px] text-fg-tertiary"
-                data-testid="crash-msg"
-              >
-                {{ crashMsg }}
-              </div>
-            </div>
-          </section>
+          <CrashReportSection />
         </template>
 
         <!-- ═══ 关于 ═══ -->

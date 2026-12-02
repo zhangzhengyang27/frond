@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url'
  *
  * 存储用真 sqlite（in-memory）而不是 mock prefRepository：这份缓存的坏法恰恰是
  * 「写进去的形状读出来不一样」，mock 掉读路径就什么都测不到。
+ *
+ * 夹具命令用 PATH 里的 `node` 而不是 `process.execPath`：后者在打包/沙箱环境里可能含空格，
+ * 而 sanitizeMcpServers 明确拒绝含空格的 command（防「命令+参数」整串塞入）。
  */
 const __userData = join(mkdtempSync(join(tmpdir(), 'frond-mcp-tools-')), 'userData')
 vi.mock('electron', () => ({
@@ -141,7 +144,7 @@ describe('coerceToolArgs：界面交的字符串 → 服务器要的 JSON', () =
 
 describe('工具清单缓存 → 命令表', () => {
   it('真连一次就把工具落进缓存，命令表读缓存不需要活会话', async () => {
-    saveMcpServers([{ id: 'fx', label: '夹具', command: process.execPath, args: [FIXTURE] }])
+    saveMcpServers([{ id: 'fx', label: '夹具', command: 'node', args: [FIXTURE] }])
     markConfirmed()
     const view = await import('../store').then((m) => m.connectById('fx'))
     expect(view.status).toBe('ready')
@@ -218,7 +221,7 @@ describe('runMcpTool：回车那一刻的门槛', () => {
   })
 
   it('真连接后按名执行，参数按 schema 定型（未连接时那一次回车会先把它连上）', async () => {
-    saveMcpServers([{ id: 'fx', label: '夹具', command: process.execPath, args: [FIXTURE] }])
+    saveMcpServers([{ id: 'fx', label: '夹具', command: 'node', args: [FIXTURE] }])
     markConfirmed()
     const r = await runMcpTool('fx', 'echo', { msg: '你好' })
     expect(r).toMatchObject({ ok: true })
@@ -228,7 +231,7 @@ describe('runMcpTool：回车那一刻的门槛', () => {
   })
 
   it('活会话里没有这个工具名 → 拒（缓存过期不能变成让服务器随便收名字）', async () => {
-    saveMcpServers([{ id: 'fx', label: '夹具', command: process.execPath, args: [FIXTURE] }])
+    saveMcpServers([{ id: 'fx', label: '夹具', command: 'node', args: [FIXTURE] }])
     markConfirmed()
     const r = await runMcpTool('fx', 'dropped_tool', {})
     expect(r.ok).toBe(false)
@@ -236,7 +239,7 @@ describe('runMcpTool：回车那一刻的门槛', () => {
   })
 
   it('多余的参数键发不出去（界面只该给 schema 里那些格）', async () => {
-    saveMcpServers([{ id: 'fx', label: '夹具', command: process.execPath, args: [FIXTURE] }])
+    saveMcpServers([{ id: 'fx', label: '夹具', command: 'node', args: [FIXTURE] }])
     markConfirmed()
     const r = await runMcpTool('fx', 'echo', { msg: 'ok', msg2: 'x' })
     expect(r.ok).toBe(true)

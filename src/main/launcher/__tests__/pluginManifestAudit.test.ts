@@ -43,7 +43,9 @@ const KNOWN_PERMISSIONS = new Set([
 ])
 const KNOWN_ARG_TYPES = new Set(['text', 'password', 'dropdown'])
 
-const entries = readdirSync(PLUGINS_DIR)
+// .DS_Store 等隐藏元数据不是插件条目：macOS 上 Finder 打开过目录就会出现，
+// 不滤掉会让「目录数 = 插件数」这条审计在开发者机器上假红。
+const entries = readdirSync(PLUGINS_DIR).filter((name) => !name.startsWith('.'))
 const dirs = entries.filter((name) => existsSync(join(PLUGINS_DIR, name, 'plugin.json')))
 
 const manifests = dirs.map((dir) => {

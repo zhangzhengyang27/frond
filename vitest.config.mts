@@ -41,6 +41,19 @@ export default defineConfig({
     // vs solo 14.4s，renderer-api-parity 全量 10.6s vs solo 2.4s，而两者 solo 都是绿的
     // —— 是负载问题，不是契约不符。提到 30s 兜住负载。
     // 那两个文件另有文件级 120s（见各自 describe 的 options），因为它们要遍历整个 src 子树。
-    testTimeout: 30_000
+    testTimeout: 30_000,
+    // 覆盖率基线（2026-12-02）：先记录不设阈值，避免一上来就把存量打成红。
+    // 报告输出到 coverage/（已 gitignore）；后续可按需接 CI artifact。
+    coverage: {
+      provider: 'v8',
+      reporter: ['text-summary', 'html'],
+      exclude: [
+        'e2e/**',
+        'scripts/**',
+        '**/node_modules/**',
+        'references/**',
+        'test-results/**'
+      ]
+    }
   }
 })

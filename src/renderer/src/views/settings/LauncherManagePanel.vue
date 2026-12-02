@@ -516,6 +516,9 @@ import UButton from '@components/ui/UButton.vue'
 import UEmpty from '@components/ui/UEmpty.vue'
 import { useToast } from '@composables/useToast'
 import { confirm } from '@composables/useConfirm'
+import { useLauncherDevPlugins } from './composables/useLauncherDevPlugins'
+import { useLauncherSync } from './composables/useLauncherSync'
+import { useLauncherQuicklinks } from './composables/useLauncherQuicklinks'
 import { builtinStaticRows } from '@renderer/commands/BuiltinCommandProvider'
 import type { CommandHotkeySpec } from '@preload/index.d'
 
@@ -538,6 +541,42 @@ interface LauncherPlugin {
 const toast = useToast()
 const plugins = ref<LauncherPlugin[]>([])
 const importing = ref(false)
+
+const {
+  devPlugins,
+  devAdding,
+  devReloadingId,
+  refreshDevPlugins,
+  onAddDevPlugin,
+  onDevAutoReload,
+  onDevReload,
+  onDevRemove,
+  mountDevPluginWatcher,
+  unmountDevPluginWatcher
+} = useLauncherDevPlugins({
+  refreshPlugins: refresh,
+  toast
+})
+
+const {
+  syncForm,
+  syncTesting,
+  syncBacking,
+  syncRestoring,
+  loadSyncConfig,
+  onSyncSaveAndBackup,
+  onSyncTest,
+  onSyncRestore
+} = useLauncherSync({ toast })
+
+const {
+  quicklinks,
+  qlSaving,
+  refreshQuicklinks,
+  addQuicklink,
+  removeQuicklink,
+  saveQuicklinks
+} = useLauncherQuicklinks({ toast })
 
 function openPluginsDir(): void {
   window.api.launcher.openPluginsDir()
@@ -567,147 +606,6 @@ async function onImport(): Promise<void> {
     toast.error('导入失败', { description: (error as Error).message })
   } finally {
     importing.value = false
-  }
-}
-
-// ───── 开发者生态通道（launcher:devPlugins:* / launcher:market:update）─────
-// 注意：这些方法需要配套的 preload 绑定（清单见 docs/PLUGIN_DEVELOPMENT.md「开发模式」）。
-// 绑定就绪前 window.api.launcher 上不存在对应方法，这里统一 cast + 存在性守卫，
-// 运行时行为与既有 window.api.launcher 方法完全一致
-interface MarketUpdateResult {
-  success: boolean
-  error?: string
-  plugin?: { id: string; name?: string; version?: string }
-}
-
-interface DevPluginRow {
-  pluginId: string
-  sourceDir: string
-  autoReload: boolean
-  name?: string
-  version?: string
-  installed: boolean
-  sourceExists: boolean
-  manifestValid: boolean
-}
-
-interface DevPluginsApi {
-  devPluginsList: () => Promise<DevPluginRow[]>
-  devPluginsAdd: (dir: string) => Promise<{
-    ok: boolean
-    error?: string
-    plugin?: { id: string; name: string; version?: string }
-  }>
-  devPluginsRemove: (pluginId: string) => Promise<{ ok: boolean; error?: string }>
-  devPluginsSetAutoReload: (
-    pluginId: string,
-    autoReload: boolean
-  ) => Promise<{ ok: boolean; error?: string }>
-  devPluginsReload: (pluginId: string) => Promise<{
-    ok: boolean
-    error?: string
-    plugin?: { id: string; name: string; version?: string }
-  }>
-  marketUpdate: (entryId: string) => Promise<MarketUpdateResult>
-  /** 主进程推送：watcher 自动重装结果（成功/失败），用于 toast 与列表刷新 */
-  onDevPluginsChanged: (
-    cb: (payload: {
-      kind: 'added' | 'removed' | 'reloaded' | 'error'
-      pluginId: string
-      name?: string
-      error?: string
-    }) => void
-  ) => () => void
-}
-
-/** devPlugins 绑定是否可用（旧 preload 上方法不存在 → 返回 null，界面降级为不可用） */
-function devChannels(): DevPluginsApi | null {
-  const api = window.api.launcher as unknown as Partial<DevPluginsApi>
-  return typeof api.devPluginsList === 'function' ? (api as DevPluginsApi) : null
-}
-
-const devPlugins = ref<DevPluginRow[]>([])
-const devAdding = ref(false)
-const devReloadingId = ref<string | null>(null)
-let offDevChanged: (() => void) | null = null
-
-async function refreshDevPlugins(): Promise<void> {
-  const api = devChannels()
-  if (!api) return
-  try {
-    devPlugins.value = await api.devPluginsList()
-  } catch {
-    /* 读取失败保持空 */
-  }
-}
-
-async function onAddDevPlugin(): Promise<void> {
-  const api = devChannels()
-  if (!api) {
-    toast.error('开发者通道未就绪', { description: '需要包含 devPlugins 绑定的 preload' })
-    return
-  }
-  devAdding.value = true
-  try {
-    // 目录选择复用管理页「从文件夹导入」的既有 dialog 通道
-    const picked = await window.api.launcher.selectPluginFolder()
-    if (!picked.success || !picked.dirPath) return
-    const result = await api.devPluginsAdd(picked.dirPath)
-    if (result.ok) {
-      toast.success(`已注册开发目录：${result.plugin?.name ?? result.plugin?.id ?? ''}`)
-      await Promise.all([refresh(), refreshDevPlugins()])
-    } else {
-      toast.error('注册失败', { description: result.error })
-    }
-  } catch (error) {
-    toast.error('注册失败', { description: (error as Error).message })
-  } finally {
-    devAdding.value = false
-  }
-}
-
-async function onDevAutoReload(d: DevPluginRow, autoReload: boolean): Promise<void> {
-  const api = devChannels()
-  if (!api) return
-  const result = await api.devPluginsSetAutoReload(d.pluginId, autoReload)
-  if (result.ok) {
-    await refreshDevPlugins()
-  } else {
-    toast.error('设置失败', { description: result.error })
-    await refreshDevPlugins()
-  }
-}
-
-async function onDevReload(d: DevPluginRow): Promise<void> {
-  const api = devChannels()
-  if (!api) return
-  devReloadingId.value = d.pluginId
-  try {
-    const result = await api.devPluginsReload(d.pluginId)
-    if (result.ok) {
-      toast.success(`已重载 ${result.plugin?.name ?? d.name ?? d.pluginId}`)
-      await Promise.all([refresh(), refreshDevPlugins()])
-    } else {
-      toast.error('重载失败', { description: result.error })
-    }
-  } catch (error) {
-    toast.error('重载失败', { description: (error as Error).message })
-  } finally {
-    devReloadingId.value = null
-  }
-}
-
-async function onDevRemove(d: DevPluginRow): Promise<void> {
-  const api = devChannels()
-  if (!api) return
-  // 语义：移除 = 解除开发跟踪（停 watcher + 删配置），插件本体保留已安装；
-  // 需要卸载时用「已安装插件」区的卸载按钮
-  const result = await api.devPluginsRemove(d.pluginId)
-  if (result.ok) {
-    toast.success(`已移除开发跟踪：${d.name || d.pluginId}（插件保留已安装）`)
-    await refreshDevPlugins()
-  } else {
-    toast.error('移除失败', { description: result.error })
   }
 }
 
@@ -1024,52 +922,6 @@ async function clearSelectionAIHotkey(): Promise<void> {
 }
 
 // ───── Quicklinks（M2.3）─────
-interface QuicklinkItem {
-  id: string
-  name: string
-  url: string
-}
-
-const quicklinks = ref<QuicklinkItem[]>([])
-const qlSaving = ref(false)
-
-async function refreshQuicklinks(): Promise<void> {
-  try {
-    quicklinks.value = await window.api.launcher.quicklinksList()
-  } catch {
-    /* 读取失败保持空 */
-  }
-}
-
-function addQuicklink(): void {
-  quicklinks.value.push({
-    id: `ql-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-    name: '',
-    url: 'https://'
-  })
-}
-
-async function removeQuicklink(link: QuicklinkItem): Promise<void> {
-  quicklinks.value = quicklinks.value.filter((l) => l.id !== link.id)
-  await saveQuicklinks()
-}
-
-async function saveQuicklinks(): Promise<void> {
-  qlSaving.value = true
-  try {
-    const items = quicklinks.value
-      .filter((l) => l.name.trim() && /^https?:\/\//.test(l.url.trim()))
-      .map((l) => ({ id: l.id, name: l.name.trim(), url: l.url.trim() }))
-    await window.api.launcher.quicklinksSave(items)
-    quicklinks.value = items
-    toast.success('快捷链接已保存')
-  } catch {
-    toast.error('保存失败')
-  } finally {
-    qlSaving.value = false
-  }
-}
-
 async function onToggle(p: LauncherPlugin): Promise<void> {
   const result = await window.api.launcher.setPluginEnabled(p.id, !p.enabled)
   if (result.success) {
@@ -1113,101 +965,20 @@ async function onDebug(p: LauncherPlugin): Promise<void> {
   toast.error('调试器挂载失败', { description: '插件视图未就绪，请打开插件后重试' })
 }
 
-// ───── WebDAV 同步 ─────
-// 脱敏回传（B40）：hasPassword 由主进程标注（口令恒为空串），占位提示用；留空保存 = 保持原值
-const syncForm = ref<{
-  url: string
-  username: string
-  password: string
-  remoteDir: string
-  hasPassword?: boolean
-}>({ url: '', username: '', password: '', remoteDir: '/frond-launcher', hasPassword: false })
-const syncTesting = ref(false)
-const syncBacking = ref(false)
-const syncRestoring = ref(false)
-
 onMounted(async () => {
   void refresh()
   void refreshQuicklinks()
   void refreshHotkeys()
   void refreshExpansion()
   void refreshDevPlugins()
+  mountDevPluginWatcher()
   window.addEventListener('keydown', onRecordingKeydownVoid, true)
-  // 开发热重载推送（watcher 自动重装成功/失败）→ toast + 列表刷新
-  const devApi = devChannels()
-  if (devApi && typeof devApi.onDevPluginsChanged === 'function') {
-    offDevChanged = devApi.onDevPluginsChanged((payload) => {
-      if (payload.kind === 'reloaded') {
-        toast.success(`已热重载 ${payload.name || payload.pluginId}`)
-      } else if (payload.kind === 'error') {
-        toast.error(`热重载失败：${payload.name || payload.pluginId}`, {
-          description: payload.error
-        })
-      }
-      void refresh()
-      void refreshDevPlugins()
-    })
-  }
-  try {
-    syncForm.value = await window.api.launcher.syncGetConfig()
-  } catch {
-    /* 配置读取失败保持默认 */
-  }
+  void loadSyncConfig()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onRecordingKeydownVoid, true)
-  offDevChanged?.()
-  offDevChanged = null
+  unmountDevPluginWatcher()
 })
 
-async function onSyncSaveAndBackup(): Promise<void> {
-  syncBacking.value = true
-  try {
-    await window.api.launcher.syncSetConfig({ ...syncForm.value })
-    const result = await window.api.launcher.syncBackup()
-    if (result.ok) {
-      toast.success(`备份成功（${result.count ?? 0} 条数据）`)
-    } else {
-      toast.error('备份失败', { description: result.error })
-    }
-  } finally {
-    syncBacking.value = false
-  }
-}
-
-async function onSyncTest(): Promise<void> {
-  syncTesting.value = true
-  try {
-    const result = await window.api.launcher.syncTest({ ...syncForm.value })
-    if (result.ok) {
-      toast.success('连接成功')
-    } else {
-      toast.error('连接失败', { description: result.error })
-    }
-  } finally {
-    syncTesting.value = false
-  }
-}
-
-async function onSyncRestore(): Promise<void> {
-  const ok = await confirm({
-    title: '恢复云端快照？',
-    message: '将用云端快照覆盖本地全部插件数据。',
-    confirmText: '恢复',
-    danger: true
-  })
-  if (!ok) return
-  syncRestoring.value = true
-  try {
-    const result = await window.api.launcher.syncRestore()
-    if (result.ok) {
-      toast.success(`恢复成功（${result.count ?? 0} 条数据）`)
-    } else {
-      toast.error('恢复失败', { description: result.error })
-    }
-  } finally {
-    syncRestoring.value = false
-  }
-}
 </script>

@@ -89,7 +89,9 @@
 | `pom_projects` | 项目（色值 + 排序 + 软删；009 建、012 把 009 造的「默认」项目软删掉） | `id` TEXT（`009:33-41`） | `src/main/db/repos/ProjectRepository.ts:85`（插）、`:120`/`:133`（改）；`009:66-69`、`012:30` |
 | （无表） | 全局设置 / 项目级时长覆盖 / 每项目 timer 状态 → 全部落 `pref_preferences` | — | `PomodoroRepository.ts:69`（`pomodoro_settings`）、`ProjectSettingsRepository.ts:14`、`PomodoroTimerStateRepository.ts:17` |
 
-### 2.5 录屏（recording）
+### 2.5 录屏（recording，表在、无业务读写方）
+
+> **2026-12-02 复核**：录屏功能已于 2026-10-05 整体移除。`RecordingRepository` / `MarkerRepository` / `RecordingSegmentRepository` 已不在仓库中；三张 `rec_` 表仅保留在迁移链与 `dataSync.ts:134` 的同步排除清单里。下表「谁写它」记录的是移除前的历史调用方，**不要据此判断功能仍在**。
 
 | 表 | 用途 | 主键 | 谁写它 |
 | --- | --- | --- | --- |
@@ -148,7 +150,7 @@ DROP 全部包在 `db.transaction(() => { … })()` 里、且一律 `IF EXISTS`�
 | --- | --- | --- | --- | --- |
 | `snip_` | 代码片段 | `snip_snippets`、`snip_snippet_contents`、`snip_tags`、`snip_folders`、`snip_snippets_fts` | `001:189-231`、`004:23` | 在用（`snip_folders` 空转） |
 | `pom_` | 番茄钟 | `pom_tasks`、`pom_pomodoros`、`pom_projects` | `001:157-182`、`009:33` | 在用 |
-| `rec_` | 录屏 | `rec_recordings`、`rec_markers`、`rec_segments` | `001:90-131`、`008:53` | 在用（`rec_clips` 已删） |
+| `rec_` | 录屏 | `rec_recordings`、`rec_markers`、`rec_segments` | `001:90-131`、`008:53` | 表在、无业务读写方（录屏功能 2026-10-05 移除） |
 | `shot_` | 截图库 OCR 索引 | `shot_index` | `029:18` | 在用；029 特意说明它与已下线的 `ss_` 无关（`029:5-7`） |
 | `note_` | 笔记 | `note_folders` | `023:16` | 在用（但主表没走前缀，见下方反例） |
 | `tag_` | 全局标签 | `tag_tags` | `001:236` | 在用 |
@@ -224,7 +226,7 @@ DROP 全部包在 `db.transaction(() => { … })()` 里、且一律 `IF EXISTS`�
 
 | # | 事实 | 依据 |
 | --- | --- | --- |
-| 1 | `ScreenshotRepository` 仍在读写**已被 028 删掉**的 `ss_screenshots`。2026-09-23 之后它**已经是纯死代码**：唯一的调用方（树内截图覆盖层 `ScreenshotService` 的 `SCREENSHOT:ok` 落盘分支）随编辑器一起删了，而 `registerScreenshotHistoryHandlers` 本来就全仓零调用方 → 那 10 个 `screenshot:history:*` handler 从来没注册过 | `src/main/db/repos/ScreenshotRepository.ts:6`（「Schema: ss_screenshots (已在 001_init.ts 中定义)」）、`:184`；`src/main/ipc/screenshotHistory.ts:29`（零调用方）、`:33`、`:239`；`028_remove_screenshot.ts:23`。清理账见 HANDOFF §11 末尾 |
+| 1 | `ScreenshotRepository` 仍在读写**已被 028 删掉**的 `ss_screenshots`。2026-09-23 之后它**已经是纯死代码**：唯一的调用方（树内截图覆盖层 `ScreenshotService` 的 `SCREENSHOT:ok` 落盘分支）随编辑器一起删了，而 `registerScreenshotHistoryHandlers` 本来就全仓零调用方 → 那 10 个 `screenshot:history:*` handler 从来没注册过。**2026-12-02 复核：两个文件均已不在仓库中，本条转为历史记录。** | `src/main/db/repos/ScreenshotRepository.ts:6`（「Schema: ss_screenshots (已在 001_init.ts 中定义)」）、`:184`；`src/main/ipc/screenshotHistory.ts:29`（零调用方）、`:33`、`:239`；`028_remove_screenshot.ts:23`。清理账见 HANDOFF §11 末尾 |
 | 2 | `snip_folders` 建了、还挂在同步清单上，但无读写方；片段树走 `folder_folders` | `001:189-198`；`dataSync.ts:85`；`FolderRepository.ts:195-201` |
 | 3 | `geo_cache` 无任何读写方（017 为素材库建的 Nominatim 反地理编码缓存，`017:8`；photo 域已随 018 下线） | `017:8`、`:22-29`；`dataSync.ts:137`；全仓检索无其他命中 |
 | 4 | `tag_tags.usage_count` 今天没人维护：唯一的 `bumpUsage()` 零调用方，014 的那次刷新只统计已删掉的 `photo_tags` | `TagRepository.ts:193-199`；`014:92-96`；`018:25` |

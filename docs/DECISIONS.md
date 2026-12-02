@@ -210,34 +210,6 @@ v2.3 上 AI Tasks/Projects/Automations、v2.2 上 BYOM；Frond 的 BYOK 单端�
 
 ---
 
-## Decision-012 · 用户主题联动到启动器的边界（P-6.3 复审，2026-09-20）
-
-**决策**：用户主题（`userData/themes/*.json`）现在会派生 `--launcher-*`，但**只到表面与文本**这一组，
-共 12 个键：`bg` / `bg-elevated` / `popover-bg` / `border` / `hairline` /
-`text` / `text-dim` / `text-muted` / `text-faint` / `selected-bg` / `result-hover` / `input-bg`。
-**不联动**的两类：
-
-1. **强调色**（`accent` / `accent-soft` / `accent-strong` / `selected-indicator` / `badge-bg` / `danger`）
-   —— Decision-010 的独立拍板继续有效，与主窗口 `--brand-500` 不随 `core.accent` 覆写是同一条口径
-2. **几何与阴影**（`radius` / `search-height` / `footer-height` / `detail-width` / `shadow` / `blur`）
-   —— 不是颜色；胶囊窗尺寸由主进程算，主题插一脚只会对不齐
-
-派生规则：深浅看 `core.bg` 的实际亮度而不是 `appearance` 字符串（与 `deriveFromCore` 同口径），
-深色档**保留底色 alpha**（0.74），否则主题一开就把毛玻璃变成死色块；
-`core` 落不进 hex/rgb 数值形态（hsl、颜色名）时一个键都不发——宁可整套保持 `tokens.css`，也不发半套。
-
-**Why**：P-6.3 复审时的取舍是「换肤 = 换表面与文本」，而 Raycast 红是产品识别色，
-不是主题变量；把两组混在一起会让"选了主题=整个 app 变样"变成默认预期，
-而胶囊是全局快捷键唤起的识别面。默认不联动任何键（不选主题 = `tokens.css` 现状）这一条没变。
-
-**落点**：`src/shared/themeFile.ts` 的 `launcherThemeVars()`（由 `themeToCssVars` 合并，
-主窗与胶囊各自的注入器不用改）。证据：`themeFile.test.ts` 里 6 条（键集合逐一点名、
-强调色与几何零命中、深/浅两档 alpha 结构、亮度判据、非数值 core 零输出）
-+ `useUserTheme.test.ts` 1 条（派生值真走完渲染端注入白名单，否则是静默丢弃）
-+ `e2e/user-theme.spec.mjs` 第 2 条（量胶囊根元素的计算样式，切回内置必须回到基线值）。
-
----
-
 
 - 云同步（roadmap 候选）
 - 多源音乐

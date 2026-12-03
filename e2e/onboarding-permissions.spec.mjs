@@ -89,7 +89,7 @@ test('1. 引导页第二步列出三项权限，文案与主进程真状态一�
   }
 })
 
-test('2. 屏幕录制不给「申请」（无编程申请口），未授权时仍给「打开设置」', async () => {
+test('2. 屏幕录制不给「申请」；未授权给「打开设置」，不支持的平台不留按钮', async () => {
   if (!app) throw new Error('app not launched')
   const page = await getMainWindow()
   const step2 = page.locator('section').filter({ has: page.getByText('给 Frond 该有的系统权限') })
@@ -98,8 +98,10 @@ test('2. 屏幕录制不给「申请」（无编程申请口），未授权时�
 
   // 无论什么状态都不许出现「申请」——Electron 没有屏幕录制的编程申请口
   await expect(screenRow.locator('[data-perm-action="request"]')).toHaveCount(0)
-  if (state === 'granted') {
-    // 本机（开发机）多半已授权：这时这一行不该留任何按钮
+  if (state === 'granted' || state === 'unsupported') {
+    // granted：本机已授权，不该留按钮。
+    // unsupported：Windows 没有 TCC 屏幕录制授权，整行只说明「当前系统不需要」，
+    // 同样不该给「打开设置」——拿非 granted 当 denied 是 macOS-only 假设。
     await expect(screenRow.locator('button')).toHaveCount(0)
   } else {
     await expect(screenRow.locator('[data-perm-action="settings"]')).toBeVisible()

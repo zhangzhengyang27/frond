@@ -7,6 +7,7 @@
  * 确认闸兜底——配置自上次用户确认（mcp.confirmedServers）后有变动时，连接弹
  * 系统级模态列出差分，拒绝即不启动任何进程（B40，纯逻辑见 mcpConfirm.ts）。
  */
+import { existsSync, statSync } from 'node:fs'
 import { prefRepository } from '../../db/repos'
 import { typedHandle } from '../../ipc/typedIpc'
 import { callToolOnServer, connectServer, serverViews, stopServer, stopAllServers } from './client'
@@ -57,6 +58,20 @@ function str(v: unknown, max: number): string {
 }
 
 /**
+ * 含空格的 command 是否是一个真实存在的文件。
+ * 不能只看「有没有空格」：Windows 的 `C:\Program Files\nodejs\node.exe` 是合法
+ * 可执行文件，而 `node server.js` 是把参数塞进 command（不开 shell 时找不到）。
+ * 两者用文件存在性区分，且只放行普通文件，不把目录当命令。
+ */
+function isExistingCommandFile(command: string): boolean {
+  try {
+    return existsSync(command) && statSync(command).isFile()
+  } catch {
+    return false
+  }
+}
+
+/**
  * 清洗外部输入的配置数组（纯函数）：非法条目逐条剔除，不整体失败。
  * 剔除原因不静默：返回值里带上，界面直接显示「第 N 条被拒：原因」。
  */
@@ -92,9 +107,10 @@ export function sanitizeMcpServers(raw: unknown): {
       rejected.push({ index, reason: 'command 为空' })
       return
     }
-    if (/[\n\r]/.test(command) || command.includes(' ')) {
-      // 带空格/换行的 command 十有八九是把「命令 + 参数」整串塞进了 command 字段：
-      // 我们不开 shell，那样只会变成一个找不到的可执行文件名，与其静默失败不如拒收并说明
+    if (/[\n\r]/.test(command) || (command.includes(' ') && !isExistingCommandFile(command))) {
+      // 带空格的 command 既可能是 Windows 下合法的可执行文件路径，也可能是把
+      // 「命令 + 参数」整串塞进 command。我们不开 shell，后者只会变成一个找不到
+      // 的可执行文件名；用文件存在性区分，存在即放行，否则拒收并说明。
       rejected.push({ index, reason: 'command 只能是可执行文件本身，参数放 args' })
       return
     }

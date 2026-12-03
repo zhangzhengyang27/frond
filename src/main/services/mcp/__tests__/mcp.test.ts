@@ -1,5 +1,7 @@
 import { describe, it, expect, afterAll } from 'vitest'
 import { join, dirname } from 'node:path'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import {
   createFrameParser,
@@ -228,6 +230,34 @@ describe('sanitizeMcpServers：这是本机执行命令的清单，清洗从严'
     const { servers, rejected } = sanitizeMcpServers([{ ...ok, command: 'node server.js' }])
     expect(servers).toHaveLength(0)
     expect(rejected[0]!.reason).toContain('参数放 args')
+  })
+
+  it('含空格但真实存在的可执行文件路径要放行（Windows 的 Program Files）', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'frond mcp '))
+    const command = join(dir, 'fake node.exe')
+    try {
+      writeFileSync(command, '')
+      const { servers, rejected } = sanitizeMcpServers([{ ...ok, command }])
+      expect(rejected).toEqual([])
+      expect(servers[0]!.command).toBe(command)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('含空格且不存在（或只是目录）的 command 仍拒收', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'frond mcp '))
+    try {
+      const missing = join(dir, 'missing node.exe')
+      const asDir = sanitizeMcpServers([{ ...ok, command: dir }])
+      const asMissing = sanitizeMcpServers([{ ...ok, command: missing }])
+      expect(asDir.servers).toHaveLength(0)
+      expect(asMissing.servers).toHaveLength(0)
+      expect(asDir.rejected[0]!.reason).toContain('参数放 args')
+      expect(asMissing.rejected[0]!.reason).toContain('参数放 args')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('空 command 剔除；args 与 env 有上限；非字符串 env 键丢掉', () => {

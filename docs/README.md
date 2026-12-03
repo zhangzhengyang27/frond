@@ -34,7 +34,7 @@
 | [DESIGN_TOKENS.md](./DESIGN_TOKENS.md) | 设计 token | 待核 |
 | [THEME_AND_VOICE.md](./THEME_AND_VOICE.md) | 主题与文案语调 | 待核 |
 | [DECISIONS.md](./DECISIONS.md) | ADR-lite 决策记录（持续追加） | 2026-12-03（去重 + 追加收口批） |
-| [E2E_WINDOWS.md](./E2E_WINDOWS.md) | Windows 全量 e2e 已知红 / 跳过清单与归因 | 2026-12-03（全量 127 条实跑） |
+| [E2E_WINDOWS.md](./E2E_WINDOWS.md) | Windows 全量 e2e 清单、归因与收口记录 | 2026-12-03（126 条实跑，0 failed / 8 skipped） |
 | [SIGNING_MAC.md](./SIGNING_MAC.md) | macOS 签名公证细节 | 待核 |
 
 ## 插件系统

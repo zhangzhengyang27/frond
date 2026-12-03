@@ -157,10 +157,7 @@ test('UDrawer 任务详情抽屉：外点关闭', async () => {
   expect(opened, '抽屉未打开').toBe(true)
 
   await clickOutside()
-  await page.waitForTimeout(500)
-  const closed = await page.evaluate(() => {
-    const el = document.querySelector('.drawer-header')
-    return !el || el.getBoundingClientRect().width === 0
-  })
-  expect(closed, '外点后抽屉未关闭').toBe(true)
+  // Windows 上抽屉的 leave 动画 + store 异步关闭会超过固定 500ms；
+  // 用 Web-First 断言等它消失，别用 sleep 抢时序。
+  await expect(page.locator('.drawer-header')).toBeHidden({ timeout: 5000 })
 })

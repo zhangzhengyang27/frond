@@ -7,13 +7,13 @@
 
 | 项 | 值 |
 | --- | --- |
-| 分支 / HEAD | `main` / `759528d`（N6 四批已提交；11 个本地提交未推送） |
+| 分支 / HEAD | `main`（N6 + N11 已提交；13 个本地提交未推送） |
 | 版本 | v0.3.0（tag，2026-10-08） |
 | Node / pnpm | 22.23.2 / 9.12.3（`packageManager` 已锁） |
 | registry | `https://registry.npmmirror.com`（用户级 `.npmrc`）；Electron 二进制 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/` |
-| 单测 | **226 文件 / 1533 通过 + 6 skipped + 2 todo**（2026-12-03，Windows 实测） |
+| 单测 | **226 文件 / 1535 通过 + 6 skipped + 2 todo**（2026-12-03，Windows 实测） |
 | 类型 / 构建 / 静态检查 | `pnpm typecheck`、`pnpm build`、`pnpm lint`（0 error）通过 |
-| e2e | smoke 12/12（B3 批后复跑）；`launcher` 3/3 + `a11y` 3/3（B3 批复跑）；`ai-action` 2/2；**全量 127：103 passed / 12 failed / 8 skipped / 4 did not run**（Windows 已知红见 `docs/E2E_WINDOWS.md`） |
+| e2e | smoke 12/12（B3 批后复跑）；`launcher` 3/3 + `a11y` 3/3（B3 批复跑）；`ai-action` 2/2；**全量 126：118 passed / 0 failed / 8 skipped**（Windows 收口，见 `docs/E2E_WINDOWS.md`） |
 | 覆盖率 | Windows：Statements 55.61% / Branches 49.86% / Functions 51.85% / Lines 56.65%（macOS 主基线待真机复跑） |
 | 体量棘轮 | `KNOWN_OVER_1000` 已清零，`MAX_LINES = 1000`，全仓无超 1000 行源文件 |
 
@@ -138,23 +138,22 @@
     `DESIGN_TOKENS.md` / `THEME_AND_VOICE.md` / `SIGNING_MAC.md` 等（表里保持 `待核`）。
 - **N10 覆盖率主基线**：本轮只有 Windows 读数（见 §0）。macOS 是出货平台，需在真机
   `pnpm test:coverage` 复跑一次，把 macOS 的四个百分比写进 §0 和 dossier（注明平台与日期）。
-- **N11 e2e 全量在 Windows 的平台红（已盘点，2026-12-03）**：41 个 spec / 127 条，
-  103 passed / 12 failed / 8 skipped / 4 did not run。逐条归因、证据与处置见
-  `docs/E2E_WINDOWS.md`，要点：
-  - **P0 真 bug（Windows）**：MCP 用 `process.execPath` 配置夹具服务器时，路径含空格
-    （`C:\Program Files\nodejs\node.exe`）被 `mcp/store.ts` 的 `command.includes(' ')`
-    拒收 → `mcp` 3 条红 + `mcp-tool-search` ① 红、②–⑤ did not run；应改成「含空格时
-    先 `existsSync(command)` 判存在，存在则放行」，保留整串命令+参数的负向断言。
-  - **P1 测试问题**：`modal-overlay-close` 的 UDrawer 外点用例固定等 500ms 太紧，
-    Windows 上 2s 内确实关闭 → 改 `expect.poll` / `toBeHidden`；`onboarding-permissions`
-    第 2 条把非 granted 当 denied，但 Windows 的 `screenRecording` 是 `unsupported`
-    （设计如此，不显示「打开设置」）→ 加 unsupported 分支。
-  - **P2 待决策**：`capsule-position-memory` 第 2 条用程序化 `setBounds`，Windows 只发
-    `move` 不发 `moved`，位置记忆监听 `'moved'` 不触发；需确认产品口径后决定改监听
-    `'move'` 还是改测试。`market-index` 5 条为过期 spec（`e43c99a` 已移除设置页插件市场
-    区块，入口迁到插件中心弹窗），需确认后迁移或删除。
-  - **跳过 8 条为预期平台差异**：`capsule-actions` 5 条 macOS 快捷键、`file-index*` 3 条
-    macOS FSEvents，不应计红。日常 Windows 门禁仍用 `pnpm test:e2e:smoke`（12/12）。
+- **N11 e2e 全量在 Windows 的平台红（已完成并清零，2026-12-03）**：41 个 spec，
+  收口前 127 条 103 passed / 12 failed / 8 skipped / 4 did not run；逐条归因与证据见
+  `docs/E2E_WINDOWS.md`。本轮已处理：
+  - **MCP 空格路径真 bug**：`process.execPath` 在 Windows 含空格被 `mcp/store.ts` 的
+    `command.includes(' ')` 拒收 → 改为含空格时用 `existsSync` + `statSync().isFile()`
+    判断真实可执行文件，存在则放行，`node fixture.js` 整串仍拒收；补 2 条单测。
+  - **capsule 位置记忆**：Windows 程序化 `setBounds` 只发 `move` 不发 `moved` →
+    `launcher/window.ts` 同时监听 `move` / `moved`，共用 400ms debounce。
+  - **测试时序/平台假设**：UDrawer 外点改 `toBeHidden` Web-First 断言；
+    onboarding 屏幕录制增加 `unsupported` 分支（Windows 无 TCC，不显示「打开设置」）。
+  - **market 过期 spec**：`e43c99a` 已移除设置页插件市场区块；5 条旧 UI 用例改写为
+    4 条 IPC 契约用例（打包索引、http 拒绝、https 落库、拉取失败不清空）。
+  - 结果：**126 tests = 118 passed / 0 failed / 8 skipped**；8 skipped 全是显式
+    macOS 专属路径（`capsule-actions` 5、`file-index*` 3），不是红。
+  - 门禁：`pnpm typecheck`、`pnpm build`、全量 226 文件 / 1535 通过、`pnpm lint`
+    0 error 均通过；Windows 日常快速门禁仍可用 `pnpm test:e2e:smoke`（12/12）。
 
 ## 3. 换机开箱
 

@@ -112,11 +112,16 @@ function createLauncherWindow(): BrowserWindow {
     launcherPinned = false
   })
   // 用户拖窗（P-6⑤：胶囊可拖，位置按显示器记住）
-  win.on('moved', () => {
+  // Windows 的程序化 setBounds 只发 move、不发 moved；只挂 moved 会让位置记忆
+  // 在 Windows 上永远不落库。两个事件都喂给同一个 400ms debounce，重复触发由
+  // onLauncherMoved 里的 lastPlacedRect / animating 守卫消化。
+  const handleLauncherMoved = (): void => {
     // 真机上拖窗口常伴随一次 blur，不压一下就是「一拿起来就消失」
     suppressBlurHideUntil = Date.now() + 250
     onLauncherMoved(win)
-  })
+  }
+  win.on('move', handleLauncherMoved)
+  win.on('moved', handleLauncherMoved)
 
   // 首次 show 时渲染端可能尚未挂载监听，loaded 后若窗口可见则补发一次
   win.webContents.once('did-finish-load', () => {

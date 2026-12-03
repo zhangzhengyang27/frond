@@ -412,3 +412,26 @@ Windows 更低是**预期**的：文件索引（FSEvents）、截图、日历 JX
   （与 `.github/workflows` 一致性）、`ROUTING.md`、`MIGRATIONS.md`、`COMPONENTS.md`、
   `DESIGN_TOKENS.md`、`THEME_AND_VOICE.md`、`SIGNING_MAC.md`、`PLUGIN_QA_CHECKLIST.md`。
 - 本附录的覆盖率只有 Windows 读数，macOS 主基线待真机复跑。
+
+### B.8 B6 无障碍：正文说「结果列表还是无 role 的 div」是**错的**（2026-12-03）
+
+复核发现 `role="listbox"` / `role="option"` / `aria-selected` / `aria-activedescendant`
+在基线快照（`8446ff2`）里就已经存在，`e2e/a11y.spec.mjs` 也一直在测三者连通。正文那条
+按「aria- 只有 7 处」推出「列表没 role」，是**计数推断压过了源码**，别当事实。
+
+真正缺的是四件事，本轮补齐：
+
+| 缺口 | 后果 | 修法 |
+| --- | --- | --- |
+| 分区标题是 listbox 的裸子 div | 读屏会把「结果 / 文件」念成空选项，选项数虚高 | 每区包 `role="group"` + `aria-label`，可见标题 `aria-hidden` |
+| 没有结果数播报 | 读屏用户不知道「还剩几条」，只能一条条听 | `aria-live="polite"` 的 sr-only 段落：`共 N 个结果` / `无结果` |
+| 数字徽标 1-9 被念出来 | 每行末尾多一个无意义数字 | `aria-hidden="true"`（纯键盘提示） |
+| 动作面板过滤框是裸 input | ↑↓ 换行时读屏不播报，面板等于哑的 | `role="combobox"` + `aria-controls` + `aria-activedescendant`，option 补稳定 id |
+
+外加全局 `prefers-reduced-motion`（此前全仓没有）。证据：`resultsPaneAria.test.ts` 5 条
++ `e2e/a11y.spec.mjs` 3 条（Windows 实跑通过，⌘K 已按平台取修饰键）。
+
+### B.9 顺带发现：`a11y.spec` 也在搜「录屏」
+
+同一处历史遗留（见 B.4 N4）在 `e2e/a11y.spec.mjs` 出现两次，都是 0 结果。已改 `QUERY = '番茄'`。
+`e2e/` 里现在没有活的「录屏」查询词。

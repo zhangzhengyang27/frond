@@ -230,6 +230,52 @@ v2.3 上 AI Tasks/Projects/Automations、v2.2 上 BYOM；Frond 的 BYOK 单端�
 
 ---
 
+## Decision-014 · 发布节奏：攒到 v1.0 一次发（2026-12-03，Q5 拍板）
+
+**决策**：v0.3.0 之后不再对外发小版本，功能与工程债继续并进 `main`，到 v1.0 一次性发布。
+
+**Why**：当前没有签名与公证能力（见 Decision-015），产出的是「装了要右键打开」的包。
+每发一次都会留下 Gatekeeper / SmartScreen 的信任问题和支持成本，而 v0.x 的用户基数撑不起
+这个代价；攒到 1.0 也省掉反复改版本号、changelog 与更新源的精力。
+
+**代价与补偿**：自动更新链路在这段时间拿不到真实验证。补偿办法是把验证前移成半自动演练——
+`pnpm build:unpack` 产包 + 手动覆盖安装 + `pnpm release:preflight` 卡配置，
+不等到发版那天才发现更新挂了。v1.0 前必须补齐：签名证书（或明确写死「首次打开右键」）、
+更新源、changelog、迁移说明。
+
+---
+
+## Decision-015 · 签名 / 公证暂缓：当前没有开发者账号（2026-12-03）
+
+**决策**：N1 不做。在拿到 Apple Developer 账号与 Developer ID 证书前，按「未签名分发」准备，
+1.0 前再决定是否投入 $99/年。
+
+**后果（写清楚，别到时候当 bug 报）**：
+
+- macOS：未签名 + 未公证的包从浏览器/微信下载后会被 Gatekeeper 拦，用户需右键「打开」
+  或 `xattr -d com.apple.quarantine`；本机构建自用不受影响。
+- 自动更新：没有签名就没有可信的更新身份校验，更新包只能靠 HTTPS + 哈希，防篡改强度下降。
+- Windows：未签名 → SmartScreen「未知发布者」警告。
+
+**落点**：`docs/RELEASE.md` 补「未签名版本安装说明」，并在 1.0 检查清单里把签名列为硬前置。
+
+---
+
+## Decision-016 · B 线三条全做，顺序 B6 → B4 → B3（2026-12-03，Q3 拍板）
+
+**决策**：B6 无障碍、B4 命令级 deep link、B3 链接预览**都要**，按「小 → 大、依赖少 → 多」排：
+
+1. **B6 无障碍**（S）：结果列表补 `role="listbox"` / `role="option"` / `aria-selected`，
+   焦点走 `aria-activedescendant`。纯前端属性，能被刚重建的 launcher e2e 直接覆盖。
+2. **B4 命令级 deep link**（S–M）：`frond://` 从现在的 launcher / settings / plugin 三条，
+   扩到「任意命令 + 参数」，复用 `shared/argSlots.ts` 的参数槽协议。
+3. **B3 链接预览**（S–M）：OG 卡 / favicon / 社交预览，涉及网络抓取与缓存，放最后便于独立回滚。
+
+**Why**：B6 零依赖、立刻可测；B4 给 B3 提供「预览页可被深链唤起」的入口，先有路由再有页面；
+B3 要碰网络与磁盘缓存，风险和回滚成本最高，放末尾。
+
+---
+
 ## 候选池（未排期，随时取用）
 
 - 云同步（roadmap 候选）

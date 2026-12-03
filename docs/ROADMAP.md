@@ -6,7 +6,10 @@
 ## 当前状态
 
 - **v0.3.0 已打标并发布**（2026-10-08；历史 tag：v0.1.0 / v0.2.0 / v0.2.1 / v0.3.0，均已上线 GitHub Releases）。
+  **v0.3.0 之后不再发小版本，攒到 v1.0 一次发**（Decision-014）。
 - 权威读数（2026-12-02 执行 `node scripts/recovery/snapshot-readings.mjs`）：src 源文件 **417** / 单测文件 **194** / 迁移 **34** / e2e spec **40** / IPC 契约通道 **378** / 主进程裸 `ipcMain.handle` **4**；双 typecheck / lint / build 全绿。
+- **2026-12-03 复核**：单测 **223 文件 / 1502 用例**（Windows 实跑）、e2e **41 spec**；C3 巨型文件全部收口（无超 1000 行）；
+  B 线 B1/B2/B6 已完成，剩下 B4 deep link → B3 链接预览（Decision-016）。
 - 插件系统基建完备：21 个内置插件 + `examples/` 3 个标杆第三方示例 + CLI/SDK；真实外部开发者仍为 0。
 
 ## 决策记录（2026-09-11）

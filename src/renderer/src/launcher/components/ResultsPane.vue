@@ -8,58 +8,72 @@
       :class="{ 'has-detail': detail || detailLoading }"
     >
       <template v-for="group in groups" :key="group.label">
-        <div class="launcher-section-label">{{ group.label }}</div>
-        <div
-          v-for="slotItem in group.items"
-          :id="`launcher-opt-${slotItem.index}`"
-          :key="slotItem.item.entry.key"
-          class="launcher-result"
-          :data-index="slotItem.index"
-          role="option"
-          :aria-selected="slotItem.index === selectedIndex"
-          :class="{ selected: slotItem.index === selectedIndex }"
-          @mouseenter="$emit('update:selectedIndex', slotItem.index)"
-          @mousedown.prevent="$emit('run', slotItem.item.entry)"
-        >
-          <div class="launcher-result-icon" :style="{ background: iconBg(slotItem.item.entry) }">
-            <img
-              v-if="faviconOf(slotItem.item.entry)"
-              class="launcher-result-favicon"
-              :src="`image://${encodeURI(faviconOf(slotItem.item.entry) ?? '')}`"
-              alt=""
-            />
-            <AppIcon
-              v-else
-              :icon="slotItem.item.entry.icon"
-              :size="16"
-              class="launcher-result-icon-svg"
-            />
-          </div>
-          <div class="launcher-result-text">
-            <div class="launcher-result-title">
-              <template v-if="highlightParts(slotItem.item)"
-                >{{ highlightParts(slotItem.item)!.before
-                }}<span class="hl">{{ highlightParts(slotItem.item)!.hit }}</span
-                >{{ highlightParts(slotItem.item)!.after }}
-              </template>
-              <template v-else>{{ slotItem.item.entry.title }}</template>
-              <span v-if="slotItem.item.entry.subtitle" class="launcher-result-subtitle">{{
-                slotItem.item.entry.subtitle
-              }}</span>
+        <!-- listbox 的直接子节点只允许 option / group：可见的分组标题挂在 group 的
+             aria-label 上，视觉那份 aria-hidden，否则读屏会把标题当一条「空选项」念 -->
+        <div role="group" :aria-label="group.label">
+          <div class="launcher-section-label" aria-hidden="true">{{ group.label }}</div>
+          <div
+            v-for="slotItem in group.items"
+            :id="`launcher-opt-${slotItem.index}`"
+            :key="slotItem.item.entry.key"
+            class="launcher-result"
+            :data-index="slotItem.index"
+            role="option"
+            :aria-selected="slotItem.index === selectedIndex"
+            :class="{ selected: slotItem.index === selectedIndex }"
+            @mouseenter="$emit('update:selectedIndex', slotItem.index)"
+            @mousedown.prevent="$emit('run', slotItem.item.entry)"
+          >
+            <div
+              class="launcher-result-icon"
+              :style="{ background: iconBg(slotItem.item.entry) }"
+            >
+              <img
+                v-if="faviconOf(slotItem.item.entry)"
+                class="launcher-result-favicon"
+                :src="`image://${encodeURI(faviconOf(slotItem.item.entry) ?? '')}`"
+                alt=""
+              />
+              <AppIcon
+                v-else
+                :icon="slotItem.item.entry.icon"
+                :size="16"
+                class="launcher-result-icon-svg"
+              />
             </div>
-          </div>
-          <div class="launcher-result-meta">
-            <span v-if="slotItem.item.entry.badge" class="launcher-result-badge">{{
-              slotItem.item.entry.badge
-            }}</span>
-            <!-- 数字徽标只发前 10 条（V3：Raycast 语义，1-9 + 0） -->
-            <span v-if="slotItem.index < 10" class="launcher-result-quick">{{
-              slotItem.index < 9 ? slotItem.index + 1 : 0
-            }}</span>
+            <div class="launcher-result-text">
+              <div class="launcher-result-title">
+                <template v-if="highlightParts(slotItem.item)"
+                  >{{ highlightParts(slotItem.item)!.before
+                  }}<span class="hl">{{ highlightParts(slotItem.item)!.hit }}</span
+                  >{{ highlightParts(slotItem.item)!.after }}
+                </template>
+                <template v-else>{{ slotItem.item.entry.title }}</template>
+                <span v-if="slotItem.item.entry.subtitle" class="launcher-result-subtitle">{{
+                  slotItem.item.entry.subtitle
+                }}</span>
+              </div>
+            </div>
+            <div class="launcher-result-meta">
+              <span v-if="slotItem.item.entry.badge" class="launcher-result-badge">{{
+                slotItem.item.entry.badge
+              }}</span>
+              <!-- 数字徽标只发前 10 条（V3：Raycast 语义，1-9 + 0）；纯键盘提示，不进朗读 -->
+              <span
+                v-if="slotItem.index < 10"
+                class="launcher-result-quick"
+                aria-hidden="true"
+                >{{ slotItem.index < 9 ? slotItem.index + 1 : 0 }}</span
+              >
+            </div>
           </div>
         </div>
       </template>
     </div>
+    <!-- 结果数播报：读屏用户得知道「敲了这半句，还剩几条」，否则只能一条条听 -->
+    <p class="launcher-sr-only" aria-live="polite" data-testid="results-announce">
+      {{ announcement }}
+    </p>
     <!-- 右侧详情面板（Raycast List-Detail） -->
     <div
       v-if="detail"
@@ -79,6 +93,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import AppIcon from '@components/AppIcon.vue'
 import type { CommandEntry } from '@shared/commands'
 import type { CommandDetail } from '@shared/commandRegistry'
@@ -87,7 +102,7 @@ import type { ResultGroup } from '../composables/launcherInteractions'
 import DetailPanel from './DetailPanel.vue'
 
 /** 结果列表 + 详情面板（List-Detail）；C3 第三刀自 LauncherApp 抽出 */
-defineProps<{
+const props = defineProps<{
   groups: ResultGroup<ScoredEntry>[]
   selectedIndex: number
   detail: CommandDetail | null
@@ -100,6 +115,12 @@ defineEmits<{
   (e: 'update:selectedIndex', index: number): void
   (e: 'run', entry: CommandEntry): void
 }>()
+
+/** 朗读用结果数：只在数量变化时变文本，避免被 aria-live 反复打断 */
+const announcement = computed(() => {
+  const total = props.groups.reduce((n, g) => n + g.items.length, 0)
+  return total === 0 ? '无结果' : `共 ${total} 个结果`
+})
 </script>
 
 <style scoped>
@@ -138,6 +159,19 @@ defineEmits<{
   font-size: 11px;
   font-weight: 500;
   color: var(--launcher-text-muted);
+}
+
+/* 只给读屏看的结果数播报；不做 display:none —— 那样连朗读一起没了 */
+.launcher-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .launcher-result {

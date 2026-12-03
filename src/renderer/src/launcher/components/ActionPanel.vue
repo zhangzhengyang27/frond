@@ -1,9 +1,10 @@
 <template>
   <div class="launcher-actions" data-testid="action-panel">
     <div class="launcher-actions-title">{{ title }}</div>
-    <div class="launcher-actions-list" role="listbox" aria-label="可用动作">
+    <div id="launcher-action-list" class="launcher-actions-list" role="listbox" aria-label="可用动作">
       <div
         v-for="(act, i) in actions"
+        :id="`launcher-action-opt-${i}`"
         :key="act.id"
         class="launcher-action"
         role="option"
@@ -19,12 +20,19 @@
           act.key ? prettyKey(act.key) : act.hint
         }}</kbd>
       </div>
-      <div v-if="actions.length === 0" class="launcher-actions-empty">没有匹配的动作</div>
     </div>
+    <!-- 空态在 listbox 外面：listbox 的直接子节点只该是 option -->
+    <div v-if="actions.length === 0" class="launcher-actions-empty">没有匹配的动作</div>
     <input
       ref="inputRef"
       class="launcher-actions-filter"
       type="text"
+      role="combobox"
+      aria-label="搜索动作"
+      aria-autocomplete="list"
+      aria-expanded="true"
+      aria-controls="launcher-action-list"
+      :aria-activedescendant="actions.length > 0 ? `launcher-action-opt-${actionIndex}` : undefined"
       placeholder="搜索动作…"
       spellcheck="false"
       :value="filter"

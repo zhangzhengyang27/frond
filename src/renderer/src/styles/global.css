@@ -383,4 +383,15 @@ html.theme-anim *::after {
   background: var(--surface-1);
   overflow: hidden;
 }
+/* B6 无障碍：系统开了「减少动态效果」就压掉过渡与动画（只动时长，不改布局） */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
 }

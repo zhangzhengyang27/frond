@@ -11,9 +11,9 @@
 | 版本 | v0.3.0（tag，2026-10-08） |
 | Node / pnpm | 22.23.2 / 9.12.3（`packageManager` 已锁） |
 | registry | `https://registry.npmmirror.com`（用户级 `.npmrc`）；Electron 二进制 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/` |
-| 单测 | **222 文件 / 1497 通过 + 6 skipped + 2 todo**（2026-12-03，Windows 实测） |
+| 单测 | **223 文件 / 1502 通过 + 6 skipped + 2 todo**（2026-12-03，Windows 实测） |
 | 类型 / 构建 | `pnpm typecheck`、`pnpm build` 通过 |
-| e2e | smoke 12/12；`launcher` 2/2、`ai-action` 2/2 在同一台 Windows 上实跑通过 |
+| e2e | smoke 12/12；`launcher` 2/2、`ai-action` 2/2、`a11y` 3/3 在同一台 Windows 上实跑通过 |
 | 覆盖率 | Windows：Statements 55.61% / Branches 49.86% / Functions 51.85% / Lines 56.65%（macOS 主基线待真机复跑） |
 | 体量棘轮 | `KNOWN_OVER_1000` 已清零，`MAX_LINES = 1000`，全仓无超 1000 行源文件 |
 
@@ -51,25 +51,29 @@
   - **跨平台测试修复**（Windows 全量跑暴露、会让 Windows CI 红）：
     `sharedLayering` 违规路径按正斜杠归一；`market` 穿越用例在 Windows 用 junction；
     `e2e/global-setup` 用 `npm.cmd`（Node 不允许直接 execFile 一个 .cmd）。
+  - **e2e 里第二处「录屏」查询**：`a11y.spec.mjs` 也搜「录屏」（同样 0 结果），一并改成
+    `QUERY = '番茄'`；顺带把 ⌘K 改成按平台取 `Meta` / `Control`，这条 spec 现在 Windows 也能跑。
   - **文档**：`DECISIONS.md` 删掉重复的一行「复审结论见 Decision-012」；
     `docs/README` 增「文档新鲜度」表；`PROJECT_DOSSIER` 附录 B 记本次复核增量。
 
 ## 2. 剩余任务
 
-### P0 · 发布门槛（需要拍板，未动工）
+### P0 · 发布门槛（已拍板，见 DECISIONS-014 / 015）
 
-- **N1 签名 / 公证（Q1）**：申请 Apple Developer（$99/年）并打通，或先做自签 dry-run 验证流程。
-  影响：安装信任链、自动更新、用户首次打开摩擦。
-- **N2 发布节奏（Q5）**：每月一个小版本（0.4 / 0.5…），还是攒到 v1.0 一次发。
-  影响：自动更新链路的验证频率、反馈环长度。
+- **N1 签名 / 公证 → 暂缓**：当前没有 Apple Developer 账号与证书。按未签名分发准备，
+  1.0 前再决定是否投入；后果与补偿见 `DECISIONS.md` Decision-015。
+- **N2 发布节奏 → 已定：攒到 v1.0 一次发**（Decision-014）。中间不发小版本，
+  用 `build:unpack` + `release:preflight` 做半自动演练，避免更新链路到发版才验。
 
-### P1 · 功能（B 线，需要选题）
+### P1 · 功能
 
-- **N3 选择 B 线下一批（Q3）**：
-  - A：`B3 链接预览` + `B4 frond://` 命令级 deep link；
-  - B：`B6 无障碍补全`（结果列表 `role=listbox/option`、`aria-selected`）；
-  - C：主题市场（B14）。
-  推荐 A：与启动器主路径最近，且能复用现有结果列表。
+- **N3 → 已定：三条全做**，顺序 **B6 → B4 → B3**（Decision-016）：
+  - [x] **B6 无障碍**（2026-12-03）：结果列表补 `role="group"` 分区（可见标题 `aria-hidden`）、
+        结果数 `aria-live` 播报、数字徽标对读屏隐身；动作面板过滤框接成 combobox +
+        `aria-activedescendant`；全局补 `prefers-reduced-motion`。
+        单测 `resultsPaneAria.test.ts` 5 条 + `e2e/a11y.spec.mjs` 3 条（Windows 实跑通过）。
+  - [ ] **B4 命令级 deep link**：`frond://` 扩展到「任意命令 + 参数」，复用 `shared/argSlots.ts`。
+  - [ ] **B3 链接预览**：OG 卡 / favicon / 社交预览（放最后，涉及网络与缓存，便于回滚）。
 - **N6 分层债专项**：`src/shared` → `src/main` 仍有 51 条类型依赖，集中在
   `src/shared/ipc/contract-types.ts`。方向是「线格式类型独立定义在 shared、不再从 main 派生」，
   属独立专项，不要顺手做。

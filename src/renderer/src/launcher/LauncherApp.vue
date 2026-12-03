@@ -71,6 +71,8 @@
       :groups="resultGroups"
       :detail="currentDetail"
       :detail-loading="detailLoading"
+      :link-preview="linkPreview"
+      :link-preview-loading="linkPreviewLoading"
       :icon-bg="iconBg"
       :favicon-of="faviconOf"
       :highlight-parts="highlightParts"
@@ -125,6 +127,7 @@ import AppIcon from '@components/AppIcon.vue'
 import LauncherSearchBar from './LauncherSearchBar.vue'
 import type { CommandEntry, FirstPartyPage } from '@shared/commands'
 import { useDeepLinkLaunch } from './composables/useDeepLinkLaunch'
+import { useLinkPreview, quicklinkUrlOf } from './composables/useLinkPreview'
 import { useFallbackCommands } from './composables/useFallbackCommands'
 import { normalizeWithMap, type ScoredEntry } from '@shared/search'
 import {
@@ -357,6 +360,10 @@ async function loadSelectedDetail(): Promise<void> {
 }
 
 watch([selectedIndex, results], () => void loadSelectedDetail())
+
+/** B3 链接预览：只有选中项是用户自建的 http(s) quicklink 时才抓（含竞态守卫） */
+const selectedLinkUrl = computed(() => quicklinkUrlOf(results.value[selectedIndex.value]))
+const { linkPreview, linkPreviewLoading } = useLinkPreview(selectedLinkUrl)
 
 const searchPlaceholder = computed(() => {
   if (firstPartyPage.value === 'focus') return '回车 开始 / 暂停专注'

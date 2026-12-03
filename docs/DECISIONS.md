@@ -274,6 +274,14 @@ v2.3 上 AI Tasks/Projects/Automations、v2.2 上 BYOM；Frond 的 BYOK 单端�
 **Why**：B6 零依赖、立刻可测；B4 给 B3 提供「预览页可被深链唤起」的入口，先有路由再有页面；
 B3 要碰网络与磁盘缓存，风险和回滚成本最高，放末尾。
 
+**落地注记（2026-12-03，B3 完成）**：
+- 预览卡放**右侧详情面板顶部**，不挤列表行；只在选中 `quicklink` 条目时抓，输入过程中不预抓。
+- 缓存进 SQLite 新表 `launcher_link_previews`（migration 035），**不进同步**——它是可重建的抓取缓存。
+  TTL 分两档：ok/empty 7 天，error 10 分钟（临时风控/断网不该把一条链接钉死一周）。
+- OG 图落 `userData/link-previews/`，表里只存路径。仓库没有图像处理依赖，所以「缩略图」是
+  **原图 + CSS `object-fit: cover`**，不额外引入 sharp 这类原生包；真要做像素级缩放另开任务。
+- 抓取安全面复用 favicon 那套：`isLocalTarget` + DNS 钉住 + 手动跟随重定向（每跳重校验）+ 超时/体积上限。
+
 ---
 
 ## 候选池（未排期，随时取用）

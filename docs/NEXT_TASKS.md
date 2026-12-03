@@ -7,13 +7,13 @@
 
 | 项 | 值 |
 | --- | --- |
-| 分支 / HEAD | `main` / `5757076` + 本轮未提交改动 |
+| 分支 / HEAD | `main` / `bab2ce0`（B3 改动未提交） |
 | 版本 | v0.3.0（tag，2026-10-08） |
 | Node / pnpm | 22.23.2 / 9.12.3（`packageManager` 已锁） |
 | registry | `https://registry.npmmirror.com`（用户级 `.npmrc`）；Electron 二进制 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/` |
-| 单测 | **224 文件 / 1515 通过 + 6 skipped + 2 todo**（2026-12-03，Windows 实测） |
+| 单测 | **226 文件 / 1532 通过 + 6 skipped + 2 todo**（2026-12-03，Windows 实测） |
 | 类型 / 构建 | `pnpm typecheck`、`pnpm build` 通过 |
-| e2e | smoke 12/12；`launcher` 3/3、`ai-action` 2/2、`a11y` 3/3 在同一台 Windows 上实跑通过 |
+| e2e | smoke 12/12（B6 批实跑）；`launcher` 3/3 + `a11y` 3/3（B3 批复跑）；`ai-action` 2/2 |
 | 覆盖率 | Windows：Statements 55.61% / Branches 49.86% / Functions 51.85% / Lines 56.65%（macOS 主基线待真机复跑） |
 | 体量棘轮 | `KNOWN_OVER_1000` 已清零，`MAX_LINES = 1000`，全仓无超 1000 行源文件 |
 
@@ -81,8 +81,16 @@
         主进程不做白名单（它没有命令表），未知 key 只 log 不弹窗。
         证据：`frondUrl.test.ts` 21 条、`deepLinkLaunch.test.ts` 6 条、`argSlots.test.ts`
         新增 4 条；`launcher.spec` 第 3 条 e2e 在 Windows 实跑通过。
-  - [ ] **B3 链接预览**：OG 卡 / favicon / 社交预览（放最后，涉及网络与缓存，便于回滚）。
-  - [ ] **B3 链接预览**：OG 卡 / favicon / 社交预览（放最后，涉及网络与缓存，便于回滚）。
+  - [x] **B3 链接预览**（2026-12-03）：选中用户自建 quicklink 时才抓 OG（不在输入时预抓）。
+        解析层 `src/shared/linkPreview.ts`（`parseLinkPreview` OG→Twitter→原生，图必须 http(s)）；
+        主进程 `src/main/launcher/linkPreview.ts` 照 favicon 范式做内网拦截 + 逐跳重定向校验 +
+        DNS 钉住 + 8s 超时 + 页面 1MB / 图 2MB 上限；落库 `launcher_link_previews`
+        （migration 035，`status∈{ok,empty,error}`，不参与同步），图落 `userData/link-previews/`。
+        缓存：ok/empty 7 天，error 10 分钟（临时失败不钉死）。UI 在右侧详情面板顶部加
+        `LinkPreviewCard`（`object-fit: cover`，未接图像库，所谓缩略图=原图 + CSS 裁切），
+        `useLinkPreview` 带竞态守卫（快速换行时旧响应作废）。
+        证据：`linkPreview.test.ts`（shared 13 条 / composable 4 条）全绿，全量 226 文件
+        1532 通过，`launcher` + `a11y` e2e 6/6（Windows 实跑）。
 - **N6 分层债专项**：`src/shared` → `src/main` 仍有 51 条类型依赖，集中在
   `src/shared/ipc/contract-types.ts`。方向是「线格式类型独立定义在 shared、不再从 main 派生」，
   属独立专项，不要顺手做。

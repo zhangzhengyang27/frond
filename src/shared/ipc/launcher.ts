@@ -2,12 +2,15 @@
  * IPC 契约 · 启动器 / 插件面 / 文件索引（2026-12-02 自 ipc-contract.ts 拆出，C3-6）
  */
 import type { AutomationTaskView, CommandHotkeySpec, DevPluginInfo, ExpansionConfig, HotkeyConfig, HotkeyConflicts, HyperKeyConfig, InstalledPlugin, MainAction, MarketItem, PluginCtx, PluginSearchItemStored, PluginStateSnapshot, Quicklink, SyncConfig, SyncRunResult, addDevPlugin, clearDeclaredList, computePluginUpdates, dispatchMainAction, fileIndex, getPluginPreference, installFromMarket, listPluginPreferences, listScriptCommands, marketIndexInfo, probeGlobalKeys, proxyPluginFetch, refreshRemoteIndex, reloadDevPlugin, runPluginCallback, runScriptCommand, setDeclaredList, setDeclaredView, setDevAutoReload, setPluginPreference, submitPluginFormValues, testConnection } from './contract-types'
+import type { LinkPreview } from '../linkPreview'
 
 export interface LauncherIpc {
   // ─────────── 启动器（launcher:* / plugapi:* / fileIndex:* / action:invoke）───────────
   // res 尽量写成 ReturnType<typeof 真实函数>：这些通道的返回值就是仓库/服务层的返回类型，
   // 在登记册里再抄一份只会造出第二个真相（pomodoro 家族已验证编译器能抓到这种漂移）。
   'launcher:listPlugins': { req: void; res: InstalledPlugin[] }
+  /** B3 链接预览：选中时按需抓（带缓存），不支持 / 抓不到返回 null 或 status='error' */
+  'launcher:linkPreview': { req: { url: string }; res: LinkPreview | null }
   'launcher:perf': { req: void; res: { lastShowLatencyMs: number } }
   /** P-1.3 keep-open：钉住时失焦不隐藏（会话级，窗口销毁复位） */
   'launcher:setPinned': { req: { pinned: boolean }; res: { pinned: boolean } }

@@ -5,7 +5,7 @@
       class="launcher-results"
       role="listbox"
       aria-label="搜索结果"
-      :class="{ 'has-detail': detail || detailLoading }"
+      :class="{ 'has-detail': detail || detailLoading || linkPreview }"
     >
       <template v-for="group in groups" :key="group.label">
         <!-- listbox 的直接子节点只允许 option / group：可见的分组标题挂在 group 的
@@ -74,19 +74,29 @@
     <p class="launcher-sr-only" aria-live="polite" data-testid="results-announce">
       {{ announcement }}
     </p>
-    <!-- 右侧详情面板（Raycast List-Detail） -->
+    <!-- 右侧详情面板（Raycast List-Detail）；B3 起链接类条目顶部多一张预览卡 -->
     <div
-      v-if="detail"
+      v-if="detail || linkPreview"
       class="launcher-detail"
       data-testid="detail-panel"
       role="region"
       aria-label="详情"
       aria-live="polite"
     >
-      <DetailPanel :title="detail.title" :content="detail.content" :format="detail.format" />
+      <LinkPreviewCard v-if="linkPreview" :preview="linkPreview" />
+      <DetailPanel
+        v-if="detail"
+        :title="detail.title"
+        :content="detail.content"
+        :format="detail.format"
+      />
     </div>
     <!-- 异步详情占位：宽度先占住，避免内容到达时结果列表跳一下 -->
-    <div v-else-if="detailLoading" class="launcher-detail" data-testid="detail-loading">
+    <div
+      v-else-if="detailLoading || linkPreviewLoading"
+      class="launcher-detail"
+      data-testid="detail-loading"
+    >
       <div class="launcher-detail-loading-text">读取详情…</div>
     </div>
   </div>
@@ -97,9 +107,11 @@ import { computed } from 'vue'
 import AppIcon from '@components/AppIcon.vue'
 import type { CommandEntry } from '@shared/commands'
 import type { CommandDetail } from '@shared/commandRegistry'
+import type { LinkPreview } from '@shared/linkPreview'
 import type { ScoredEntry } from '@shared/search'
 import type { ResultGroup } from '../composables/launcherInteractions'
 import DetailPanel from './DetailPanel.vue'
+import LinkPreviewCard from './LinkPreviewCard.vue'
 
 /** 结果列表 + 详情面板（List-Detail）；C3 第三刀自 LauncherApp 抽出 */
 const props = defineProps<{
@@ -107,6 +119,9 @@ const props = defineProps<{
   selectedIndex: number
   detail: CommandDetail | null
   detailLoading: boolean
+  /** B3：选中 link 类条目时抓到的预览；null 表示当前项没有预览 */
+  linkPreview: LinkPreview | null
+  linkPreviewLoading: boolean
   iconBg: (entry: CommandEntry) => string
   faviconOf: (entry: CommandEntry) => string | null
   highlightParts: (item: ScoredEntry) => { before: string; hit: string; after: string } | null

@@ -92,6 +92,7 @@ import { safeOpenablePath } from '../utils/openPathGuard'
 import { type PluginPermission } from '../../shared/plugin-protocol'
 import { isValidQuicklinkUrl, FIRST_PARTY_PAGE_VALUES, type Quicklink } from '../../shared/commands'
 import { getFaviconPath } from './favicon'
+import { getLinkPreview } from './linkPreview'
 import {
   readHotkeyConfig,
   writeHotkeyConfig,
@@ -613,6 +614,10 @@ export function registerLauncherIpc(): void {
   // Quicklink favicon：返回本地缓存文件路径（渲染端走 image:// 加载），失败 null
   typedHandle('launcher:quicklink:favicon', async (_e, { url }) => {
     return getFaviconPath(String(url ?? ''))
+  })
+  // B3 链接预览：只在选中时调；不支持/抓不到返回 null 或 status='error'，永不抛
+  typedHandle('launcher:linkPreview', async (_e, { url }) => {
+    return getLinkPreview(String(url ?? ''))
   })
   typedHandle('launcher:quicklinks:save', (_e, { items }) => {
     const store = getLauncherDocStore()

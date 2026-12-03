@@ -136,6 +136,7 @@ export const SYNC_EXCLUDED_TABLES: Record<string, string> = {
   rec_clips: '录屏剪辑产物，随文件走',
   usage_records: '使用统计是派生聚合，且按小时增量写',
   geo_cache: 'IP 归属地缓存',
+  launcher_link_previews: '链接预览缓存：抓取结果 + 本机缩略图路径，均可按 URL 重抓',
   log_entries: '本机日志',
   wall_collections: '壁纸库：文件路径型',
   wall_files: '壁纸库：文件路径型',

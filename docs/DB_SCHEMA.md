@@ -113,6 +113,7 @@
 | `usage_records` | 最近使用 + 频次（`use_count` 由 021 加，`ON CONFLICT` 里 `+1`） | `module_id` TEXT（`007:23-28`、`021:16`） | `src/main/db/repos/UsageRepository.ts:40`（upsert）、`:69`（清空）；`module_id` 的取值域是 `src/shared/modules.ts:44` 的 `MODULES.id`（`UsageRepository.ts:13` 把它写作 `constants/modules.ts`，那份在渲染端 `src/renderer/src/constants/modules.ts`） |
 | `usage_favorites` | 模块收藏（唯一进同步清单的 usage 表） | `module_id` TEXT（`007:32-37`） | `UsageRepository.ts:76`（加）、`:84`（取消） |
 | `launcher_docs` | 插件文档 KV，`doc_id` 复合成 `<pluginId>:<docId>` 以隔离命名空间 | `doc_id` TEXT（`019:15-20`） | `src/main/launcher/docStore.ts:40`（upsert）、`:63`/`:91`/`:135`（删）、`:137`（导入） |
+| `launcher_link_previews` | 链接预览缓存：选中 quicklink 时抓的 OG 数据 + 本机缩略图路径；`status∈{ok,empty,error}`，ok/empty TTL 7 天、error 10 分钟；**不进同步**（可按 URL 重抓） | `url` TEXT（`035:22-30`） | `src/main/launcher/linkPreview.ts`（`getLinkPreview` 读写，B3 新增） |
 
 ### 2.8 记账与系统
 
@@ -157,7 +158,7 @@ DROP 全部包在 `db.transaction(() => { … })()` 里、且一律 `IF EXISTS`�
 | `folder_` | 文件夹 | `folder_folders` | `001:254` | 在用 |
 | `pref_` | 偏好 | `pref_preferences` | `001:298` | 在用 |
 | `usage_` | 使用统计/收藏 | `usage_records`、`usage_favorites` | `007:23-37` | 在用 |
-| `launcher_` | 启动器 | `launcher_docs` | `019:15` | 在用 |
+| `launcher_` | 启动器 | `launcher_docs`、`launcher_link_previews` | `019:15`、`035` | 在用 |
 | `log_` | 日志 | `log_entries` | `001:348` | 在用 |
 | `sync_` | 同步 | `sync_state` | `030:24` | 在用 |
 | `ss_` `photo_` `wall_` `music_` `om_` `lib_` | 旧模块 | 已随各自表全删（§3） | `001`/`003`/`006` | 前缀视为**保留字，不再复用** |

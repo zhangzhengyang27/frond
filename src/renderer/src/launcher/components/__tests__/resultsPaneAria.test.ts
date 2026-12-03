@@ -48,6 +48,8 @@ function setup(groups: ResultGroup<ScoredEntry>[], selectedIndex = 0) {
       selectedIndex,
       detail: null,
       detailLoading: false,
+      linkPreview: null,
+      linkPreviewLoading: false,
       iconBg: () => 'transparent',
       faviconOf: () => null,
       highlightParts: () => null

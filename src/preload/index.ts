@@ -609,6 +609,7 @@ const api = {
     quicklinksSave: (items: unknown[]) => typedInvoke('launcher:quicklinks:save', { items }),
     /** Quicklink favicon：返回本地缓存路径（image:// 加载），失败 null */
     quicklinkFavicon: (url: string) => typedInvoke('launcher:quicklink:favicon', { url }),
+    linkPreview: (url: string) => typedInvoke('launcher:linkPreview', { url }),
     /** 插件偏好（M3.2，管理页读写） */
     getPreference: (pluginId: string, name: string) =>
       typedInvoke('launcher:getPreference', { pluginId, name }),

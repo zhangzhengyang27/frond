@@ -114,10 +114,13 @@
     `wire/mcp.ts`（MCP 配置/工具/视图/概览）；其余函数派生型（market / devPlugins /
     runtime / cloudBackup / dataSync / calendar / alias / clipboard / focusShield /
     screenshot / fileIndex / scriptCommands / testConnection）逐个改成显式结果形状。
+  - 收尾：`src/preload/index.ts` / `index.d.ts` 原来直接转发 `../main/**` 类型，是
+    `typecheck:web` 拖入主进程的真正入口；现全部改指 `wire/*`，截图源窗口类型独立到
+    `wire/screenshot.ts`。`tsc --listFilesOnly` 实测 web 编译面已无 `src/main/**`。
   - 关键坑：禁止用「起始→结束标记」整段替换删类型（会吞掉中间函数/变量，本专项踩过 3 次）；
     只做精确块替换，改完立刻 `pnpm typecheck`。基线只许下调，现已无下调空间。
-  - 验证：`pnpm typecheck`（node + web）、全量 226 文件 / 1532 通过、`pnpm lint` 0 error、
-    `pnpm build` 均通过。
+  - 验证：`pnpm typecheck`（node + web）、全量 226 文件 / 1533 通过、`pnpm lint` 0 error、
+    `pnpm build` 均通过；分层门禁 2 条（shared + preload）全绿。
 
 ### P2 · 工程债（可选，按收益排）
 

@@ -294,8 +294,9 @@ B3 要碰网络与磁盘缓存，风险和回滚成本最高，放末尾。
 **边界**：纯数据 / 枚举 / DTO 进 `wire`；`ReturnType<typeof mainFn>` 这类函数派生型在契约侧
 改成显式结果形状，或抽成只含 IPC 用到的「结构接口」（如 `TagStoreApi` / `PomodoroDataStoreApi`）。
 迁移时禁止「起始→结束标记」整段删类型（会吞掉夹在中间的函数/变量），只做精确块替换，
-改完立刻 `pnpm typecheck`。基线在 `sharedLayering.test.ts`，本专项最终 51 → 0，现已无
-下调空间；新增 IPC 通道不得再从 `src/main` 引类型。
+改完立刻 `pnpm typecheck`。`src/preload/index.ts` / `index.d.ts` 也是 web 编译面入口，必须一起
+改指 `wire/*`，否则主进程实现仍会被拖进来。基线在 `sharedLayering.test.ts`，本专项最终 51 → 0，
+`tsc --listFilesOnly` 实测 web 编译面已无 `src/main/**`；新增 IPC 通道不得再从 main 引类型。
 
 ---
 

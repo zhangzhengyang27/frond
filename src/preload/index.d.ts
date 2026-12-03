@@ -1,14 +1,14 @@
 export type { UpdateEvent, UpdateStatus } from '../renderer/src/types/update'
-export type { ArchiveInfo } from '../main/db/legacyArchive'
+export type { ArchiveInfo } from '../shared/wire/system'
 export type { FirstPartyPage } from '../shared/commands'
 export type { McpToolArg } from '../shared/mcp'
 export type { McpToolCommand } from '../shared/mcp'
-export type { McpCallResult } from '../main/services/mcp/client'
+export type { McpCallResult } from '../shared/wire/mcp'
 export type { PopToRootMode } from '../shared/popToRoot'
-export type { WindowInfo as ScreenshotWindowInfo } from '../main/services/windowSources'
+export type { ScreenshotWindowInfo } from '../shared/wire/screenshot'
 export type { Density } from '../shared/density'
 export type { CapsuleGlass } from '../shared/capsuleGlass'
-export type { BrowserTab } from '../main/services/BrowserTabsService'
+export type { BrowserTab } from '../shared/wire/system'
 export type { AIConfig, AIChatMessage, AIChatSession, AIModelPreset } from '../shared/ai'
 export type { ThemeDefinition } from '../shared/themeSchema'
 export type {
@@ -22,23 +22,23 @@ export type {
   ProjectDistributionPoint,
   ProjectTimerOverrides,
   TaskCompletionStats
-} from '../main/stores/PomodoroDataStore'
-export type { PomodoroProject } from '../main/db/repos/ProjectRepository'
-export type { PersistedTimerState } from '../main/db/repos/PomodoroTimerStateRepository'
-export type { Reminder, ReminderFilter } from '../main/db/repos/ReminderRepository'
-export type { FolderWithChildren } from '../main/db/repos/FolderRepository'
-export type { SnippetImportResult } from '../main/services/SnippetTransferService'
-export type { NotificationType, NotificationOptions } from '../main/services/NotificationService'
-export type { ClipboardHistoryItem } from '../main/services/ClipboardHistoryService'
-export type { Note, NoteFilter, NoteFolder } from '../main/db/repos/NotesRepository'
-export type { MainAction } from '../main/launcher/actionHandlers'
-export type { SystemInfo as FrondSystemInfo } from '../main/ipc/system'
-export type { SystemInfo as HardwareInfoType } from '../main/services/SystemInfoService'
+} from '../shared/wire/pomodoro'
+export type { PomodoroProject } from '../shared/wire/pomodoro'
+export type { PersistedTimerState } from '../shared/wire/pomodoro'
+export type { Reminder, ReminderFilter } from '../shared/wire/data'
+export type { FolderWithChildren } from '../shared/wire/data'
+export type { SnippetImportResult } from '../shared/wire/system'
+export type { NotificationType, NotificationOptions } from '../shared/wire/system'
+export type { ClipboardHistoryItem } from '../shared/wire/system'
+export type { Note, NoteFilter, NoteFolder } from '../shared/wire/data'
+export type { MainAction } from '../shared/wire/plugins'
+export type { FrondSystemInfo } from '../shared/wire/system'
+export type { HardwareInfo as HardwareInfoType } from '../shared/wire/system'
 
 // 渲染端经由 '@preload/index.d' 取用主进程类型（既有惯例），这里转发而不是再抄一份：
 // 手抄副本此前已经把 hotkey spec 的 kind 抄成了 string（见 views/launcher/index.vue）
-export type { CommandHotkeySpec, HotkeyConfig, HotkeyConflicts } from '../main/launcher/hotkeys'
-export type { SyncConfig } from '../main/launcher/sync'
+export type { CommandHotkeySpec, HotkeyConfig, HotkeyConflicts } from '../shared/wire/plugins'
+export type { SyncConfig } from '../shared/wire/launcher'
 
 /**
  * 托盘快照（结构镜像 src/main/services/PomodoroIntegrationService.ts 的
@@ -236,9 +236,9 @@ export interface Folder {
 
 // 两个同名 SystemInfo（系统路径信息 vs 硬件信息）分别来自 system.ts 与
 // SystemInfoService.ts：手抄副本已经漂过一次，这里只转发不做第二份定义
-export type { BrowserTab } from '../main/services/BrowserTabsService'
-export type { SystemInfo } from '../main/ipc/system'
-export type { SystemInfo as HardwareInfo } from '../main/services/SystemInfoService'
+export type { BrowserTab } from '../shared/wire/system'
+export type { FrondSystemInfo as SystemInfo } from '../shared/wire/system'
+export type { HardwareInfo } from '../shared/wire/system'
 
 export interface WindowInfo {
   id: string

@@ -8,17 +8,8 @@
  */
 import { desktopCapturer } from 'electron'
 
-export interface WindowInfo {
-  id: string
-  name: string
-  thumbnail: string
-  bounds: {
-    x: number
-    y: number
-    width: number
-    height: number
-  }
-}
+import type { ScreenshotWindowInfo as WindowInfo } from '../../shared/wire/screenshot'
+export type { ScreenshotWindowInfo as WindowInfo } from '../../shared/wire/screenshot'
 
 export type WindowCaptureResult = {
   imageUrl: string

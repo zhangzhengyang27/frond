@@ -9,6 +9,7 @@
 | [POSITIONING.md](./POSITIONING.md) | 一句话定位、调性、不做的事、定位变更记录 |
 | [ROADMAP.md](./ROADMAP.md) | 战略决策记录（AI / 生态 / 跨平台 / 文档）与里程碑 |
 | [RELEASE.md](./RELEASE.md) | 发布清单：一次性配置、每次发版流程、secrets |
+| [NEXT_TASKS.md](./NEXT_TASKS.md) | 剩余任务与换机交接（2026-12-03 基线） |
 
 ## 架构与工程
 

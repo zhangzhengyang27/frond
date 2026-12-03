@@ -1283,3 +1283,15 @@ BUGS.md B29。parity 包就此收官：Kill Process ✅ 剪贴板 90 天 ✅ Emo
    8ba2116 补齐了另一半，从这条往后再看历史才是自洽的。
 5. **macOS 授权要重授一次**：`appId` 从 `com.leaf.app` 变成 `com.frond.app`，辅助功能
    （全局热键 / 文本扩展 / 专注护盾）与屏幕录制在系统设置里会重新出现待授权提示。
+
+## 13. 2026-12-03 换机交接
+
+本轮把 C 线巨型文件全部拆完：`LauncherApp.vue` 992、`SettingsView.vue` 958、
+`Editor.vue` 966、`pomodoro/index.vue` 886（711 行 CSS 外置）、
+`LauncherManagePanel.vue` 984（3 个 composable）、`shared/ipc-contract.ts` 100
+（按家族拆到 `shared/ipc/*` 六个分片）。体量棘轮 `KNOWN_OVER_1000` 已清零、
+`MAX_LINES = 1000`；单测 263 文件 / 1622 用例全绿，`typecheck` 与 `build` 通过。
+
+换机后的剩余任务、开箱步骤、已知坑与「不要做」清单见 **`docs/NEXT_TASKS.md`**
+（基线 HEAD `5463a7b`）。下一台机器从这里接手即可，不必回读 §1-§12 的全部历史。
+

@@ -73,6 +73,18 @@
         `aria-activedescendant`；全局补 `prefers-reduced-motion`。
         单测 `resultsPaneAria.test.ts` 5 条 + `e2e/a11y.spec.mjs` 3 条（Windows 实跑通过）。
   - [ ] **B4 命令级 deep link**：`frond://` 扩展到「任意命令 + 参数」，复用 `shared/argSlots.ts`。
+        设计已定（下一轮直接照着做）：
+        - 语法 `frond://run/<encodeURIComponent(key)>?<argName>=<value>`；key 形如
+          `module:pomodoro` / `firstparty:focus` / `plugin:<id>:<cmd>`（`:` 在 path 段里合法，不用转义）。
+        - `parseFrondUrl` 加 `{ kind: 'command'; key; args }`；未知 key 由渲染端忽略并 log，
+          **主进程不做白名单**——主进程没有命令注册表，硬编码一份只会两边漂移。
+        - 主进程 `routeFrondUrl` 加 case：`showLauncherWindow()` → `capsule.webContents.send('launcher:run-deeplink', { key, args })`。
+        - preload 加 `onRunDeepLink(cb)`（照 `onRunMcpTool` 的写法，返回退订）。
+        - 渲染端 `useLauncherIpc` 订阅后：按 key 在合并后的条目里找 entry → 有用参数就
+          `slotArgs()` 组装后直接执行；缺必填参数就进槽态预填（`prefillSlots`），让用户补完。
+        - 安全：只允许已是命令表的 key；参数只当字符串进参数格，不经 shell。
+        - 测试：`frondUrl.test.ts` 补解析（编码、缺参、未知 host、大小写）；一条 e2e 钉
+          `frond://run/module%3Apomodoro` 真的开沉浸窗。
   - [ ] **B3 链接预览**：OG 卡 / favicon / 社交预览（放最后，涉及网络与缓存，便于回滚）。
 - **N6 分层债专项**：`src/shared` → `src/main` 仍有 51 条类型依赖，集中在
   `src/shared/ipc/contract-types.ts`。方向是「线格式类型独立定义在 shared、不再从 main 派生」，

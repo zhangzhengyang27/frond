@@ -54,7 +54,13 @@ describe('分层门禁：src/shared 不得依赖 src/main（棘轮）', () => {
       const hits = [
         ...readFileSync(f, 'utf-8').matchAll(/from\s+'((?:\.\.\/)+main\/[^']*)'/g)
       ].map((m) => m[1]!)
-      if (hits.length) perFile.push({ rel: relative(SHARED_DIR, f), hits })
+      if (hits.length)
+        perFile.push({
+          // 基线用正斜杠写（仓库路径口径）：Windows 的 relative 会给反斜杠，
+          // 不归一就会把同一条违规报成「新文件」（B53-4 同款坑）
+          rel: relative(SHARED_DIR, f).split('\\').join('/'),
+          hits
+        })
     }
 
     const total = perFile.reduce((n, r) => n + r.hits.length, 0)

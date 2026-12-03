@@ -7,7 +7,7 @@
 | 门 · 全局  | Alt + Space | 全系统   | 唤起 / 隐藏启动台胶囊窗（搜索模块 / 插件命令 / 本机应用） |
 | 截图 · 全局 | ⌥ ⇧ S      | 全系统   | 开始一次截图（`Alt+Shift+S`；2026-09-23 起可在启动台设置里改或关掉） |
 | 门 · 窗口内 | ⌘ K        | 主窗口内 | 命令面板：窗口内跳转模块，与启动台同属「进入」层          |
-| 家 · 直达  | ⌘ 2-4       | 主窗口内 | 直达对应模块页（录屏 / 番茄钟 / 启动器管理；⌘1 随截图模块下线空出） |
+| 家 · 直达  | ⌘ 1 / ⌘ 3 | 主窗口内 | 直达对应模块页（代码片段 / 番茄钟）；⌘2、⌘4 目前空置（录屏与启动器模块分别于 2026-10-05、2026-10-04 下线） |
 
 > 契约：门负责「进入」，家负责「停留」；⌘数字 只指向家中页面，不承担搜索。
 > 模块与快捷键的绑定以 `src/shared/modules.ts` 的 `shortcut` 字段为准。
@@ -66,15 +66,15 @@ Quicklink 的槽位 = URL 里的占位符全集：`{query}` 与命名占位符�
 | ------------------------ | ------------ | ---------------- |
 | 启动台（胶囊搜索窗）     | Alt + Space  | Alt + Space      |
 | 命令面板                 | ⌘ K          | Ctrl K           |
-| 跳到模块 2（屏幕录制）   | ⌘ 2          | Ctrl 2           |
+| 跳到模块 1（代码片段）   | ⌘ 1          | Ctrl 1           |
 | 跳到模块 3（番茄钟）     | ⌘ 3          | Ctrl 3           |
-| 跳到模块 4（启动器管理） | ⌘ 4          | Ctrl 4           |
 | 显示 / 隐藏主窗口        | ⌘ ⇧ M        | Ctrl Shift M     |
 | 设置                     | ⌘ ,          | Ctrl ,           |
 | 关于                     | ⌘ ?          | Ctrl ?           |
 
 > 模块跳转按 `src/shared/modules.ts` MODULES 的 shortcut 字段，不按数组下标——
-> 模块增删不重排（⌘1 随截图模块下线空出，2026-09-17）。
+> 模块增删不重排。当前只剩代码片段（⌘1）与番茄钟（⌘3）：⌘2 随录屏模块 2026-10-05 下线空出，
+> ⌘4 随启动器模块 2026-10-04 下线空出。
 > 原 ⌘3 实验台 / ⌘7 图标随模块移除已删（2026-09）。
 
 ## 番茄钟（全局，默认值，可在番茄钟设置中重映射）
@@ -85,24 +85,15 @@ Quicklink 的槽位 = URL 里的占位符全集：`{query}` 与命名占位符�
 | 跳过当前阶段    | ⌘ ⇧ S / Ctrl Shift S       |
 | 重置计时        | ⌘ ⇧ R / Ctrl Shift R       |
 
-## 屏幕录制（全局，默认值，可在录制设置中重映射）
-
-| 操作           | macOS / Win                          |
-| -------------- | ------------------------------------ |
-| 开始录制       | ⌘ ⌥ ⇧ R / Ctrl Alt Shift R          |
-| 暂停 / 恢复    | ⌘ ⌥ ⇧ P / Ctrl Alt Shift P          |
-
 ## 实现位置
 
-- 应用级全局（窗口显隐）→ `src/main/modules/globalShortcuts.ts`；录屏、番茄钟等模块快捷键通过 `addShortcutRestorer` 挂恢复回调，避免被 `unregisterAll` 清掉
+- 应用级全局（窗口显隐）→ `src/main/modules/globalShortcuts.ts`；番茄钟模块快捷键通过 `addShortcutRestorer` 挂恢复回调，避免被 `unregisterAll` 清掉
 - 番茄钟 → `src/main/modules/pomodoroShortcuts.ts`（默认值见 `PomodoroIntegrationService.DEFAULT_POMODORO_SHORTCUTS`）
-- 屏幕录制 → `src/main/services/recording/GlobalShortcutService.ts`
 - 应用内（应用在前台）→ `src/renderer/src/composables/useShortcut.ts`（基于 VueUse `useEventListener`）
 - 命令面板 → 单独注册 ⌘K，并在 composable 中统一
 
 ## 可重映射
 
 - 番茄钟快捷键：番茄钟设置
-- 屏幕录制快捷键：录制设置对话框
 
-模块跳转（⌘2-4）与 ⌘⇧M 固定，暂不提供重映射。
+模块跳转（⌘1 / ⌘3）与 ⌘⇧M 固定，暂不提供重映射。

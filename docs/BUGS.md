@@ -1565,3 +1565,11 @@ PomodoroIntegrationService.ts:178-185——setFocusMode 不走 prefRepository，
 - 重建方向：按现存碎片 spec 的骨架重写——launch → fill → 结果出现 → Enter
   打开 first-party / plugin / module 三形态 + ESC 关闭 + 搜索历史写入；断言
   复用 e2eProbe 计数通道（countE2E）。重建完成后本条销账。
+- **已销账（2026-12-03）**：`e2e/launcher.spec.mjs` 重写为 2 条主链路用例，Windows 实跑 2/2：
+  1）唤起 → 输入 → 键盘 ArrowDown 选中 `module:pomodoro`（番茄钟，badge=功能）→ 回车
+  → 断言 `/pomodoro` 沉浸窗原生可见、胶囊隐藏、搜索历史落库；
+  2）再次唤起 → 空查询下 ESC → 断言胶囊隐藏。
+  重建时踩到两个坑，写在这里防止下次再踩：
+  - **副标题会误命中**：first-party 行「开始专注」的副标题含「番茄钟」，必须 clone 掉
+    `.launcher-result-subtitle` 再比标题，否则回车会走内联页分支而不是开窗。
+  - **不要用 `test.skip` 占位当「已覆盖」**：`--reporter=list` 下 skip 不报红，和绿看起来一样。

@@ -579,7 +579,9 @@ describe('findManifestDir', () => {
     try {
       writeFileSync(join(outside, 'plugin.json'), '{}')
       const link = join(root, 'evil')
-      symlinkSync(outside, link)
+      // Windows 默认策略下创建符号链接要开发者模式/管理员；目录用 junction
+      // 既不需要提权，穿出根目录的语义也与 symlink 一致（这条测的是穿越防御）
+      symlinkSync(outside, link, process.platform === 'win32' ? 'junction' : undefined)
       expect(findManifestDir(root)).toBeNull()
     } finally {
       rmSync(outside, { recursive: true, force: true })

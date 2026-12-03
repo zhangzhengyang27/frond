@@ -719,7 +719,10 @@ export class ClipboardHistoryService {
       const item = this.items.find((i) => i.id === itemId)
       if (item) {
         item.ocrText = text || undefined
-        item.ocrStatus = text ? 'done' : 'failed'
+        // 识别跑通但「图里没有字」是成功、不是失败（与 ScreenshotIndexService
+        // 2026-09-25 的同一处修正对齐）：记 failed 会让历史里堆假失败，也让
+        // 「failed 可重试」这类后续语义失去判据
+        item.ocrStatus = 'done'
         this.schedulePersist()
       }
     } catch (err) {

@@ -4,6 +4,10 @@
 > 权威读数来自 `node scripts/recovery/snapshot-readings.mjs`（2026-12-02 执行）：
 > src 源文件 **417** / 单测文件 **194** / 迁移 **34** / 重建件 **23** / e2e spec **40** / IPC 契约通道 **378** / 主进程裸 `ipcMain.handle` **4**。
 > 证据等级：**事实**＝代码或命令可直接验证；**文档声称**＝文档写明但未在代码中逐行核实；**推测**＝有间接依据，置信度单独标注。
+>
+> **2026-12-03 增量**：本档案定格在 12-02。此后 C3 巨型文件全部收口、N4/N5 e2e 修好、
+> N8/N9 复核（一条早已完成、一条在别处新修）、Windows 真机基线拿到。测试数、覆盖率、
+> 巨型文件行数、通道数等数字已变，**以文末「附录 B」为准**；正文保留为 12-02 的历史切片。
 
 ---
 
@@ -326,3 +330,85 @@ gantt
 - **未执行**：`pnpm dev`、`pnpm build`、`pnpm test:e2e`（e2e 需要 build 产物与 GUI 环境，本轮未触发）。
 - **推测项**：内存优化的具体收益（C8）为估算，需实机 profile；B1 的工作量按「复用现有动作面板 + AI 服务」估算，若需系统级全局划词捕获（模拟 ⌘C 或辅助功能 API），成本可能升到 L。
 - **复核方式**：任何「全仓零引用」结论均用内置 Grep 复核；文档数字以脚本读数为准，不手抄。
+
+---
+
+## 附录 B：2026-12-03 复核增量（与正文冲突时以本附录为准）
+
+> 起因：换机到 Windows 后重跑全量，顺手把「测试数 / 覆盖率 / 巨型文件」三处旧值复核了一遍。
+> 结论里有一条重要更正：正文的 **「263 测试文件 / 1622 用例」不是单测数，是单测 + e2e 混算**。
+
+### B.1 测试口径更正
+
+| 口径 | 数量 | 来源 |
+| --- | --- | --- |
+| 单测（vitest） | **222 文件 / 1497 通过 + 6 skipped + 2 todo** | 2026-12-03 本机 `pnpm test` |
+| e2e（playwright） | **41 spec / 124–126 条用例** | `e2e/*.spec.mjs`，`test(` 调用数 126（含 skip） |
+| 正文合计 263 / 1622 | 222 + 41 ≈ 263；1497 + 124 ≈ 1622 | 两套框架数字被加在一起了 |
+
+旧记录 261/1609、262/1612、263/1622 的递增，实际是「单测新增 + e2e spec 新增」一起涨。
+**以后引用测试数必须写清框架**，否则会得出「单测比实际多 40 个文件」的错觉。
+
+### B.2 覆盖率基线（平台不同，不可横比）
+
+| 平台 / 日期 | Statements | Branches | Functions | Lines |
+| --- | --- | --- | --- | --- |
+| macOS 2026-12-02（B2 后，正文值） | 61.52% | 53.99% | 57.41% | 62.62% |
+| **Windows 2026-12-03（本机实测）** | **55.61%** | **49.86%** | **51.85%** | **56.65%** |
+
+Windows 更低是**预期**的：文件索引（FSEvents）、截图、日历 JXA 等 macOS 专属路径在 Windows 上
+判为未覆盖，且部分用例 `skip`。**不要把 55.61% 当成「覆盖率掉了 7 个点」**；macOS 主基线仍需
+在真机复跑一次（见 `NEXT_TASKS` N10）。
+
+### B.3 巨型文件（C3 收口后，均 < `MAX_LINES = 1000`）
+
+| 文件 | 12-02 | 12-03 |
+| --- | --- | --- |
+| `LauncherApp.vue` | 2137（正文记 2228 为拆分前） | 992 |
+| `SettingsView.vue` | 1816 | 958 |
+| `snippets/components/Editor.vue` | 1683 | 966 |
+| `pomodoro/index.vue` | 1598 | 886（711 行 CSS 外置） |
+| `LauncherManagePanel.vue` | 1213 | 984 |
+| `shared/ipc-contract.ts` | 1354（正文写 1341） | 100 聚合 + `shared/ipc/*` 六家族分片 |
+
+`ipc-contract.ts` 现在只是聚合出口，**行数不再有意义**；要看通道数请直接读 `shared/ipc/*`。
+
+### B.4 任务账更正（`NEXT_TASKS` 原文有误）
+
+- **N4（ai-action e2e 红）**：真因不是「与 `FROND_SKIP_BUILTIN_PLUGINS=1` 冲突」。查询词「录屏」
+  对应的模块 2026-10-05 已整体移除，**任何环境都是 0 结果**。改成「番茄」（命中静态模块行
+  `module:pomodoro`）后 2/2 通过。
+- **N5（launcher e2e 零覆盖）**：原文件只有一条 `test.skip` 占位。已按 B62 重写为胶囊主链路
+  2 条用例（唤起 → 搜索 → 键盘选中 → 回车开沉浸窗 → 历史落库；ESC 收起），Windows 实跑通过。
+- **N8（截图 OCR 空文本记 failed）**：**早已修**（2026-09-25，`ScreenshotIndexService` 写
+  `done` + 空文本）。但同一段语义在 `ClipboardHistoryService.runOcrJob` 里还留着
+  `text ? 'done' : 'failed'`，**本轮修掉**并补 3 条单测钉住三种分支。
+- **N9（asarUnpack 漏 node-screenshots）**：**早已修**（`electron-builder.yml` 已含
+  `**/node_modules/node-screenshots/**`）。此条作废。
+
+### B.5 跨平台测试脆弱点（Windows 全量跑暴露）
+
+| 位置 | 现象 | 修法 |
+| --- | --- | --- |
+| `src/main/__tests__/sharedLayering.test.ts` | `path.relative()` 返回 `\`，同一违规被报成新文件 | 结果按 `/` 归一后比对基线 |
+| `src/main/launcher/__tests__/market.test.ts` | 符号链接穿越用例 `EPERM` | win32 下用 `junction` 类型 |
+| `e2e/global-setup.mjs` | `execFileSync('npm')` 在 Windows `ENOENT`（不能直接执行 .cmd） | 按平台取 `npm.cmd` + `shell: true` |
+
+这三处不修，Windows CI 会红，且第一条会让人误以为「新增了越层引用」。
+
+### B.6 文档漂移（本轮顺手修的）
+
+- `docs/DECISIONS.md`：Decision-012 的「复审结论」整句重复两遍 → 删一行。
+- `docs/IA_V2.md`：侧边栏还写着「屏幕录制 ⌘2 / 启动器 ⌘4 / 代码片段（PENDING）」，实际只剩
+  `snippets ⌘1`、`pomodoro ⌘3`，`PENDING_MODULES` 已空 → 已改，并注明两组而非三组。
+- `docs/SHORTCUTS.md`：仍有「## 屏幕录制」整节与 `services/recording/GlobalShortcutService.ts`
+  实现指针（目录已不存在）→ 整节删除；模块跳转改 `⌘1 / ⌘3`。
+- `docs/README.md`：新增「最后核对」列与核对规则；未逐条核对的写 `待核`，不盖章。
+- 旧文档提到的 `docs/DEPLOY.md` **不存在**，发布内容在 `docs/RELEASE.md`。
+
+### B.7 仍未复核的部分（别当已核）
+
+- `PLUGIN_DEVELOPMENT.md`（API 面最大，需对着 `frond-plugin-sdk` 逐节核）、`RELEASE.md`
+  （与 `.github/workflows` 一致性）、`ROUTING.md`、`MIGRATIONS.md`、`COMPONENTS.md`、
+  `DESIGN_TOKENS.md`、`THEME_AND_VOICE.md`、`SIGNING_MAC.md`、`PLUGIN_QA_CHECKLIST.md`。
+- 本附录的覆盖率只有 Windows 读数，macOS 主基线待真机复跑。

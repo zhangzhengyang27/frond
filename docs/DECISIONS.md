@@ -178,7 +178,6 @@ v2.3 上 AI Tasks/Projects/Automations、v2.2 上 BYOM；Frond 的 BYOK 单端�
 本决策不直接推翻它，但 D3 之后「自定义主题不做」这条已不成立——用户主题文件已落地
 （`main/modules/userThemes.ts`），缺的只是联动到启动器。
 **复审结论见 Decision-012（2026-09-20）**：表面/文本这一组联动，强调色那条仍然有效。
-**复审结论见 Decision-012（2026-09-20）**：表面/文本这一组联动，强调色那条仍然有效。
 
 ---
 
@@ -210,6 +209,28 @@ v2.3 上 AI Tasks/Projects/Automations、v2.2 上 BYOM；Frond 的 BYOK 单端�
 
 ---
 
+## Decision-013 · OCR「没认到字」不算失败（2026-12-03，统一两处实现）
+
+**决策**：OCR 跑完但结果为空字符串时，状态记 `done` 并把文本置空，**不记 `failed`**；
+只有识别过程抛错（worker 崩溃、超时、图片读不出来）才记 `failed`。
+
+**Why**：`failed` 在数据里承担的是「这条要重试 / 这条坏了」，而「图里本来就没字」是正常终态。
+把空文本当失败会带来三个连锁问题：
+
+1. 截图索引页把纯图当异常，重试队列里堆一堆永远失败的条目；
+2. 用户看到红色失败标记，以为是功能坏了；
+3. 失败计数失真，真正该重试的（崩溃）被噪音淹没。
+
+`done + null` 还能表达「扫过了、确实没字」，对 UI 和统计都够用；真要区分「没扫过」用 `pending`。
+
+**落点**：`ScreenshotIndexService.runOcrBatch`（2026-09-25 已是此语义）与
+`ClipboardHistoryService.runOcrJob`（2026-12-03 对齐，此前是 `text ? 'done' : 'failed'`）。
+证据：`clipboardOcrStatus.test.ts` 三条（空文本 → `done` + 无 `ocrText`；有文本 → `done` + 文本；
+抛错 → `failed`）。
+
+---
+
+## 候选池（未排期，随时取用）
 
 - 云同步（roadmap 候选）
 - 多源音乐

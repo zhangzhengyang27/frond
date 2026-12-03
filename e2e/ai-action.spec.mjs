@@ -24,6 +24,16 @@ const MAIN_ENTRY = join(ROOT, 'out/main/index.js')
 
 let app = null
 
+/**
+ * 查询词只取**静态命令行**（模块 / 系统页 / 第一方动作，`BuiltinCommandProvider`），
+ * 与 `FROND_SKIP_BUILTIN_PLUGINS=1` 不冲突。
+ *
+ * 早先这里搜的是「录屏」——录屏模块 2026-10-05 整体移除后，这个查询在**任何**环境
+ * 都是 0 结果，20s 的空等被误记成「和 skip 内置插件的前提冲突」（NEXT_TASKS N4）。
+ * 换成「番茄」：命中 `module:pomodoro`（番茄钟），首屏同步就在，且不依赖插件安装。
+ */
+const QUERY = '番茄'
+
 const getMainWindow = async () => {
   const deadline = Date.now() + 30000
   while (Date.now() < deadline) {
@@ -104,7 +114,7 @@ test.afterAll(async () => {
 test('1. AI 未配置时不出「问 AI」动作；配好后下一次打开就有', async () => {
   if (!app) throw new Error('app not launched')
   const main = await getMainWindow()
-  const { capsule } = await searchInCapsule(main, '录屏')
+  const { capsule } = await searchInCapsule(main, QUERY)
   const panel = capsule.locator('[data-testid=action-panel]')
 
   await capsule.locator('.launcher-search-input').press('Meta+k')
@@ -145,7 +155,7 @@ test('2. 点「问 AI」带着这条结果去问，问题在消息列表里可�
     })
     await window.api.launcher.closePlugin()
   })
-  const { capsule } = await searchInCapsule(main, '录屏')
+  const { capsule } = await searchInCapsule(main, QUERY)
   const panel = capsule.locator('[data-testid=action-panel]')
   await expect(panel).toHaveCount(0)
   await capsule.locator('.launcher-search-input').press('Meta+k')

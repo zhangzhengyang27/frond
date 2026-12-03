@@ -16,9 +16,14 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 const PKGS_IN_ORDER = [join(ROOT, 'packages', 'frond-plugin-sdk'), join(ROOT, 'example-react')]
 
+// Windows 上没有无扩展名的 `npm`，且 Node 不允许直接 execFile 一个 .cmd
+// （EINVAL，需 shell）——按平台选入口，e2e 前置在 Windows 上也能跑起来
+const NPM = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+const NPM_OPTS = { stdio: 'ignore', shell: process.platform === 'win32' }
+
 export default function setup() {
   for (const dir of PKGS_IN_ORDER) {
-    execFileSync('npm', ['run', 'build'], { cwd: dir, stdio: 'ignore' })
+    execFileSync(NPM, ['run', 'build'], { cwd: dir, ...NPM_OPTS })
   }
   // currency（React 标杆，2026-10-05）：dist/main.js 已入库（.gitignore 例外），
   // global-setup 仍重建以保新鲜；构建脚本自带 nodePaths 依赖解析，依赖 SDK dist（上一步已就绪），故排在最后

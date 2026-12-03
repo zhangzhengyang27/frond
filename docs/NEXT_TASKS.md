@@ -1,20 +1,26 @@
 # Frond · 剩余任务与换机交接
 
-> 2026-12-03 基线。换电脑后从这里接手，不必重读全部历史；项目全貌见
-> `docs/PROJECT_DOSSIER_2026-12-02.md`，历史坑见 `HANDOFF.md`。
+> 2026-12-03 基线（C 线收口 + 交接批清账后）。换电脑后从这里接手，不必重读全部历史；
+> 项目全貌见 `docs/PROJECT_DOSSIER_2026-12-02.md`，历史坑见 `HANDOFF.md`。
 
 ## 0. 当前基线
 
 | 项 | 值 |
 | --- | --- |
-| 分支 / HEAD | `main` / `5463a7b` |
+| 分支 / HEAD | `main` / `5757076` + 本轮未提交改动 |
 | 版本 | v0.3.0（tag，2026-10-08） |
 | Node / pnpm | 22.23.2 / 9.12.3（`packageManager` 已锁） |
-| 单测 | 263 文件 / 1622 用例（+2 todo）全绿 |
+| registry | `https://registry.npmmirror.com`（用户级 `.npmrc`）；Electron 二进制 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/` |
+| 单测 | **222 文件 / 1497 通过 + 6 skipped + 2 todo**（2026-12-03，Windows 实测） |
 | 类型 / 构建 | `pnpm typecheck`、`pnpm build` 通过 |
+| e2e | smoke 12/12；`launcher` 2/2、`ai-action` 2/2 在同一台 Windows 上实跑通过 |
+| 覆盖率 | Windows：Statements 55.61% / Branches 49.86% / Functions 51.85% / Lines 56.65%（macOS 主基线待真机复跑） |
 | 体量棘轮 | `KNOWN_OVER_1000` 已清零，`MAX_LINES = 1000`，全仓无超 1000 行源文件 |
 
-## 1. 本轮已完成（不要重做）
+> **旧文档的「263 文件 / 1622 用例」是单测 + e2e 混算**（221 单测文件 + 41 e2e spec；
+> 1498 单测用例 + 124 e2e 用例）。单测口径只算 vitest：见上表。别再拿它当单测基线。
+
+## 1. 已完成（不要重做）
 
 - **C1 文档真相**：ROADMAP / DECISIONS / DB_SCHEMA / HANDOFF 四份已对齐代码。
 - **C4 测试安全网**：`test:coverage` + v8 覆盖率；修了 `.DS_Store`、`process.execPath` 两处测试环境脆弱点。
@@ -31,6 +37,23 @@
 | `renderer/src/views/settings/LauncherManagePanel.vue` | 1213 | 984（3 个 composable） |
 | `shared/ipc-contract.ts` | 1354 | 100（聚合）+ `shared/ipc/*` 六家族分片 |
 
+- **2026-12-03 交接清账批**：
+  - **N4 ai-action e2e（已修）**：查询词从「录屏」改成「番茄」。录屏模块 2026-10-05
+    已整体移除，原查询在**任何**环境都是 0 结果——原诊断「与 `FROND_SKIP_BUILTIN_PLUGINS=1`
+    冲突」不成立。换成 `module:pomodoro`（静态命令行，不依赖插件安装）。2/2 实跑通过。
+  - **N5 launcher e2e（已重建，B62 销账）**：按 B62 的方向重写胶囊主链路
+    （唤起 → 搜索 → 键盘选中 → 回车开沉浸窗 → 搜索历史落库；再唤起 ESC 收起）。
+    2/2 在 Windows 实跑通过。
+  - **N8 复核**：`ScreenshotIndexService` 的「无文字记 failed」**早已修**（2026-09-25，
+    `done` + 空文本）；同一语义在 `ClipboardHistoryService` 里还留着，**本轮修掉**并补 3 条单测。
+  - **N9 复核**：`node-screenshots*` **早已在** `electron-builder.yml` 的 `asarUnpack`
+    （`3798c39` mac 双架构批）。本条作废。
+  - **跨平台测试修复**（Windows 全量跑暴露、会让 Windows CI 红）：
+    `sharedLayering` 违规路径按正斜杠归一；`market` 穿越用例在 Windows 用 junction；
+    `e2e/global-setup` 用 `npm.cmd`（Node 不允许直接 execFile 一个 .cmd）。
+  - **文档**：`DECISIONS.md` 删掉重复的一行「复审结论见 Decision-012」；
+    `docs/README` 增「文档新鲜度」表；`PROJECT_DOSSIER` 附录 B 记本次复核增量。
+
 ## 2. 剩余任务
 
 ### P0 · 发布门槛（需要拍板，未动工）
@@ -40,31 +63,27 @@
 - **N2 发布节奏（Q5）**：每月一个小版本（0.4 / 0.5…），还是攒到 v1.0 一次发。
   影响：自动更新链路的验证频率、反馈环长度。
 
-### P1 · 功能（B 线）
+### P1 · 功能（B 线，需要选题）
 
 - **N3 选择 B 线下一批（Q3）**：
   - A：`B3 链接预览` + `B4 frond://` 命令级 deep link；
   - B：`B6 无障碍补全`（结果列表 `role=listbox/option`、`aria-selected`）；
   - C：主题市场（B14）。
   推荐 A：与启动器主路径最近，且能复用现有结果列表。
-- **N4 修 `e2e/ai-action.spec.mjs`（2 条红）**：`searchInCapsule('录屏')` 20s 内 0 结果，
-  与该 spec 的 `FROND_SKIP_BUILTIN_PLUGINS=1` 前提冲突。二选一：
-  改成不依赖内置插件的查询，或重写成钉「划词 → 动作面板 → 选中动作」的新 spec。
-- **N5 处理 `e2e/launcher.spec.mjs`**：原件丢失导致 skip；重建「⌘K / 输入 / 回车执行」覆盖，或删除该文件并同步 CI 列表。
-
-### P2 · 工程债（可选，按收益排）
-
 - **N6 分层债专项**：`src/shared` → `src/main` 仍有 51 条类型依赖，集中在
   `src/shared/ipc/contract-types.ts`。方向是「线格式类型独立定义在 shared、不再从 main 派生」，
   属独立专项，不要顺手做。
-- **N7 文档剩余核校**：`docs/PLUGIN_DEVELOPMENT.md`、`DEPLOY.md`、`docs/README` 的
-  「最后核对日期」与内容是否仍与 v0.3.0 一致；补齐每篇文档的核对日期。
-- **N8 死代码**：`ipc/screenshotHistory.ts` 与 `ScreenshotRepository` 已于 2026-12-02 核实
-  **不在仓库**（HANDOFF §12 的待清账第 1 条作废，别再找）。剩余真实问题：
-  `ScreenshotIndexService` 把「图里没有字」记为 `failed`，语义应为 `done` + 空文本。
-- **N9 打包**：`node-screenshots*` 加入 `electron-builder.yml` 的 `asarUnpack`（历史遗留，未做）。
-- **N10 刷新覆盖率基线**：`pnpm test:coverage` 重跑，把 Statements / Lines / Branches / Functions
-  写回本文件与 dossier（当前引用的是 B2 后的旧值）。
+
+### P2 · 工程债（可选，按收益排）
+
+- **N7 文档逐篇复核（剩余）**：`docs/README` 的新鲜度表已把「本轮核对过」与「待核」分开；
+  待核的是 `PLUGIN_DEVELOPMENT.md` / `RELEASE.md` 与实现是否仍一致（注意：**没有 DEPLOY.md**，
+  发布相关内容在 `RELEASE.md`）。逐篇核对后把日期填进那张表。
+- **N10 覆盖率主基线**：本轮只有 Windows 读数（见 §0）。macOS 是出货平台，需在真机
+  `pnpm test:coverage` 复跑一次，把 macOS 的四个百分比写进 §0 和 dossier（注明平台与日期）。
+- **N11 e2e 全量在 Windows 的平台红（可选）**：全量 41 个 spec 里有 macOS 专属路径
+  （文件索引 FSEvents、截图、日历 JXA 等），Windows 上预期红；当前可用基线仍是
+  `pnpm test:e2e:smoke` 的 12 条 + 本轮新增的 `launcher` / `ai-action`。
 
 ## 3. 换机开箱
 
@@ -72,8 +91,10 @@
 git clone https://github.com/zhangzhengyang27/frond.git
 cd frond
 corepack enable
-pnpm install --ignore-scripts   # Python 3.14 删了 distutils 时的兜底；正常可先直接 pnpm install
-pnpm test                       # 263 文件 / 1622 用例
+pnpm config set registry https://registry.npmmirror.com
+export ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/   # Windows: $env:ELECTRON_MIRROR=...
+pnpm install          # 国内网络建议直接配镜像；Electron postinstall 走上面那个 mirror
+pnpm test             # 222 文件 / 1497 通过（Windows）
 pnpm build
 pnpm dev
 ```
@@ -82,12 +103,15 @@ pnpm dev
 
 - **原生模块**：`better-sqlite3` / `node-screenshots` 若 ABI 不匹配，`pnpm rebuild better-sqlite3`；
   node-gyp 重建需要 `setuptools`。
+- **Electron 下载**：`ELECTRON_MIRROR` 不配时 postinstall 会从 GitHub Releases 拉，
+  国内网络常见 `ECONNRESET`；配了镜像后 `node node_modules/electron/install.js` 可单独补下载。
+  若 install 在 postinstall 阶段失败，包其实已就位，补完二进制再跑一次 `pnpm install` 即可收尾。
 - **macOS 授权**：辅助功能（全局热键 / 划词捕获 / 文本扩展）、屏幕录制（AI 前台上下文）。
   换机后 bundle id 相同也会重新出现待授权提示。
 - **测试坑**：`mcp.tools` 测试依赖 PATH 里的 `node`——`process.execPath` 路径含空格会被
   `sanitizeMcpServers` 拒绝；`pluginManifestAudit` 会过滤 `.DS_Store`。
-- **e2e**：`pnpm test:e2e:smoke` 的 12 条是当前可用基线；全量 e2e 有已知红
-  （`ai-action` 2 条；历史上 `density` 2 + `market-index` 5），不要把已知红当回归。
+- **e2e**：`pnpm test:e2e:smoke` 的 12 条是当前可用基线；全量 e2e 有已知平台红
+  （macOS 专属路径在 Windows 上不成立），不要把已知红当回归。
 
 ## 4. 不要做
 
@@ -96,6 +120,7 @@ pnpm dev
   「聚合文件 + `ipc/*` 分片」适配。
 - 不要用 e2e 验证纯拆分改动：拆分只跑 `typecheck` / 单测 / `build`（当前口径）。
 - 不要清理 `ScreenshotRepository`：已不存在。
+- 不要再把「录屏」当可用模块/查询词：模块 2026-10-05 已移除，只有历史表与迁移。
 
 ## 5. 每次提交前
 

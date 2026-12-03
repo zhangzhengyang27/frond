@@ -63,6 +63,46 @@ describe('parseFrondUrl（frond:// 路由表）', () => {
   it('畸形 percent 编码不抛异常（按原样作为 pluginId）', () => {
     expect(parseFrondUrl('frond://plugin/%ZZ')).toEqual({ kind: 'plugin', pluginId: '%ZZ' })
   })
+
+  it('frond://run/<key> → command 路由，参数从 query 取', () => {
+    expect(parseFrondUrl('frond://run/module:pomodoro')).toEqual({
+      kind: 'command',
+      key: 'module:pomodoro',
+      args: {}
+    })
+    // key 里的 `:` 编码与否都该认（其他工具生成的链接不一定省它）
+    expect(parseFrondUrl('frond://run/module%3Apomodoro')).toEqual({
+      kind: 'command',
+      key: 'module:pomodoro',
+      args: {}
+    })
+    expect(parseFrondUrl('frond://run/plugin:com.frond.quicklinks:open?url=https%3A%2F%2Fa.com')).toEqual({
+      kind: 'command',
+      key: 'plugin:com.frond.quicklinks:open',
+      args: { url: 'https://a.com' }
+    })
+    // 多个参数保序取值；hash 不算参数
+    expect(parseFrondUrl('frond://run/firstparty:qlform?a=1&b=%E4%B8%AD#x')).toEqual({
+      kind: 'command',
+      key: 'firstparty:qlform',
+      args: { a: '1', b: '中' }
+    })
+  })
+
+  it('frond://run 缺 key / key 过长 / 参数超长 → null', () => {
+    expect(parseFrondUrl('frond://run')).toBeNull()
+    expect(parseFrondUrl('frond://run/')).toBeNull()
+    expect(parseFrondUrl(`frond://run/${'k'.repeat(257)}`)).toBeNull()
+    // 超长值直接拒绝整个路由：丢一条参数会让命令在半填状态下执行
+    expect(parseFrondUrl(`frond://run/x?a=${'v'.repeat(2049)}`)).toBeNull()
+  })
+
+  it('frond://run 参数超过 20 个：只收前 20 个，不整体失败', () => {
+    const q = Array.from({ length: 25 }, (_, i) => `a${i}=${i}`).join('&')
+    const route = parseFrondUrl(`frond://run/x?${q}`)
+    expect(route?.kind).toBe('command')
+    if (route?.kind === 'command') expect(Object.keys(route.args)).toHaveLength(20)
+  })
 })
 
 describe('normalizeUrlForMatch（标签页匹配规范化）', () => {

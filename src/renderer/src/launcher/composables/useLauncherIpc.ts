@@ -53,6 +53,8 @@ export interface LauncherIpcDeps {
   rerunSearch: () => void
   pushPage: (page: FirstPartyPage) => void
   openMcpTool: (entry: CommandEntry) => void
+  /** B4 命令级深链：主进程转交 key + 参数，由宿主在命令表里解析后执行 */
+  runDeepLink: (payload: { key: string; args: Record<string, string> }) => void
   declaredList: Ref<PluginListItem[] | null>
   declaredLoading: Ref<boolean>
   declaredEmptyMessage: Ref<string | null>
@@ -162,6 +164,15 @@ export function useLauncherIpc(deps: LauncherIpcDeps) {
         deps.pushPage(page)
         deps.query.value = ''
         deps.searchBarRef.value?.focus()
+      })
+    )
+    // B4 命令级深链（frond://run/...）：主进程只负责唤起 + 转交，key 解不解析得了在宿主
+    unsubscribers.push(
+      window.api.launcher.onRunDeepLink((payload) => {
+        deps.exitArgSlots() // 深链要执行的是另一条命令，旧槽态留着只会挡住它
+        void Promise.resolve(deps.runDeepLink(payload)).catch((error: unknown) => {
+          console.warn('[launcher] 深链执行失败：', error)
+        })
       })
     )
     // ⌘K 面板把 MCP 调用转交过来（那边既没有参数格也没有结果页）：

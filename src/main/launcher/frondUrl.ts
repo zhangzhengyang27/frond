@@ -5,15 +5,29 @@
  * 单测可直接覆盖，不依赖 Electron 运行时。
  *
  * frond:// 路由表（B4）：
- * - frond://launcher        → 唤起胶囊窗
- * - frond://settings        → 显示并聚焦主窗设置路由
- * - frond://plugin/<id>     → 在胶囊窗打开对应插件
+ * - frond://launcher                       → 唤起胶囊窗
+ * - frond://settings                       → 显示并聚焦主窗设置路由
+ * - frond://plugin/<id>                    → 在胶囊窗打开对应插件
+ * - frond://run/<key>?<argId>=<value>      → 执行任意一条**已在命令表里**的命令，可带参数
+ *   （key 形如 `module:pomodoro` / `firstparty:focus` / `plugin:<id>:<cmd>`；`:` 在 path 段合法）
  * 未识别路由由调用方静默忽略并 log。
+ *
+ * 关于 `run` 的安全口径：解析层**不做白名单**——主进程手里没有命令注册表，
+ * 硬编码一份只会跟渲染端漂移。key 最终要经渲染端在当前命令表里查一次，
+ * 查不到就丢弃；参数只当字符串塞进参数格，不经 shell。
  */
 
 /** 单个 frond:// 路由（判别联合，kind 为路由段） */
 export type FrondRoute =
-  { kind: 'launcher' } | { kind: 'settings' } | { kind: 'plugin'; pluginId: string }
+  | { kind: 'launcher' }
+  | { kind: 'settings' }
+  | { kind: 'plugin'; pluginId: string }
+  | { kind: 'command'; key: string; args: Record<string, string> }
+
+/** run 路由的解析上限：深链来自系统、不可信，别让它把内存/参数格撑爆 */
+const MAX_KEY_LENGTH = 256
+const MAX_ARGS = 20
+const MAX_ARG_VALUE_LENGTH = 2048
 
 /** frond:// scheme 名（与 setAsDefaultProtocolClient 注册保持一致） */
 export const FROND_SCHEME = 'frond'
@@ -58,6 +72,20 @@ export function parseFrondUrl(raw: unknown): FrondRoute | null {
       const pluginId = segments[0] ? safeDecodeSegment(segments[0]) : ''
       if (!pluginId) return null
       return { kind: 'plugin', pluginId }
+    }
+    case 'run': {
+      const key = segments[0] ? safeDecodeSegment(segments[0]).trim() : ''
+      if (!key || key.length > MAX_KEY_LENGTH) return null
+      const args: Record<string, string> = {}
+      let count = 0
+      for (const [name, value] of url.searchParams) {
+        if (!name || count >= MAX_ARGS) continue
+        count += 1
+        // 超长值不截断也不丢：丢一条参数会让命令在半填状态下执行，比拒绝更糟
+        if (value.length > MAX_ARG_VALUE_LENGTH) return null
+        args[name] = value
+      }
+      return { kind: 'command', key, args }
     }
     default:
       return null

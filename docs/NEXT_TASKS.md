@@ -11,9 +11,9 @@
 | 版本 | v0.3.0（tag，2026-10-08） |
 | Node / pnpm | 22.23.2 / 9.12.3（`packageManager` 已锁） |
 | registry | `https://registry.npmmirror.com`（用户级 `.npmrc`）；Electron 二进制 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/` |
-| 单测 | **223 文件 / 1502 通过 + 6 skipped + 2 todo**（2026-12-03，Windows 实测） |
+| 单测 | **224 文件 / 1515 通过 + 6 skipped + 2 todo**（2026-12-03，Windows 实测） |
 | 类型 / 构建 | `pnpm typecheck`、`pnpm build` 通过 |
-| e2e | smoke 12/12；`launcher` 2/2、`ai-action` 2/2、`a11y` 3/3 在同一台 Windows 上实跑通过 |
+| e2e | smoke 12/12；`launcher` 3/3、`ai-action` 2/2、`a11y` 3/3 在同一台 Windows 上实跑通过 |
 | 覆盖率 | Windows：Statements 55.61% / Branches 49.86% / Functions 51.85% / Lines 56.65%（macOS 主基线待真机复跑） |
 | 体量棘轮 | `KNOWN_OVER_1000` 已清零，`MAX_LINES = 1000`，全仓无超 1000 行源文件 |
 
@@ -72,19 +72,16 @@
         结果数 `aria-live` 播报、数字徽标对读屏隐身；动作面板过滤框接成 combobox +
         `aria-activedescendant`；全局补 `prefers-reduced-motion`。
         单测 `resultsPaneAria.test.ts` 5 条 + `e2e/a11y.spec.mjs` 3 条（Windows 实跑通过）。
-  - [ ] **B4 命令级 deep link**：`frond://` 扩展到「任意命令 + 参数」，复用 `shared/argSlots.ts`。
-        设计已定（下一轮直接照着做）：
-        - 语法 `frond://run/<encodeURIComponent(key)>?<argName>=<value>`；key 形如
-          `module:pomodoro` / `firstparty:focus` / `plugin:<id>:<cmd>`（`:` 在 path 段里合法，不用转义）。
-        - `parseFrondUrl` 加 `{ kind: 'command'; key; args }`；未知 key 由渲染端忽略并 log，
-          **主进程不做白名单**——主进程没有命令注册表，硬编码一份只会两边漂移。
-        - 主进程 `routeFrondUrl` 加 case：`showLauncherWindow()` → `capsule.webContents.send('launcher:run-deeplink', { key, args })`。
-        - preload 加 `onRunDeepLink(cb)`（照 `onRunMcpTool` 的写法，返回退订）。
-        - 渲染端 `useLauncherIpc` 订阅后：按 key 在合并后的条目里找 entry → 有用参数就
-          `slotArgs()` 组装后直接执行；缺必填参数就进槽态预填（`prefillSlots`），让用户补完。
-        - 安全：只允许已是命令表的 key；参数只当字符串进参数格，不经 shell。
-        - 测试：`frondUrl.test.ts` 补解析（编码、缺参、未知 host、大小写）；一条 e2e 钉
-          `frond://run/module%3Apomodoro` 真的开沉浸窗。
+  - [x] **B4 命令级 deep link**（2026-12-03）：`frond://run/<key>?<argId>=<value>` 已通。
+        `parseFrondUrl` 认 `run` 路由（key 编不编码都行，参数走 query）；主进程 `routeFrondUrl`
+        负责唤起胶囊 + 转交 `launcher:run-deeplink`（冷启动等 `did-finish-load`）；
+        renderer 侧 `useDeepLinkLaunch` 在**当前命令表**里查 key，带参数走内联槽
+        （`slotValuesFromArgs` 按 `slot.id` 填，必填齐了直接提交，缺的停在槽态）。
+        边界：只支持 ≤2 个文本格（`argLayoutOf` 判 inline），dropdown / 3 格以上仍进 FormPage；
+        主进程不做白名单（它没有命令表），未知 key 只 log 不弹窗。
+        证据：`frondUrl.test.ts` 21 条、`deepLinkLaunch.test.ts` 6 条、`argSlots.test.ts`
+        新增 4 条；`launcher.spec` 第 3 条 e2e 在 Windows 实跑通过。
+  - [ ] **B3 链接预览**：OG 卡 / favicon / 社交预览（放最后，涉及网络与缓存，便于回滚）。
   - [ ] **B3 链接预览**：OG 卡 / favicon / 社交预览（放最后，涉及网络与缓存，便于回滚）。
 - **N6 分层债专项**：`src/shared` → `src/main` 仍有 51 条类型依赖，集中在
   `src/shared/ipc/contract-types.ts`。方向是「线格式类型独立定义在 shared、不再从 main 派生」，

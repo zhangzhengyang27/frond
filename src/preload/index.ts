@@ -569,6 +569,14 @@ const api = {
       ipcRenderer.on('launcher:mcp:run', l as never)
       return () => ipcRenderer.removeListener('launcher:mcp:run', l as never)
     },
+    /** B4 命令级深链：主进程已唤起胶囊，payload 里的 key 由渲染端在命令表里查 */
+    onRunDeepLink: (
+      cb: (payload: { key: string; args: Record<string, string> }) => void
+    ): (() => void) => {
+      const l = (_e: unknown, payload: unknown): void => cb(payload as never)
+      ipcRenderer.on('launcher:run-deeplink', l as never)
+      return () => ipcRenderer.removeListener('launcher:run-deeplink', l as never)
+    },
     /** 第一方内联页打开事件（主进程转发，胶囊渲染端订阅） */
     onOpenFirstParty: (cb: (page: FirstPartyPage) => void): (() => void) => {
       const l = (_e: unknown, payload: { page: FirstPartyPage }): void => cb(payload.page)

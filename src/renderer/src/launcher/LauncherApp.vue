@@ -124,17 +124,13 @@ import { computed, onMounted, ref, nextTick, watch } from 'vue'
 import AppIcon from '@components/AppIcon.vue'
 import LauncherSearchBar from './LauncherSearchBar.vue'
 import type { CommandEntry, FirstPartyPage } from '@shared/commands'
+import { useDeepLinkLaunch } from './composables/useDeepLinkLaunch'
+import { useFallbackCommands } from './composables/useFallbackCommands'
 import { normalizeWithMap, type ScoredEntry } from '@shared/search'
 import {
   normalizePopToRootMode,
   type PopToRootMode
 } from '@shared/popToRoot'
-import {
-  DEFAULT_FALLBACK_COMMANDS,
-  renderFallbackCommand,
-  sortFallbackCommands,
-  type FallbackCommand
-} from '@shared/fallbackCommands'
 import { useUsageBoost } from '@renderer/composables/useUsageBoost'
 import { executeCommand } from '@renderer/utils/commandRunner'
 import DetailPanel from './components/DetailPanel.vue'
@@ -381,31 +377,8 @@ const primaryLabel = computed(() => {
   return primaryActionLabel(item?.entry.action.type)
 })
 
-/** 被用户停用的兜底命令 id（启动器管理页可配；唤起时重读，V4 P0-3） */
-const fallbackDisabled = ref<string[]>([])
-/** 兜底命令的用户自定义顺序（id 列表；未收录的保持默认相对序随后） */
-const fallbackOrder = ref<string[]>([])
-
-async function loadFallbackConfig(): Promise<void> {
-  try {
-    ;[fallbackDisabled.value, fallbackOrder.value] = await Promise.all([
-      window.api.preferences.getFallbackDisabled(),
-      window.api.preferences.getFallbackOrder()
-    ])
-  } catch {
-    /* 读取失败按全启用 + 默认序处理 */
-  }
-}
-
-/** Fallback Commands：搜索无结果时的兜底命令列表（对标 Raycast，可配置启停与顺序） */
-const fallbackCommands = computed<FallbackCommand[]>(() => {
-  const q = query.value.trim()
-  if (!q) return []
-  return sortFallbackCommands(
-    DEFAULT_FALLBACK_COMMANDS.filter((cmd) => !fallbackDisabled.value.includes(cmd.id)),
-    fallbackOrder.value
-  ).map((cmd) => renderFallbackCommand(cmd, q))
-})
+/** 兜底命令（无结果时的「搜索网页」那几条）抽在 composables/useFallbackCommands.ts */
+const { fallbackCommands, loadFallbackConfig } = useFallbackCommands(query)
 
 /** 内联槽引擎抽在 composables/useArgSlots.ts（第五刀，2026-09-25）；必须先于三个发射段创建
  * ——它们的 enterArgSlots 依赖在这里。提交去向走 dispatchArgSlots（提升的函数声明，见文件后部） */
@@ -419,6 +392,7 @@ const {
   setArgValue,
   enterArgSlots,
   exitArgSlots,
+  submitArgSlots,
   onArgSlotKeydown
 } = useArgSlots({ query, searchBarRef, dispatch: dispatchArgSlots })
 
@@ -566,6 +540,24 @@ const { runEntry } = useEntryRunner({
   openQuicklinkArg,
   openPluginArg,
   openMcpTool
+})
+
+/** B4 命令级深链的执行段抽在 composables/useDeepLinkLaunch.ts（体量棘轮 + 可单测） */
+const { runDeepLink } = useDeepLinkLaunch({
+  entries,
+  loadAllSources: () =>
+    Promise.all([
+      loadRegistryCommands(),
+      loadPluginCommands(),
+      loadMcpCommands(),
+      loadDynamicCommands()
+    ]),
+  exitArgSlots,
+  enterArgSlots,
+  setArgValue,
+  submitArgSlots,
+  argValues,
+  runEntry
 })
 
 /** ⌘K 动作面板 */
@@ -915,6 +907,7 @@ const { mount: mountLauncherIpc } = useLauncherIpc({
   rerunSearch,
   pushPage,
   openMcpTool,
+  runDeepLink,
   declaredList,
   declaredLoading,
   declaredEmptyMessage,

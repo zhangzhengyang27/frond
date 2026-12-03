@@ -195,3 +195,30 @@ test('再唤起：根态 ESC 收起胶囊', async () => {
   await capsule.locator('.launcher-search-input').press('Escape')
   await expect.poll(capsuleVisible, { timeout: 10000 }).toBe(false)
 })
+
+test('frond://run/<key>：深链直接执行命中的命令（B4）', async () => {
+  const main = await getMainWindow()
+
+  // 先关掉上一条用例开的番茄窗：按 URL 找窗会命中旧的，等于什么都没验
+  for (const w of app.windows()) {
+    try {
+      if (w.url().includes('/pomodoro')) await w.close()
+    } catch {
+      /* 已经关了 */
+    }
+  }
+  await main.evaluate(() => window.api.launcher.hide())
+
+  // 走真实的 second-instance 入口——与「另开一个 frond:// 链接」在 Windows 上是同一条路
+  await app.evaluate(
+    ({ app: electronApp }, url) => {
+      electronApp.emit('second-instance', {}, ['electron', url], process.cwd(), {})
+    },
+    'frond://run/module%3Apomodoro'
+  )
+
+  const moduleWin = await findWindowByUrl('/pomodoro', 20000)
+  expect(moduleWin, '深链 20s 内没开出 /pomodoro').toBeTruthy()
+  await moduleWin.waitForLoadState('domcontentloaded')
+  await expect.poll(capsuleVisible, { timeout: 10000 }).toBe(false)
+})

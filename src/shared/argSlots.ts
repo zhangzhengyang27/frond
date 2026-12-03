@@ -153,3 +153,23 @@ export function slotArgs(slots: ArgSlot[], values: string[]): Record<string, str
   })
   return out
 }
+
+/**
+ * 深链参数 → 参数格初值（B4 命令级 deep link）：按 `slot.id` 一一对上。
+ *
+ * 三条规矩，每条都对应一个真实的坑：
+ * - **多余的键直接丢**：外部工具可能把 `ref`、`utm_*` 一类一起塞进来，硬塞进格子会让用户
+ *   看见一个自己没填过的值，还以为命令坏了；
+ * - **缺的格子留空字符串**（不是 undefined）：调用方要拿它跑 `missingRequiredIndexes`；
+ * - **顺序以 slots 为准**，不以 args 的键序为准——格子是按命令声明的顺序摆的。
+ */
+export function slotValuesFromArgs(
+  slots: ArgSlot[],
+  args: Record<string, string> | null | undefined
+): string[] {
+  const src = args ?? {}
+  return slots.map((s) => {
+    const v = src[s.id]
+    return typeof v === 'string' ? v : ''
+  })
+}

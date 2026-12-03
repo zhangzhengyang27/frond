@@ -435,3 +435,24 @@ Windows 更低是**预期**的：文件索引（FSEvents）、截图、日历 JX
 
 同一处历史遗留（见 B.4 N4）在 `e2e/a11y.spec.mjs` 出现两次，都是 0 结果。已改 `QUERY = '番茄'`。
 `e2e/` 里现在没有活的「录屏」查询词。
+
+### B.10 B4 命令级 deep link 落地（2026-12-03）
+
+`frond://run/<key>?<argId>=<value>` 全链路打通，四段分工：
+
+| 段 | 位置 | 职责 |
+| --- | --- | --- |
+| 解析 | `launcher/frondUrl.ts` | 新 `{ kind: 'command'; key; args }`；key 解码 + 上限（256 字符 / 20 个参数 / 2048 值） |
+| 路由 | `main/index.ts` `routeFrondUrl` | 唤起胶囊 → `launcher:run-deeplink`；冷启动等 `did-finish-load` |
+| 桥 | `preload` `onRunDeepLink` | 事件订阅 + 退订，照 `onRunMcpTool` 的形制 |
+| 执行 | `composables/useDeepLinkLaunch.ts` | 在**当前命令表**里查 key；冷启动重拉一次；带参数进内联槽 |
+
+两条设计取舍值得记住：
+
+1. **主进程不做白名单**。它手里没有命令注册表，硬编码一份必然与渲染端漂移；key 最终要过
+   「命令表里有没有」这一关，查不到只 log 不弹窗。
+2. **参数齐了才提交**。缺必填就停在槽态（`slotValuesFromArgs` → `missingRequiredIndexes`），
+   绝不拿半填参数执行——那会让人以为命令坏了。
+
+顺带为过体量棘轮（LauncherApp 992→1038 又压回 990）拆出两个 composable：
+`useDeepLinkLaunch`（深链执行段，6 条单测）与 `useFallbackCommands`（兜底命令配置+派生）。

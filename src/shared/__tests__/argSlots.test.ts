@@ -7,6 +7,7 @@ import {
   moveSlot,
   prefillSlots,
   slotArgs,
+  slotValuesFromArgs,
   type ArgSlot
 } from '../argSlots'
 import type { CommandEntry } from '../commands'
@@ -135,5 +136,31 @@ describe('格子间的移动与退出', () => {
     expect(backspaceExits(0, '')).toBe(true)
     expect(backspaceExits(0, 'x'), '在删自己打的字，不该退出').toBe(false)
     expect(backspaceExits(1, ''), '第二格空着退格是回到上一格，不是退出').toBe(false)
+  })
+})
+
+describe('slotValuesFromArgs（B4 深链参数 → 参数格）', () => {
+  const slots: ArgSlot[] = [
+    { id: 'query', label: '关键词', secret: false, required: true },
+    { id: 'site', label: '站点', secret: false, required: false }
+  ]
+
+  it('按 slot.id 对上，顺序以 slots 为准而不是参数键序', () => {
+    expect(slotValuesFromArgs(slots, { site: 'gh', query: 'react' })).toEqual(['react', 'gh'])
+  })
+
+  it('多余的键丢掉：不能凭空往格子里塞用户没填过的值', () => {
+    expect(slotValuesFromArgs(slots, { query: 'a', utm_source: 'x' })).toEqual(['a', ''])
+  })
+
+  it('缺的格子补空串，能直接喂给 missingRequiredIndexes', () => {
+    const values = slotValuesFromArgs(slots, {})
+    expect(values).toEqual(['', ''])
+    expect(missingRequiredIndexes(slots, values)).toEqual([0])
+  })
+
+  it('args 为 null / undefined 不抛', () => {
+    expect(slotValuesFromArgs(slots, null)).toEqual(['', ''])
+    expect(slotValuesFromArgs(slots, undefined)).toEqual(['', ''])
   })
 })

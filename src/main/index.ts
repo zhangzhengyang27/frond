@@ -201,6 +201,23 @@ function routeFrondUrl(raw: string): void {
       if (capsule) openPlugin(capsule, route.pluginId, null)
       break
     }
+    case 'command': {
+      // frond://run/<key>?<arg>=<v> → 交给胶囊执行（key 是否存在由渲染端的命令表判定）
+      showLauncherWindow()
+      const capsule = getLauncherWindow()
+      if (!capsule) break
+      const payload = { key: route.key, args: route.args }
+      const send = (): void => {
+        if (!capsule.isDestroyed()) capsule.webContents.send('launcher:run-deeplink', payload)
+      }
+      // 冷启动那一刻胶囊窗刚建、页面还没 load，直接 send 会丢进空气里
+      if (capsule.webContents.isLoadingMainFrame()) {
+        capsule.webContents.once('did-finish-load', send)
+      } else {
+        send()
+      }
+      break
+    }
   }
 }
 

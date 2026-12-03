@@ -12,8 +12,8 @@
 | Node / pnpm | 22.23.2 / 9.12.3（`packageManager` 已锁） |
 | registry | `https://registry.npmmirror.com`（用户级 `.npmrc`）；Electron 二进制 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/` |
 | 单测 | **226 文件 / 1532 通过 + 6 skipped + 2 todo**（2026-12-03，Windows 实测） |
-| 类型 / 构建 | `pnpm typecheck`、`pnpm build` 通过 |
-| e2e | smoke 12/12（B6 批实跑）；`launcher` 3/3 + `a11y` 3/3（B3 批复跑）；`ai-action` 2/2 |
+| 类型 / 构建 / 静态检查 | `pnpm typecheck`、`pnpm build`、`pnpm lint`（0 error）通过 |
+| e2e | smoke 12/12（B3 批后复跑）；`launcher` 3/3 + `a11y` 3/3（B3 批复跑）；`ai-action` 2/2 |
 | 覆盖率 | Windows：Statements 55.61% / Branches 49.86% / Functions 51.85% / Lines 56.65%（macOS 主基线待真机复跑） |
 | 体量棘轮 | `KNOWN_OVER_1000` 已清零，`MAX_LINES = 1000`，全仓无超 1000 行源文件 |
 
@@ -55,6 +55,14 @@
     `QUERY = '番茄'`；顺带把 ⌘K 改成按平台取 `Meta` / `Control`，这条 spec 现在 Windows 也能跑。
   - **文档**：`DECISIONS.md` 删掉重复的一行「复审结论见 Decision-012」；
     `docs/README` 增「文档新鲜度」表；`PROJECT_DOSSIER` 附录 B 记本次复核增量。
+  - **`pnpm lint` 从 62 error 清零**（2026-12-03，CI 的 lint 门禁此前实际是红的）：
+    死代码（`LauncherApp` 6 个 C3 拆分遗留 import、`SettingsView` 2 个未用组件、
+    `Editor.vue` 9 个未用解构/导入）删除；`SnippetHeader` 的描述开关从直改 prop 改成
+    既有的 `toggle-description` 事件（父组件本来就监听着，行为不变）；
+    `resultsPaneAria` 测试的 `wrapper.element` any 收窄一次；`clipboardOcrStatus`
+    的 `vi.fn()` 补签名；`useSnippetCodeSearch` 的 CodeMirror addon 用结构化类型收窄；
+    `e2e/launcher.spec` 删掉未用常量。**0 error / 1129 warning**（warning 属存量，
+    CI 只拦 error），`pnpm lint` 现在 exit 0。
 
 ## 2. 剩余任务
 
@@ -97,9 +105,18 @@
 
 ### P2 · 工程债（可选，按收益排）
 
-- **N7 文档逐篇复核（剩余）**：`docs/README` 的新鲜度表已把「本轮核对过」与「待核」分开；
-  待核的是 `PLUGIN_DEVELOPMENT.md` / `RELEASE.md` 与实现是否仍一致（注意：**没有 DEPLOY.md**，
-  发布相关内容在 `RELEASE.md`）。逐篇核对后把日期填进那张表。
+- **N7 文档逐篇复核 → 剩余两篇已完成（2026-12-03）**：
+  - `PLUGIN_DEVELOPMENT.md`：对着 `src/preload/index.ts` 的 devPlugins* / marketUpdate /
+    onDevPluginsChanged 绑定、`launcher:devPlugins:*` 通道、市场索引字段与 sha256 口径抽核，
+    结论一致；修掉重复的 `## 6` 标题（修订记录改为 `## 8`）。
+  - `RELEASE.md` 与 `.github/workflows` 对照：tag 守卫、`--publish=never`、SHA256SUMS、
+    win/linux matrix 注释均一致；**两处真问题已修**——① workflow 的
+    `CSC_IDENTITY_AUTO_DISCOVERY` 原来写死 `false`，与文档「五项 secret 到位即生效」矛盾，
+    改成按 `MAC_CSC_LINK` 是否为空自动切换；② CI 的 preflight step 原来只透传 `GH_TOKEN`，
+    看不到签名 secret，现在四个签名/公证变量一并透传（否则那条 warning 永远不会消失）。
+    `docs/README` 的新鲜度表已把这两篇从 `待核` 改成 `2026-12-03`。
+  - 仍未核：`POSITIONING.md` / `ROUTING.md` / `MIGRATIONS.md` / `COMPONENTS.md` /
+    `DESIGN_TOKENS.md` / `THEME_AND_VOICE.md` / `SIGNING_MAC.md` 等（表里保持 `待核`）。
 - **N10 覆盖率主基线**：本轮只有 Windows 读数（见 §0）。macOS 是出货平台，需在真机
   `pnpm test:coverage` 复跑一次，把 macOS 的四个百分比写进 §0 和 dossier（注明平台与日期）。
 - **N11 e2e 全量在 Windows 的平台红（可选）**：全量 41 个 spec 里有 macOS 专属路径
@@ -115,7 +132,7 @@ corepack enable
 pnpm config set registry https://registry.npmmirror.com
 export ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/   # Windows: $env:ELECTRON_MIRROR=...
 pnpm install          # 国内网络建议直接配镜像；Electron postinstall 走上面那个 mirror
-pnpm test             # 222 文件 / 1497 通过（Windows）
+pnpm test             # 226 文件 / 1532 通过（Windows）
 pnpm build
 pnpm dev
 ```
@@ -146,7 +163,7 @@ pnpm dev
 ## 5. 每次提交前
 
 ```bash
-pnpm typecheck && pnpm test && pnpm build
+pnpm typecheck && pnpm lint && pnpm test && pnpm build
 ```
 
 纯重构批次可只跑 `pnpm typecheck:web`（渲染层）或 `typecheck:node`（主进程）+ 相关测试，

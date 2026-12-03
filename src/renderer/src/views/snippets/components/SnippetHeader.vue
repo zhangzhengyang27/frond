@@ -72,7 +72,7 @@ void props
                   ? 'bg-brand-500/10 text-fg-brand'
                   : 'text-fg-tertiary hover:bg-surface-hover hover:text-fg-primary'
               "
-              @click="showDescription = !showDescription"
+              @click="emit('toggle-description')"
             >
               <AppIcon icon="ri-text" :size="17" />
             </button>

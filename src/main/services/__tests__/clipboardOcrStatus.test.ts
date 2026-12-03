@@ -12,7 +12,7 @@ import { ClipboardHistoryService } from '../ClipboardHistoryService'
  * 一旦后续做「failed 可重试」就会对着一堆成功的空图反复重跑。
  */
 
-const recognize = vi.fn()
+const recognize = vi.fn<(path: string) => Promise<{ data: { text: string } }>>()
 
 vi.mock('tesseract.js', () => ({
   createWorker: async () => ({

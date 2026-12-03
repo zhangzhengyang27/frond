@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | [POSITIONING.md](./POSITIONING.md) | 一句话定位、调性、不做的事、定位变更记录 | 待核 |
 | [ROADMAP.md](./ROADMAP.md) | 战略决策记录（AI / 生态 / 跨平台 / 文档）与里程碑 | 2026-12-03（版本行 / 决策追加） |
-| [RELEASE.md](./RELEASE.md) | 发布清单：一次性配置、每次发版流程、secrets | 待核（与 `.github/workflows` 一致性未复核） |
+| [RELEASE.md](./RELEASE.md) | 发布清单：一次性配置、每次发版流程、secrets | 2026-12-03（与 ci/release workflow 对照；修签名自动切换与 preflight 透传） |
 | [NEXT_TASKS.md](./NEXT_TASKS.md) | 剩余任务与换机交接（2026-12-03 基线） | 2026-12-03 |
 
 > 注意：**没有 `DEPLOY.md`**，发布相关内容都在 `RELEASE.md`。
@@ -28,7 +28,7 @@
 | [IA_V2.md](./IA_V2.md) | 信息架构「门 + 家」模型（唯一真理源） | 2026-12-03（侧边栏 / ⌘ 数字与 `modules.ts` 对齐） |
 | [ROUTING.md](./ROUTING.md) | 路由约定 | 待核 |
 | [SHORTCUTS.md](./SHORTCUTS.md) | 快捷键体系 | 2026-12-03（删录屏段、模块跳转改 ⌘1/⌘3） |
-| [DB_SCHEMA.md](./DB_SCHEMA.md) | SQLite 表结构与前缀规则 | 2026-12-03（`rec_` 表历史调用方注明） |
+| [DB_SCHEMA.md](./DB_SCHEMA.md) | SQLite 表结构与前缀规则 | 2026-12-03（`rec_` 表历史调用方注明；登记 035 `launcher_link_previews`） |
 | [MIGRATIONS.md](./MIGRATIONS.md) | 数据迁移机制（schema + data migration） | 待核 |
 | [COMPONENTS.md](./COMPONENTS.md) | 组件规范 | 待核 |
 | [DESIGN_TOKENS.md](./DESIGN_TOKENS.md) | 设计 token | 待核 |
@@ -40,7 +40,7 @@
 
 | 文档 | 内容 | 最后核对 |
 | --- | --- | --- |
-| [PLUGIN_DEVELOPMENT.md](./PLUGIN_DEVELOPMENT.md) | 插件协议全集（运行模型 / API / 安全红线） | 待核（API 面最大，需对着 `frond-plugin-sdk` 逐节核） |
+| [PLUGIN_DEVELOPMENT.md](./PLUGIN_DEVELOPMENT.md) | 插件协议全集（运行模型 / API / 安全红线） | 2026-12-03（抽核 dev 模式通道 / preload 绑定 / 市场字段与 sha256；修章节编号） |
 | [PLUGIN_QA_CHECKLIST.md](./PLUGIN_QA_CHECKLIST.md) | 内置插件真机验证清单（D2 内功） | 待核 |
 | [../PLUGIN_DEV.md](../PLUGIN_DEV.md) | 10 分钟上手速览（仓库根目录） | 待核 |
 | [../example-plugin/](../example-plugin/) | 插件模板（最小可运行：清单 + 运行页 + API 类型声明） | 待核 |

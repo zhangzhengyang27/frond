@@ -123,9 +123,8 @@
  * 模板中的内联页分发与结果列表保持内联（拆子组件见后续批次）。
  */
 import { computed, onMounted, ref, nextTick, watch } from 'vue'
-import AppIcon from '@components/AppIcon.vue'
 import LauncherSearchBar from './LauncherSearchBar.vue'
-import type { CommandEntry, FirstPartyPage } from '@shared/commands'
+import type { CommandEntry } from '@shared/commands'
 import { useDeepLinkLaunch } from './composables/useDeepLinkLaunch'
 import { useLinkPreview, quicklinkUrlOf } from './composables/useLinkPreview'
 import { useFallbackCommands } from './composables/useFallbackCommands'
@@ -135,13 +134,10 @@ import {
   type PopToRootMode
 } from '@shared/popToRoot'
 import { useUsageBoost } from '@renderer/composables/useUsageBoost'
-import { executeCommand } from '@renderer/utils/commandRunner'
-import DetailPanel from './components/DetailPanel.vue'
 import PluginHud from './components/PluginHud.vue'
 import {
   digitToIndex,
   groupResultsForDisplay,
-  parseDurationMinutes,
   parseEventFormValues,
   primaryActionLabel
 } from './composables/launcherInteractions'
@@ -179,7 +175,6 @@ import { pickPageView, type LauncherViewCtx } from './composables/launcherPageVi
 import { useUnifiedSearch } from './composables/useUnifiedSearch'
 import { useActionPanel } from './composables/useActionPanel'
 import { useCapsuleAppearance } from './composables/useCapsuleAppearance'
-import { prettyKey } from './composables/modifierKeys'
 import { DetailToken, detailKind } from './composables/detailLogic'
 import type { CommandDetail } from '@shared/commandRegistry'
 import type { PluginListItem, PluginFormNode } from '@shared/plugin-protocol'
@@ -914,7 +909,10 @@ const { mount: mountLauncherIpc } = useLauncherIpc({
   rerunSearch,
   pushPage,
   openMcpTool,
-  runDeepLink,
+  runDeepLink: (payload) => {
+    // 订阅回调按 void 语义接线：异步执行结果（是否命中命令）对 IPC 层没有回报对象
+    void runDeepLink(payload)
+  },
   declaredList,
   declaredLoading,
   declaredEmptyMessage,

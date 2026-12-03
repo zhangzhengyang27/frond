@@ -73,6 +73,12 @@ jobs:
         # 判定本体：scripts/lib/releasePreflight.mjs（纯函数 + 单测）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 签名档也透传：否则 preflight 在 CI 永远只看得到「未签名」，
+          # 证书配好后这条 warning 也不会自己消失（本地跑时同样需要导出这几个变量）
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: pnpm run release:preflight -- --strict
 
       - name: Install dependencies
@@ -97,10 +103,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # —— macOS 签名 / 公证（当前未配置，产物未签名，决策 D2）——
-          # 显式关掉签名身份自动发现：无证书的 runner 上 electron-builder 只 warn 不炸
-          # （读 25.1.8 源码确认：notarize 无凭据时同样 warn 跳过，notarize: true 不拦 CI）。
-          # 配上 secrets 后删掉这一行即可恢复签名链路。
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          # 没证书时显式关掉签名身份自动发现：无证书的 runner 上 electron-builder 只
+          # warn 不炸（读 25.1.8 源码确认：notarize 无凭据时同样 warn 跳过，
+          # notarize: true 不拦 CI）。MAC_CSC_LINK 一配上就自动切回 true——
+          # 证书链路不需要再改 workflow（docs/RELEASE.md 的「五项到位即生效」靠这条）。
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.MAC_CSC_LINK != '' && 'true' || 'false' }}
           # Apple 开发者账号（去 https://appleid.apple.com → App-Specific Passwords 生成）
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}

@@ -26,7 +26,6 @@ const MAIN_ENTRY = join(ROOT, 'out/main/index.js')
 
 /** 静态模块行：与 FROND_SKIP_BUILTIN_PLUGINS=1 无关（不走插件安装链） */
 const QUERY = '番茄'
-const EXPECTED_TITLE = '番茄钟'
 
 let app = null
 

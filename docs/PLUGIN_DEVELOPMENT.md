@@ -344,7 +344,7 @@ Clipboard/Alert/open/environment）均已接宿主能力，见源码内「已接
 
 ---
 
-## 6. 修订记录
+## 8. 修订记录
 
 - 2026-09：新增开发模式热重载（`devPlugins.ts`）、市场版本更新通道（`launcher:market:update`）、
   `MarketItem.installedVersion/updatable`；本文件为第一版协议全集。

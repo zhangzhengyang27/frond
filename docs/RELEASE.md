@@ -63,7 +63,10 @@ electron-updater 正道在真签名后自动恢复，无需改码。
    ```
    证书细节见 `docs/SIGNING_MAC.md`。**这五项到位即补齐「只差证书」那一格**：
    workflow 已经把这几个名字透传给 electron-builder（见 `release.yml` 的 builder step），
-   签名 + 公证一起生效，preflight 的两条 warning 自动消失——不用改代码。
+   并且按 `MAC_CSC_LINK` 是否为空自动切换 `CSC_IDENTITY_AUTO_DISCOVERY`——没证书时关掉自动发现
+   避免空路径炸构建，配上证书后自动启用签名身份。签名 + 公证一起生效，preflight 的签名 warning
+   也会消失（CI 的 preflight step 已透传这几个 secret；本地跑要自己导出同名环境变量），
+   **不用改 workflow**。
 
 ## 每次发布流程
 

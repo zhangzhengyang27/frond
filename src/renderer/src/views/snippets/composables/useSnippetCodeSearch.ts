@@ -60,8 +60,18 @@ export function useSnippetCodeSearch(deps: SnippetCodeSearchDeps) {
       if (currentSearchOverlay) {
         editor.addOverlay(currentSearchOverlay)
 
-        // 滚动到第一个匹配项
-        const cursor = editor.getSearchCursor(deps.searchQuery.value, { line: 0, ch: 0 }, true)
+        // 滚动到第一个匹配项。
+        // getSearchCursor 来自 addon/search/searchcursor（运行期由编辑器侧加载），
+        // @types/codemirror 的核心 Editor 上没有它；eslint 的 type-aware 解析在
+        // monorepo 下拿不到 addon 声明，这里用结构化类型收窄一次。
+        const searchable = editor as unknown as {
+          getSearchCursor: (
+            query: string,
+            start: { line: number; ch: number },
+            caseFold: boolean
+          ) => { findNext: () => boolean; from: () => { line: number; ch: number } }
+        }
+        const cursor = searchable.getSearchCursor(deps.searchQuery.value, { line: 0, ch: 0 }, true)
         if (cursor.findNext()) {
           editor.scrollIntoView(cursor.from(), 50)
         }

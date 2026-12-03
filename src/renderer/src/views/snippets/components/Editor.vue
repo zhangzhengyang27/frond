@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { Snippet, SnippetContent, Tag } from '@preload/index.d'
+import type { Snippet, SnippetContent } from '@preload/index.d'
 import CodeMirror from 'codemirror'
 import { useDark, useCssVar } from '@vueuse/core'
 import { useEditor } from '@composables/useEditor'
@@ -16,7 +16,6 @@ import {
   flushAllPendingContentWrites,
   onSnippetSynced
 } from '@composables/useSnippetUpdate'
-import TagInput from '@components/TagInput.vue'
 import SnippetHeader from './SnippetHeader.vue'
 import SnippetEditorToolbar from './SnippetEditorToolbar.vue'
 import SnippetContentTabs from './SnippetContentTabs.vue'
@@ -28,8 +27,6 @@ import JsonVisualizer from '@components/JsonVisualizer.vue'
 import CodeScreenshot from '@components/CodeScreenshot.vue'
 import MarkdownPresentation from '@components/MarkdownPresentation.vue'
 import AppIcon from '@components/AppIcon.vue'
-import USelect from '@components/ui/USelect.vue'
-import UTooltip from '@components/ui/UTooltip.vue'
 import 'codemirror/addon/edit/closebrackets'
 import 'codemirror/addon/edit/matchbrackets'
 import 'codemirror/addon/selection/active-line'
@@ -56,7 +53,6 @@ import 'codemirror/mode/rust/rust'
 import 'codemirror/mode/swift/swift'
 import 'codemirror/mode/ruby/ruby'
 import 'codemirror/mode/php/php'
-import { SNIPPET_LANGUAGES } from '@shared/snippetLanguages'
 
 interface Props {
   snippet?: Snippet | null
@@ -121,8 +117,6 @@ const {
   toggleFavorite,
   updateName,
   updateDescription,
-  updateTrigger,
-  checkTriggerConflict,
   onTriggerInput,
   onTriggerChange,
   trashSnippet,
@@ -151,7 +145,6 @@ const {
   editingTabIndex,
   showContextMenu,
   contextMenuPosition,
-  contextMenuTabIndex,
   tabMenuRef,
   startEditTab,
   endEditTab,
@@ -215,8 +208,7 @@ const {
   toggleCodeScreenshot,
   toggleMarkdownPresentation,
   handleSelectSnippet,
-  formatCode,
-  saveEditorContent
+  formatCode
 } = useSnippetEditorView({
   settings,
   isDark,
@@ -260,9 +252,6 @@ function getLanguageMode(language: string): string {
 
   return modeMap[language] || modeMap[language.toLowerCase()] || 'null'
 }
-
-// 编辑器语言下拉选项（供 USelect 使用；与 getLanguageMode 支持的模式保持一致）
-const languageOptions = SNIPPET_LANGUAGES
 
 function getCursorPosition(): void {
   if (!editor) return

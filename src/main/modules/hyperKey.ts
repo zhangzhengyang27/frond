@@ -40,12 +40,8 @@ const HIDUTIL_CAPS_TO_F18 = JSON.stringify({
 })
 const HIDUTIL_CLEAR = JSON.stringify({ UserKeyMapping: [] })
 
-export type QuickPressAction = 'toggle' | 'escape' | 'caps' | 'nothing'
-
-export interface HyperKeyConfig {
-  enabled: boolean
-  quickPress: QuickPressAction
-}
+import type { HyperKeyConfig, QuickPressAction } from '../../shared/wire/plugins'
+export type { HyperKeyConfig, QuickPressAction } from '../../shared/wire/plugins'
 
 const QUICK_PRESS_VALUES: QuickPressAction[] = ['toggle', 'escape', 'caps', 'nothing']
 

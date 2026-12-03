@@ -99,9 +99,24 @@
         `useLinkPreview` 带竞态守卫（快速换行时旧响应作废）。
         证据：`linkPreview.test.ts`（shared 13 条 / composable 4 条）全绿，全量 226 文件
         1532 通过，`launcher` + `a11y` e2e 6/6（Windows 实跑）。
-- **N6 分层债专项**：`src/shared` → `src/main` 仍有 51 条类型依赖，集中在
-  `src/shared/ipc/contract-types.ts`。方向是「线格式类型独立定义在 shared、不再从 main 派生」，
-  属独立专项，不要顺手做。
+- **N6 分层债专项（第一批已还，51 → 29）**：`src/shared` → `src/main` 仍有 29 条类型依赖，
+  全部在 `src/shared/ipc/contract-types.ts`。做法是「线格式类型独立定义在 `src/shared/wire/`，
+  main 反向 import 再 re-export，旧导入路径不变」：
+  - 已建 `wire/plugins.ts`（插件/市场/热键/权限/MainAction）、`wire/system.ts`
+    （通知、系统/硬件、剪贴板、回收站、浏览器标签、词典、窗口、应用、文件搜索、归档、片段导入）、
+    `wire/preferences.ts`（编辑器/偏好/主题拒绝）。
+  - 已迁 ≈20 个 main 模块（pluginStore / market / devPlugins / hotkeys / hyperKey / textExpansion /
+    permissions / pluginSearchIndex / actionHandlers / PreferencesDataStore / userThemes /
+    NotificationService / system / SystemInfoService / ClipboardHistoryService / TrashService /
+    SnippetTransferService / BrowserTabsService / DictionaryService / WindowSwitcherService /
+    applications / fileSearch / legacyArchive），均为「import + 原路导出」，调用方无感。
+  - `sharedLayering.test.ts` 基线同步下调到 29（只许再降）。
+  - 剩余：Pomodoro 集群、MCP、market/devPlugins 函数类型、runtime 函数、data stores 与 filters、
+    reminder/notes/snippet/calendar 服务、cloudBackup/dataSync、focusShield、screenshot、
+    fileIndex、scriptCommands、sync、AliasService、process/menuBar 等。
+  - 下一批建议先做「纯数据 DTO」（MCP、Pomodoro、sync/cloudBackup/dataSync 的返回体），
+    函数派生型（`ReturnType/Parameters`）最后逐服务抽接口；不要用区间整体替换删类型块
+    （会吞掉中间函数，已踩坑）。
 
 ### P2 · 工程债（可选，按收益排）
 

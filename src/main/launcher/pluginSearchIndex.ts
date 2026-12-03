@@ -21,7 +21,8 @@ export interface StoredPluginSearchItems {
   updatedAt: number
 }
 
-export type PluginSearchItemStored = PluginSearchItem & { pluginId: string }
+import type { PluginSearchItemStored } from '../../shared/wire/plugins'
+export type { PluginSearchItemStored } from '../../shared/wire/plugins'
 
 /** 插件提交可搜索条目集（覆盖式持久化）；未开通 searchable / 未启用 / 未知插件返回 false */
 export function setPluginSearchItems(pluginId: string, raw: unknown): boolean {

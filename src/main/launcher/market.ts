@@ -36,6 +36,7 @@ import {
 import { tmpdir } from 'os'
 import { promisify } from 'util'
 import type { InstalledPlugin } from './pluginStore'
+import type { MarketEntry, MarketItem } from '../../shared/wire/plugins'
 import { getPlugin, importFromFolder, isValidPluginId, listPlugins, readManifest } from './pluginStore'
 import { prefRepository } from '../db/repos'
 import { confirmPluginImport, diffPermissions } from './pluginConfirm'
@@ -46,32 +47,7 @@ import { log } from '../services/LogService'
 
 const execFileAsync = promisify(execFile)
 
-export interface MarketEntry {
-  id: string
-  name: string
-  version?: string | undefined
-  description?: string | undefined
-  author?: string | undefined
-  /** 本地目录 / 本地 zip / http(s) zip（相对索引文件解析本地路径） */
-  download: string
-  /** 压缩包 sha256（十六进制，大小写不敏感）。本地目录形态无从校验，只能缺省 */
-  sha256?: string | undefined
-  /** 索引声明的分类（自由文本，市场页作筛选标签展示；批 6 起可选） */
-  category?: string | undefined
-}
-
-export interface MarketItem extends MarketEntry {
-  /** 条目来源：bundled=随应用打包的内置件；curated=官方精选索引；remote=用户自配远程源 */
-  source: 'bundled' | 'curated' | 'remote'
-  installed: boolean
-  /** 已安装插件的版本（未安装或清单无 version 时为 undefined） */
-  installedVersion?: string | undefined
-  /**
-   * 是否可更新：语义可比时要求市场版本**确实更新**（`1.0.0` 索引对着 `1.0.1` 已装不算更新）；
-   * 不可比形态退回「不等即可更新」，任一版本缺失 → false。见 isUpdatable
-   */
-  updatable: boolean
-}
+export type { MarketEntry, MarketItem } from '../../shared/wire/plugins'
 
 export interface MarketIndex {
   version: number

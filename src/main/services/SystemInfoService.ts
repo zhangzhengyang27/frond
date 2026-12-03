@@ -12,32 +12,8 @@ import { log } from './LogService'
 
 const execAsync = promisify(exec)
 
-export interface SystemInfo {
-  /** 系统版本（macOS 14.5） */
-  osVersion: string
-  /** 芯片型号（Apple M3 Pro / Intel Core i7） */
-  chip: string
-  /** CPU 核心数 */
-  cpuCores: number
-  /** CPU 使用率（%） */
-  cpuUsage: number
-  /** 总内存（GB） */
-  memoryTotal: number
-  /** 已用内存（GB） */
-  memoryUsed: number
-  /** 内存使用率（%） */
-  memoryUsage: number
-  /** 磁盘总容量（GB） */
-  diskTotal: number
-  /** 磁盘已用（GB） */
-  diskUsed: number
-  /** 磁盘使用率（%） */
-  diskUsage: number
-  /** 开机时间（小时） */
-  uptimeHours: number
-  /** 主机名 */
-  hostname: string
-}
+import type { HardwareInfo as SystemInfo } from '../../shared/wire/system'
+export type { HardwareInfo as SystemInfo } from '../../shared/wire/system'
 
 /** 获取 macOS 系统版本 */
 async function getMacOSVersion(): Promise<string> {

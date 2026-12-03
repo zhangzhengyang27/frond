@@ -11,18 +11,8 @@ import { app, shell } from 'electron'
 import { typedHandle } from '../ipc/typedIpc'
 import { log } from './LogService'
 
-export interface TrashItem {
-  /** 文件名 */
-  name: string
-  /** 完整路径 */
-  path: string
-  /** 文件大小（字节） */
-  size: number
-  /** 删除时间（如果可用） */
-  deletedAt?: number
-  /** 类型：file / folder */
-  type: 'file' | 'folder'
-}
+import type { TrashItem } from '../../shared/wire/system'
+export type { TrashItem } from '../../shared/wire/system'
 
 /** 获取回收站路径 */
 function getTrashPath(): string {

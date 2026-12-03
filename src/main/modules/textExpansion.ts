@@ -35,12 +35,8 @@ const execFileAsync = promisify(execFile)
 const EXPANSION_NS = 'sys.expansion'
 const CLIPBOARD_RESTORE_DELAY_MS = 600
 
-export interface ExpansionConfig {
-  /** 总开关；无触发词片段时开启也无副作用 */
-  enabled: boolean
-  /** 扩展完成提示音（B3）；默认关——Raycast 同款默认，避免连续扩展时打扰 */
-  soundOn: boolean
-}
+import type { ExpansionConfig } from '../../shared/wire/plugins'
+export type { ExpansionConfig } from '../../shared/wire/plugins'
 
 function readConfig(): ExpansionConfig {
   try {

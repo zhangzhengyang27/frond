@@ -23,21 +23,8 @@ import { typedHandle } from './typedIpc'
 
 const execFileAsync = promisify(execFile)
 
-export type PermissionId = 'accessibility' | 'calendar' | 'screenRecording'
-export type PermissionState =
-  'granted' | 'denied' | 'not-determined' | 'restricted' | 'unknown' | 'unsupported'
-
-export interface PermissionStatus {
-  id: PermissionId
-  label: string
-  /** 这项权限在 Frond 里到底管什么——界面直接展示，不藏进 tooltip */
-  usedBy: string
-  state: PermissionState
-  /** 能不能就地申请（屏幕录制不能，见文件头） */
-  canRequest: boolean
-  /** 状态读不出来 / 授权后要重启这类实话 */
-  note?: string | undefined
-}
+import type { PermissionId, PermissionState, PermissionStatus } from '../../shared/wire/plugins'
+export type { PermissionId, PermissionState, PermissionStatus } from '../../shared/wire/plugins'
 
 /** 采集到的原始信号（与平台 API 解耦，纯函数据此合成状态表） */
 export interface RawPermissionSignals {

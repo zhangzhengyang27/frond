@@ -35,33 +35,8 @@ import { log } from './LogService'
 /** P1-6：敏感应用屏蔽默认列表（密码管理器等） */
 const DEFAULT_BLOCKED_APPS = ['钥匙串访问', '密码', '1Password', 'Bitwarden', 'KeePass']
 
-export type ClipboardItemKind = 'text' | 'image' | 'files' | 'link'
-
-export interface ClipboardHistoryItem {
-  id: string
-  kind: ClipboardItemKind
-  /** text / link 时的完整文本（link 即 URL） */
-  text?: string
-  /** kind=files 时的文件路径列表 */
-  paths?: string[]
-  /** kind=image 时的 PNG 落盘路径（渲染端走 image:// 协议） */
-  filePath?: string
-  width?: number
-  height?: number
-  pinned?: boolean
-  createdAt: number
-  /** 来源应用名（macOS 前台应用；旧数据 / 非 mac 缺失） */
-  sourceApp?: string | undefined
-  /** P0-3：用户补的备注关键词，胶囊搜索可命中（渲染层读 item.keywords） */
-  keywords?: string[]
-  /** P1-6：图片 OCR 提取的文字（异步填充，可搜索） */
-  ocrText?: string | undefined
-  /** P1-6：OCR 处理状态（pending/done/failed），避免重复处理 */
-  ocrStatus?: 'pending' | 'done' | 'failed' | undefined
-  /** P-3 Paste-as：入账时同步抓下的富文本 flavor（原格式回放的依据；旧条目无此字段自动降级纯文本） */
-  html?: string | undefined
-  rtf?: string | undefined
-}
+import type { ClipboardHistoryItem, ClipboardItemKind } from '../../shared/wire/system'
+export type { ClipboardHistoryItem, ClipboardItemKind } from '../../shared/wire/system'
 
 const MAX_ITEMS = 200
 const MAX_IMAGE_FILES = 50

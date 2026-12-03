@@ -31,20 +31,8 @@ const DEV_PLUGINS_NS = 'sys.devplugins'
 const RELOAD_DEBOUNCE_MS = 300
 
 /** kv 里持久化的单条开发配置 */
-export interface DevPluginEntry {
-  pluginId: string
-  sourceDir: string
-  autoReload: boolean
-}
-
-/** 列表返回条目：附带安装态与源目录健康度，供管理页直接渲染 */
-export interface DevPluginInfo extends DevPluginEntry {
-  name?: string | undefined
-  version?: string | undefined
-  installed: boolean
-  sourceExists: boolean
-  manifestValid: boolean
-}
+import type { DevPluginEntry, DevPluginInfo } from '../../shared/wire/plugins'
+export type { DevPluginEntry, DevPluginInfo } from '../../shared/wire/plugins'
 
 export type DevPluginChangeKind = 'added' | 'removed' | 'reloaded' | 'error'
 

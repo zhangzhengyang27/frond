@@ -4,27 +4,8 @@ import { DEFAULT_DENSITY, normalizeDensity, type Density } from '../../shared/de
 import { normalizeGlass, type CapsuleGlass } from '../../shared/capsuleGlass'
 import { log } from '../services/LogService'
 
-export interface EditorSettings {
-  fontSize: number
-  fontFamily: string
-  wrap: boolean
-  tabSize: number
-  matchBrackets: boolean
-  highlightLine: boolean
-  // Prettier 格式化设置
-  semi: boolean
-  singleQuote: boolean
-  trailingComma: 'none' | 'es5' | 'all'
-}
-
-export interface Preferences {
-  editor: EditorSettings
-  theme: 'light' | 'dark' | 'auto'
-  /** onboarding 是否已完成（首次启动引导） */
-  onboardingCompleted: boolean
-  /** 用户在 onboarding 步骤 3 选的常用模块（影响 Hub 「收藏」区） */
-  favoriteModules: string[]
-}
+import type { EditorSettings, Preferences } from '../../shared/wire/preferences'
+export type { EditorSettings, Preferences } from '../../shared/wire/preferences'
 
 const EDITOR_DEFAULTS: EditorSettings = {
   fontSize: 14,

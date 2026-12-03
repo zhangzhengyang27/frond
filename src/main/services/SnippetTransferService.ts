@@ -49,12 +49,7 @@ export interface SnippetExportFile {
 }
 
 /** 导入结果：imported = 新写入条数；skipped = 同 id 去重跳过 + 结构不完整丢弃 */
-export interface SnippetImportResult {
-  imported: number
-  skipped: number
-  /** 文件中解析出的总条数（含 skipped） */
-  total: number
-}
+export type { SnippetImportResult } from '../../shared/wire/system'
 
 // ─── 纯逻辑（单测覆盖）───
 

@@ -18,13 +18,8 @@ import { openQuicklinkUrl } from '../launcher/quicklinkOpen'
 import { enableFrontmostCache, getCachedFrontmostApp } from '../launcher/frontmostCache'
 import { typedHandle } from './typedIpc'
 
-export interface SystemInfo {
-  userDataPath: string
-  dbPath: string
-  legacyArchivePath: string | null
-  /** 最近一次迁移是否成功（false = 没跑过或失败） */
-  migrationDone: boolean
-}
+import type { FrondSystemInfo as SystemInfo } from '../../shared/wire/system'
+export type { FrondSystemInfo as SystemInfo } from '../../shared/wire/system'
 
 function readSystemInfo(): SystemInfo {
   const userDataPath = app.getPath('userData')

@@ -22,21 +22,8 @@ import { snippetStore } from '../stores'
 import { safeOpenablePath } from '../utils/openPathGuard'
 import { log } from '../services/LogService'
 
-/** 可由主进程直接执行的动作（纯数据，可序列化） */
-export type MainAction =
-  | { type: 'system'; cmdId: string }
-  | { type: 'app'; path: string }
-  | { type: 'quicklink'; url: string }
-  | { type: 'file'; path: string }
-  | { type: 'clipboardItem'; id: string }
-  | { type: 'snippetItem'; id: string }
-  | { type: 'copyText'; text: string }
-  | { type: 'openUrl'; url: string }
-
-export interface ActionResult {
-  ok: boolean
-  error?: string | undefined
-}
+import type { ActionResult, MainAction } from '../../shared/wire/plugins'
+export type { ActionResult, MainAction } from '../../shared/wire/plugins'
 
 /** 执行端依赖（注入便于单测；单例处绑定真实实现） */
 export interface ActionHandlerDeps {

@@ -9,17 +9,8 @@ import { shell } from 'electron'
 import https from 'https'
 import { typedHandle } from '../ipc/typedIpc'
 
-export interface DictionaryDefinition {
-  word: string
-  phonetic?: string
-  meanings: Array<{
-    partOfSpeech: string
-    definitions: Array<{
-      definition: string
-      example?: string
-    }>
-  }>
-}
+import type { DictionaryDefinition } from '../../shared/wire/system'
+export type { DictionaryDefinition } from '../../shared/wire/system'
 
 /** 用 macOS 词典应用打开单词 */
 export function openInDictionary(word: string): void {

@@ -10,14 +10,8 @@
 import { execFile } from 'child_process'
 import { typedHandle } from '../ipc/typedIpc'
 
-export interface BrowserTab {
-  id: string
-  browser: 'chrome' | 'safari'
-  title: string
-  url: string
-  windowId: number
-  tabIndex: number
-}
+import type { BrowserTab } from '../../shared/wire/system'
+export type { BrowserTab } from '../../shared/wire/system'
 
 function runAppleScript(script: string): Promise<string> {
   return new Promise((resolve, reject) => {

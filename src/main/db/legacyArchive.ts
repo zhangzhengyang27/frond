@@ -122,16 +122,8 @@ export function archiveLegacyJsonInDir(
  *
  * UI 用：迁移中心展示「备份时间线」，用户可选某条还原或删除。
  */
-export interface ArchiveInfo {
-  /** archive 目录的绝对路径 */
-  path: string
-  /** 时间戳（与目录名一致，ISO 格式） */
-  ts: string
-  /** 每个 JSON 文件名 + 字节数 */
-  files: Array<{ name: string; size: number }>
-  /** 目录总字节数 */
-  totalSize: number
-}
+import type { ArchiveInfo } from '../../shared/wire/system'
+export type { ArchiveInfo } from '../../shared/wire/system'
 
 export function listArchives(userDataDir: string): ArchiveInfo[] {
   const baseDir = join(userDataDir, ARCHIVE_DIR_NAME)

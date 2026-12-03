@@ -35,13 +35,12 @@ export interface Marker {
 
 export type { PluginStateSnapshot } from '../plugin-protocol'
 export type { FrontmostContext } from '../ai'
-export type { EditorSettings, Preferences } from '../../main/stores/PreferencesDataStore'
+export type { EditorSettings, Preferences, UserThemeRejection } from '../wire/preferences'
 export type { PopToRootMode } from '../popToRoot'
 export type { Density } from '../density'
 export type { CapsuleGlass } from '../capsuleGlass'
 export type { TelemetryMode, CrashReportStatus } from '../types'
 export type { ThemeDefinition } from '../themeSchema'
-export type { UserThemeRejection } from '../../main/modules/userThemes'
 export type { UpdateStatus } from '../../renderer/src/types/update'
 export type {
   PomodoroAddTaskOptions,
@@ -65,31 +64,26 @@ export type {
   PomodoroShortcuts,
   PomodoroTraySnapshot
 } from '../pomodoroIntegration'
-export type { InstalledPlugin } from '../../main/launcher/pluginStore'
-export type { PermissionId, PermissionState, PermissionStatus } from '../../main/ipc/permissions'
+export type { DevPluginInfo, InstalledPlugin, MarketItem } from '../wire/plugins'
+export type { PermissionId, PermissionState, PermissionStatus } from '../wire/plugins'
 export type { AutomationTaskView } from '../automation'
 export type { McpCallResult, McpServerView } from '../../main/services/mcp/client'
 export type { McpToolCommand } from '../mcp'
 export type { McpOverview, McpServerPublic } from '../../main/services/mcp/store'
 export type {
-  MarketItem,
   installFromMarket,
   marketIndexInfo,
   refreshRemoteIndex,
   computePluginUpdates
 } from '../../main/launcher/market'
-export type {
-  DevPluginInfo,
-  addDevPlugin,
-  setDevAutoReload,
-  reloadDevPlugin
-} from '../../main/launcher/devPlugins'
-export type { HyperKeyConfig } from '../../main/modules/hyperKey'
-export type { HotkeyConfig, HotkeyConflicts, CommandHotkeySpec } from '../../main/launcher/hotkeys'
-export type { ExpansionConfig } from '../../main/modules/textExpansion'
+export type { addDevPlugin, setDevAutoReload, reloadDevPlugin } from '../../main/launcher/devPlugins'
+export type { HyperKeyConfig } from '../wire/plugins'
+export type { HotkeyConfig, HotkeyConflicts, CommandHotkeySpec } from '../wire/plugins'
+export type { ExpansionConfig } from '../wire/plugins'
 export type { probeGlobalKeys } from '../../main/modules/globalKeys'
-export type { PluginSearchItemStored } from '../../main/launcher/pluginSearchIndex'
-export type { dispatchMainAction, MainAction } from '../../main/launcher/actionHandlers'
+export type { PluginSearchItemStored } from '../wire/plugins'
+export type { dispatchMainAction } from '../../main/launcher/actionHandlers'
+export type { ActionResult, MainAction } from '../wire/plugins'
 export type {
   getPluginPreference,
   listPluginPreferences,
@@ -115,13 +109,11 @@ export type { notesRepository, NoteFilter } from '../../main/db/repos/NotesRepos
 export type { SnippetFilter } from '../../main/db/repos/SnippetRepository'
 export type { SnippetDataStore } from '../../main/stores/SnippetDataStore'
 export type { FolderDataStore } from '../../main/stores/FolderDataStore'
-export type { SystemInfo as FrondSystemInfo } from '../../main/ipc/system'
-export type { SystemInfo as HardwareInfo } from '../../main/services/SystemInfoService'
-export type { NotificationType, NotificationOptions } from '../../main/services/NotificationService'
-export type {
-  clipboardHistory,
-  ClipboardHistoryItem
-} from '../../main/services/ClipboardHistoryService'
+export type { FrondSystemInfo } from '../wire/system'
+export type { HardwareInfo } from '../wire/system'
+export type { NotificationType, NotificationOptions } from '../wire/system'
+export type { clipboardHistory } from '../../main/services/ClipboardHistoryService'
+export type { ClipboardHistoryItem } from '../wire/system'
 export type { focusShield } from '../../main/modules/focusShield'
 export type { screenshotIndexService } from '../../main/services/ScreenshotIndexService'
 export interface Clip {
@@ -146,25 +138,25 @@ export interface ClipExportOptions {
   fadeDurationSec?: number | undefined
   gifPreset?: 'compact' | 'standard' | 'high' | undefined
 }
-export type { SnippetImportResult } from '../../main/services/SnippetTransferService'
+export type { SnippetImportResult } from '../wire/system'
 export type { Quicklink } from '../commands'
 export type { AIConfig, AIChatMessage, AIChatSession, AIModelPreset } from '../ai'
-export type { ArchiveInfo } from '../../main/db/legacyArchive'
+export type { ArchiveInfo } from '../wire/system'
 export type { listCloudBackups, backupFullDb, restoreFullDb } from '../../main/launcher/cloudBackup'
 export type { dataSyncStatus, pushDataSync, pullDataSync } from '../../main/launcher/dataSync'
 export type { calendarService } from '../../main/services/CalendarService'
-export type { TrashItem } from '../../main/services/TrashService'
+export type { TrashItem } from '../wire/system'
 export type {
   getAliases,
   getAliasesForCommand,
   setAlias,
   removeAlias
 } from '../../main/services/AliasService'
-export type { AppEntry } from '../../main/ipc/applications'
-export type { FileSearchOptions } from '../../main/modules/fileSearch'
-export type { BrowserTab } from '../../main/services/BrowserTabsService'
-export type { DictionaryDefinition } from '../../main/services/DictionaryService'
-export type { WindowInfo } from '../../main/services/WindowSwitcherService'
+export type { AppEntry } from '../wire/system'
+export type { FileSearchOptions } from '../wire/system'
+export type { BrowserTab } from '../wire/system'
+export type { DictionaryDefinition } from '../wire/system'
+export type { WindowInfo } from '../wire/system'
 export type { ProcessInfo } from '../process'
 export type { MenuBarItem } from '../menuBar'
 

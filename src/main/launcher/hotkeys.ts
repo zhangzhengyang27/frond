@@ -36,26 +36,8 @@ export const DEFAULT_SELECTION_AI = 'CommandOrControl+Shift+Space'
 /** 两段式字母直达的等待窗口（毫秒） */
 const CHORD_WINDOW_MS = 2000
 
-export interface CommandHotkeySpec {
-  kind: 'module' | 'system' | 'quicklink' | 'firstParty'
-  /** module id / system cmdId / firstParty page */
-  id?: string | undefined
-  /** module 路由路径 */
-  path?: string | undefined
-  /** quicklink URL */
-  url?: string | undefined
-}
-
-export interface HotkeyConfig {
-  main: string
-  /** 截图热键；'' 表示用户关掉了它 */
-  screenshot: string
-  /** 划词 Quick AI 热键；'' 表示用户关掉了它 */
-  selectionAI: string
-  commands: Record<string, CommandHotkeySpec>
-  /** 两段式直达：字母（小写 a-z）→ 命令 spec；主热键后按住修饰键再按字母触发 */
-  chords: Record<string, CommandHotkeySpec>
-}
+import type { CommandHotkeySpec, HotkeyConfig, HotkeyConflicts } from '../../shared/wire/plugins'
+export type { CommandHotkeySpec, HotkeyConfig, HotkeyConflicts } from '../../shared/wire/plugins'
 
 export function readHotkeyConfig(): HotkeyConfig {
   try {
@@ -89,18 +71,6 @@ export function writeHotkeyConfig(patch: Partial<HotkeyConfig>): HotkeyConfig {
 
 let registeredAccelerators: string[] = []
 let restorerHooked = false
-
-/** 最近一轮注册的冲突清单（设置页呈现；热键被其他应用占用 / 与主热键重复 / 加速器非法） */
-export interface HotkeyConflicts {
-  /** 主热键注册失败（重试进行中） */
-  main: boolean
-  /** 截图热键注册失败（被其他应用占用 / 与主热键重复 / 加速器非法） */
-  screenshot: boolean
-  /** 划词 Quick AI 热键注册失败 */
-  selectionAI: boolean
-  /** 注册失败的命令热键加速器 */
-  commands: string[]
-}
 
 let mainConflict = false
 let screenshotConflict = false

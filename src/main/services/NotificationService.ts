@@ -5,37 +5,14 @@ import icon from '../../../resources/icon.png?asset'
 /**
  * 通知类型
  */
-export enum NotificationType {
-  INFO = 'info',
-  SUCCESS = 'success',
-  WARNING = 'warning',
-  ERROR = 'error',
-  POMODORO = 'pomodoro',
-  RECORDING = 'recording'
-}
+import { NotificationType } from '../../shared/wire/system'
+export { NotificationType } from '../../shared/wire/system'
 
 /**
  * 通知选项
  */
-export interface NotificationOptions {
-  /** 通知图标路径 */
-  icon?: string
-  /** 是否播放声音 */
-  sound?: boolean
-  /** 通知超时时间（毫秒），0 表示不自动关闭 */
-  timeout?: number
-  /** 操作按钮 */
-  actions?: Array<{ text: string; action: string }>
-  /**
-   * @deprecated 已移除：函数无法跨 IPC 传输（structured clone 不可克隆），
-   * 该字段在主进程侧恒为 undefined。请改用 notification:event 事件（BUGS.md B10）
-   */
-  onClick?: never
-  /**
-   * @deprecated 已移除：同上，改用 notification:event 事件
-   */
-  onClose?: never
-}
+import type { NotificationOptions } from '../../shared/wire/system'
+export type { NotificationOptions } from '../../shared/wire/system'
 
 /** 通知事件（点击 / 关闭），由 IPC 层广播给渲染进程 */
 export interface NotificationEventPayload {

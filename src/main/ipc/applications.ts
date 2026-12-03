@@ -9,13 +9,8 @@ import { typedHandle } from '../ipc/typedIpc'
 import { log } from '../services/LogService'
 import { loadApplicationsCacheFile, saveApplicationsCacheFile } from './applicationsCacheFile'
 
-export interface AppEntry {
-  name: string
-  path: string
-  icon?: string
-  /** 搜索别名：包名（英文名）+ 本地化显示名（中文用户按「谷歌 / 终端」搜应用的关键） */
-  aliases?: string[]
-}
+import type { AppEntry } from '../../shared/wire/system'
+export type { AppEntry } from '../../shared/wire/system'
 
 // ─────────────────────────────────────────────────────────────
 // 应用名（macOS）

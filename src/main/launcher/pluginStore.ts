@@ -20,15 +20,12 @@
 import { app } from 'electron'
 import { join, resolve, basename, sep } from 'path'
 import {
-  type PluginPreferenceDeclaration,
   isPluginPermission,
   sanitizePluginArguments,
   sanitizePluginCommandMode,
-  type PluginArgument,
-  type PluginApiMode,
-  type PluginCommandMode,
   sanitizePluginPreferences
 } from '../../shared/plugin-protocol'
+import type { InstalledPlugin, PluginManifest, PluginOrigin } from '../../shared/wire/plugins'
 import { getLauncherDocStore } from './docStore'
 import {
   appendFileSync,
@@ -44,58 +41,14 @@ import {
 } from 'fs'
 import { log } from '../services/LogService'
 
-export interface PluginCommand {
-  code: string
-  title: string
-  description?: string
-  /** 命令形态（对标 Raycast）：缺省 'view'；'action' = 无界面执行，不挂插件视图 */
-  mode?: PluginCommandMode
-  /** 命令参数声明（多参数命令，宿主清洗后经胶囊参数表单收集；上限 3，对标 Raycast） */
-  arguments?: PluginArgument[]
-}
-
-/** M3.2：插件声明式偏好（管理页自动渲染表单，值存 launcher_docs kv）。
- *  键名/形状与清洗器都在 shared/plugin-protocol.ts，这里只做别名，避免两处漂移。 */
-export type PluginPreference = PluginPreferenceDeclaration
-
-export interface PluginManifest {
-  id: string
-  name: string
-  version?: string | undefined
-  description?: string
-  main?: string
-  icon?: string
-  devServer?: string
-  commands?: PluginCommand[]
-  /** M3.2：偏好声明（宿主渲染设置表单） */
-  preferences?: PluginPreference[]
-  /** #5 插件双通道：声明后插件可经 submitSearchItems 向根搜索贡献条目（仅 === true 生效） */
-  searchable?: boolean
-  /** #11 React 视图协议：'react' = 插件经 renderView 提交视图树（缺省 'data' = renderList） */
-  api?: PluginApiMode
-  /** 敏感权限声明（声明制，见 shared/plugin-protocol.ts）；未知值在读取时剔除 */
-  permissions?: string[]
-}
-
-/** P-3.4 来源审计：插件从哪条链装进来的（随 installed.json 持久化；旧数据缺省 = UI 按「未知」处理） */
-export type PluginOriginKind = 'builtin' | 'market' | 'local' | 'dev'
-export interface PluginOrigin {
-  kind: PluginOriginKind
-  /** 细化引用：市场来源（bundled/curated/remote）、导入目录、dev 目录等自由文本 */
-  ref?: string
-}
-
-export interface InstalledPlugin extends PluginManifest {
-  enabled: boolean
-  /** 导入来源目录（dev 插件指向开发目录） */
-  sourcePath?: string
-  installedAt: number
-  /** 最近一次更新时间（isUpdate 路径写入；首装无此字段） */
-  updatedAt?: number
-  /** 来源（P-3.4 之前安装的插件无此字段） */
-  origin?: PluginOrigin
-}
-
+// 线格式类型定义在 shared/wire/plugins.ts（N6）：这里只做 re-export，供 main 内部沿用旧导入路径
+export type {
+  InstalledPlugin,
+  PluginCommand,
+  PluginManifest,
+  PluginOrigin,
+  PluginOriginKind
+} from '../../shared/wire/plugins'
 let cachedRoot: string | null = null
 
 /** 插件根目录（惰性：app.getPath 需要应用就绪，也便于单测不触碰 electron） */

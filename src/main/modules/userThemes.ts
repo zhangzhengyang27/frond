@@ -24,10 +24,8 @@ export interface UserThemeEntry {
   theme: ThemeDefinition
 }
 
-export interface UserThemeRejection {
-  file: string
-  error: string
-}
+import type { UserThemeRejection } from '../../shared/wire/preferences'
+export type { UserThemeRejection } from '../../shared/wire/preferences'
 
 export function themesDir(): string {
   return join(app.getPath('userData'), 'themes')

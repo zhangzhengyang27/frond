@@ -32,10 +32,8 @@ interface FileHit {
 }
 
 /** 查询选项：mode 默认 name（保持兼容）；onlyIn 仅接受绝对路径目录 */
-export interface FileSearchOptions {
-  mode?: 'name' | 'content'
-  onlyIn?: string | undefined
-}
+import type { FileSearchOptions } from '../../shared/wire/system'
+export type { FileSearchOptions } from '../../shared/wire/system'
 
 const MAX_LIMIT = 50
 /** mdfind 输出上限；结果条数在 JS 侧截断，这里只防止极端匹配把内存撑爆 */

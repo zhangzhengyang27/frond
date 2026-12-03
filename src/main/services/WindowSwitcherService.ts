@@ -26,31 +26,9 @@ function runOsa(script: string, timeoutMs = 8000): Promise<string> {
   })
 }
 
-export interface WindowInfo {
-  /** 窗口 ID（进程名+窗口标题哈希） */
-  id: string
-  /** 应用名称 */
-  appName: string
-  /** 窗口标题 */
-  title: string
-  /** 进程 ID */
-  pid: number
-  /** B41-2：同 pid+title 的第几个窗口（1 起）；activateWindow 据此 AXRaise 第 N 个 */
-  occurrence?: number
-  /** 应用图标（可选，通过 bundle id 获取） */
-  icon?: string
-}
+import type { WindowInfo } from '../../shared/wire/system'
+export type { WindowInfo } from '../../shared/wire/system'
 
-/**
- * 获取所有可见窗口列表（macOS）
- * 通过 AppleScript 遍历 System Events 中的进程和窗口。
- * 用 \x00 作为分隔符，避免窗口标题中包含 || 或换行导致解析错误。
- */
-/**
- * B41-2：窗口 id 去重——原 `${appName}-${pid}-${title}` 对同应用同名窗口（如两个
- * Untitled）必撞 id → 渲染端 :key 重复 + 选中歧义。重复窗口追加 #2/#3，并带
- * occurrence（第几个同名窗口）供 activateWindow 精确 AXRaise。
- */
 export function assignUniqueIds(
   rows: Array<{ appName: string; pid: number; title: string }>
 ): WindowInfo[] {

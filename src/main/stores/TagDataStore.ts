@@ -1,14 +1,7 @@
 import { tagRepository, type TagRow } from '../db/repos/TagRepository'
 
-export interface Tag {
-  id: string
-  name: string
-  color?: string | null
-  /** 六期标签分组：父标签 id（null=顶层） */
-  parentId?: string | null
-  usageCount?: number
-  createdAt: number
-}
+import type { Tag } from '../../shared/wire/data'
+export type { Tag } from '../../shared/wire/data'
 
 /**
  * TagDataStore — 5-7 纯转发层。

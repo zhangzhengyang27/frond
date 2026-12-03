@@ -1,3 +1,5 @@
+import type { Folder, FolderWithChildren } from '../../../shared/wire/data'
+export type { Folder, FolderWithChildren } from '../../../shared/wire/data'
 /**
  * Frond · FolderRepository
  *
@@ -18,18 +20,6 @@ import { database } from '../database'
 import { sqlFacade, type SqlDb } from '../typedSql'
 import { now } from '../repo'
 
-export interface Folder {
-  id: string
-  name: string
-  parentId: string | null
-  icon: string | null
-  defaultLanguage: string
-  isOpen: boolean
-  orderIndex: number
-  createdAt: number
-  updatedAt: number
-}
-
 interface FolderRow {
   id: string
   name: string
@@ -45,8 +35,6 @@ interface FolderRow {
   is_open: number | null
   order_index: number | null
 }
-
-export type FolderWithChildren = Folder & { children: FolderWithChildren[] }
 
 export class FolderRepository {
   constructor(private readonly _db?: Database.Database) {}

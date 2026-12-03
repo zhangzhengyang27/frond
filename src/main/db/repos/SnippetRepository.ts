@@ -1,3 +1,15 @@
+import type {
+  Snippet,
+  SnippetContent,
+  SnippetContentType,
+  SnippetFilter
+} from '../../../shared/wire/data'
+export type {
+  Snippet,
+  SnippetContent,
+  SnippetContentType,
+  SnippetFilter
+} from '../../../shared/wire/data'
 /**
  * Frond · SnippetRepository
  *
@@ -22,43 +34,8 @@ import { sqlFacade, type SqlDb } from '../typedSql'
 import { now } from '../repo'
 import { encryptText, decryptText } from '../../utils/crypto'
 
-export type SnippetContentType = 'text' | 'rich'
-
 /** 回收站保留期（天）：超过即启动时永久清除（B58 批C；主流片段管理器惯例 30 天） */
 export const TRASH_RETENTION_DAYS = 30
-
-export interface SnippetContent {
-  id: string
-  label: string
-  value: string
-  language: string
-  /** 'rich' 时 value 为 HTML 源，扩展走剪贴板 text/html 双格式粘贴 */
-  contentType?: SnippetContentType
-}
-
-export interface Snippet {
-  id: string
-  name: string
-  description?: string | undefined
-  contents: SnippetContent[]
-  /** 文本扩展触发词（M5.1，如 ";brb"）；空 = 不参与全局扩展 */
-  trigger?: string
-  folderId?: string | null | undefined
-  tagIds: string[]
-  isDeleted: boolean
-  isFavorites: boolean
-  createdAt: number
-  updatedAt: number
-}
-
-export interface SnippetFilter {
-  folderId?: string | null | undefined
-  tagId?: string
-  isFavorites?: boolean
-  isDeleted?: boolean
-  isInbox?: boolean
-  search?: string
-}
 
 interface SnippetRow {
   id: string

@@ -285,16 +285,17 @@ B3 要碰网络与磁盘缓存，风险和回滚成本最高，放末尾。
 ## Decision-017 · 线格式类型以 `src/shared/wire/` 为单源（N6，2026-12-03）
 
 **决策**：`src/shared` 不再从 `src/main` 派生 IPC 线格式类型。纯数据类型按域定义在
-`src/shared/wire/{plugins,system,preferences}.ts`，main 侧改为 `import` 后原路 `re-export`，
-既有 `from '../launcher/xxx'` 调用方零改动。
+`src/shared/wire/{plugins,system,preferences,data,pomodoro,mcp,launcher}.ts`，main 侧改为
+`import` 后原路 `re-export`，既有 `from '../launcher/xxx'` 调用方零改动。
 
 **Why**：`typecheck:web` 会顺着 `src/shared/ipc/contract-types.ts` 的 `import type` 把主进程实现
 拉进编译图，既慢又让 shared 事实上依赖 Electron 侧代码。线格式是两端契约，真理源应在 shared。
 
-**边界（本批）**：只搬「纯数据 / 枚举 / DTO」；`ReturnType<typeof mainFn>` 这类函数派生型仍留
-main，下一批再逐服务抽接口。迁移时禁止「起始→结束标记」整段删类型（会吞掉夹在中间的函数/
-变量），只做精确块替换，改完立刻 `pnpm typecheck`。基线在 `sharedLayering.test.ts`，
-第一批发完从 51 降到 29，只许继续下调。
+**边界**：纯数据 / 枚举 / DTO 进 `wire`；`ReturnType<typeof mainFn>` 这类函数派生型在契约侧
+改成显式结果形状，或抽成只含 IPC 用到的「结构接口」（如 `TagStoreApi` / `PomodoroDataStoreApi`）。
+迁移时禁止「起始→结束标记」整段删类型（会吞掉夹在中间的函数/变量），只做精确块替换，
+改完立刻 `pnpm typecheck`。基线在 `sharedLayering.test.ts`，本专项最终 51 → 0，现已无
+下调空间；新增 IPC 通道不得再从 `src/main` 引类型。
 
 ---
 

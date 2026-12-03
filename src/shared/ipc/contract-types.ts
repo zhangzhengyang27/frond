@@ -8,8 +8,6 @@
  * web 程序（typecheck:web），曾因此报 resources/icon.png?asset 找不到。
  */
 
-import type { getContextBySender } from '../../main/launcher/runtime'
-
 /** 明暗选择（与 PreferencesDataStore.getTheme 的取值域一致） */
 export type ThemeChoice = 'light' | 'dark' | 'auto'
 
@@ -53,11 +51,11 @@ export type {
   HeatmapCell,
   TaskCompletionStats,
   ProjectTimerOverrides,
-  PomodoroDataStore
-} from '../../main/stores/PomodoroDataStore'
-export type { PomodoroStatistics } from '../../main/db/repos/PomodoroRepository'
-export type { PomodoroProject } from '../../main/db/repos/ProjectRepository'
-export type { PersistedTimerState } from '../../main/db/repos/PomodoroTimerStateRepository'
+  PomodoroStatistics,
+  PomodoroProject,
+  PersistedTimerState,
+  PomodoroDataStoreApi as PomodoroDataStore
+} from '../wire/pomodoro'
 export type {
   PomodoroNotificationMode,
   PomodoroShortcutAction,
@@ -67,54 +65,29 @@ export type {
 export type { DevPluginInfo, InstalledPlugin, MarketItem } from '../wire/plugins'
 export type { PermissionId, PermissionState, PermissionStatus } from '../wire/plugins'
 export type { AutomationTaskView } from '../automation'
-export type { McpCallResult, McpServerView } from '../../main/services/mcp/client'
+export type { McpCallResult, McpServerView } from '../wire/mcp'
 export type { McpToolCommand } from '../mcp'
-export type { McpOverview, McpServerPublic } from '../../main/services/mcp/store'
-export type {
-  installFromMarket,
-  marketIndexInfo,
-  refreshRemoteIndex,
-  computePluginUpdates
-} from '../../main/launcher/market'
-export type { addDevPlugin, setDevAutoReload, reloadDevPlugin } from '../../main/launcher/devPlugins'
+export type { McpOverview, McpServerPublic } from '../wire/mcp'
 export type { HyperKeyConfig } from '../wire/plugins'
 export type { HotkeyConfig, HotkeyConflicts, CommandHotkeySpec } from '../wire/plugins'
 export type { ExpansionConfig } from '../wire/plugins'
 export type { PluginSearchItemStored } from '../wire/plugins'
 export type { ActionResult, MainAction } from '../wire/plugins'
-export type {
-  getPluginPreference,
-  listPluginPreferences,
-  setPluginPreference,
-  setDeclaredList,
-  clearDeclaredList,
-  setDeclaredView,
-  submitPluginFormValues,
-  runPluginCallback,
-  proxyPluginFetch,
-  getContextBySender
-} from '../../main/launcher/runtime'
-export type { fileIndex } from '../../main/modules/fileIndex/service'
-export type {
-  listScriptCommands,
-  runScriptCommand
-} from '../../main/modules/scriptCommands'
 export type { SyncConfig } from '../wire/launcher'
-export type { testConnection } from '../../main/launcher/sync'
-export type { TagDataStore } from '../../main/stores/TagDataStore'
-export type { reminderService } from '../../main/services/ReminderService'
-export type { ReminderFilter } from '../../main/db/repos/ReminderRepository'
-export type { notesRepository, NoteFilter } from '../../main/db/repos/NotesRepository'
-export type { SnippetFilter } from '../../main/db/repos/SnippetRepository'
-export type { SnippetDataStore } from '../../main/stores/SnippetDataStore'
-export type { FolderDataStore } from '../../main/stores/FolderDataStore'
+export type {
+  TagStoreApi as TagDataStore,
+  ReminderServiceApi,
+  ReminderFilter,
+  NotesRepositoryApi,
+  NoteFilter,
+  SnippetFilter,
+  SnippetStoreApi as SnippetDataStore,
+  FolderStoreApi as FolderDataStore
+} from '../wire/data'
 export type { FrondSystemInfo } from '../wire/system'
 export type { HardwareInfo } from '../wire/system'
 export type { NotificationType, NotificationOptions } from '../wire/system'
-export type { clipboardHistory } from '../../main/services/ClipboardHistoryService'
 export type { ClipboardHistoryItem } from '../wire/system'
-export type { focusShield } from '../../main/modules/focusShield'
-export type { screenshotIndexService } from '../../main/services/ScreenshotIndexService'
 export interface Clip {
   id: string
   videoId?: string | undefined
@@ -141,16 +114,7 @@ export type { SnippetImportResult } from '../wire/system'
 export type { Quicklink } from '../commands'
 export type { AIConfig, AIChatMessage, AIChatSession, AIModelPreset } from '../ai'
 export type { ArchiveInfo } from '../wire/system'
-export type { listCloudBackups, backupFullDb, restoreFullDb } from '../../main/launcher/cloudBackup'
-export type { dataSyncStatus, pushDataSync, pullDataSync } from '../../main/launcher/dataSync'
-export type { calendarService } from '../../main/services/CalendarService'
 export type { TrashItem } from '../wire/system'
-export type {
-  getAliases,
-  getAliasesForCommand,
-  setAlias,
-  removeAlias
-} from '../../main/services/AliasService'
 export type { AppEntry } from '../wire/system'
 export type { FileSearchOptions } from '../wire/system'
 export type { BrowserTab } from '../wire/system'
@@ -160,7 +124,12 @@ export type { ProcessInfo } from '../process'
 export type { MenuBarItem } from '../menuBar'
 
 /** 插件运行上下文（plugapi:getContext 的字段从这里派生，避免第二次定义形状） */
-export type PluginCtx = NonNullable<ReturnType<typeof getContextBySender>>
+export interface PluginCtx {
+  plugin: { id: string; name: string }
+  cmd: string | null
+  /** 命令参数值（多参数命令，胶囊参数表单收集后传入） */
+  args: Record<string, string> | null
+}
 /** 质量预设的键（'low' | 'medium' | 'high'，取自 QUALITY_PRESETS 本身） */
 /** 同步备份/恢复同形返回 */
 export type SyncRunResult = { ok: boolean; count?: number; error?: string }

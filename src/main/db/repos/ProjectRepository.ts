@@ -1,3 +1,5 @@
+import type { PomodoroProject } from '../../../shared/wire/pomodoro'
+export type { PomodoroProject } from '../../../shared/wire/pomodoro'
 /**
  * Frond · ProjectRepository
  *
@@ -8,15 +10,6 @@ import { v4 as uuidv4 } from 'uuid'
 import type Database from 'better-sqlite3'
 import { database } from '../database'
 import { now } from '../repo'
-
-export interface PomodoroProject {
-  id: string
-  name: string
-  color: string
-  sortOrder: number
-  createdAt: number
-  updatedAt: number
-}
 
 interface ProjectRow {
   id: string

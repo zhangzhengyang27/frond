@@ -27,8 +27,8 @@ const REPO_ROOT = join(__dirname, '../../..')
 const SHARED_DIR = join(REPO_ROOT, 'src/shared')
 
 /** 棘轮基线（2026-09-24 实测；2026-12-02 契约拆分为 ipc/contract-types.ts）。**只许往下调**，不许往上加。 */
-const BASELINE_VIOLATING_FILES = ['ipc/contract-types.ts']
-const BASELINE_IMPORT_COUNT = 27
+const BASELINE_VIOLATING_FILES: string[] = []
+const BASELINE_IMPORT_COUNT = 0
 
 function walkTs(dir: string, out: string[] = []): string[] {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -51,9 +51,9 @@ describe('分层门禁：src/shared 不得依赖 src/main（棘轮）', () => {
 
     const perFile: Array<{ rel: string; hits: string[] }> = []
     for (const f of files) {
-      const hits = [
-        ...readFileSync(f, 'utf-8').matchAll(/from\s+'((?:\.\.\/)+main\/[^']*)'/g)
-      ].map((m) => m[1]!)
+      const hits = [...readFileSync(f, 'utf-8').matchAll(/from\s+'((?:\.\.\/)+main\/[^']*)'/g)].map(
+        (m) => m[1]!
+      )
       if (hits.length)
         perFile.push({
           // 基线用正斜杠写（仓库路径口径）：Windows 的 relative 会给反斜杠，

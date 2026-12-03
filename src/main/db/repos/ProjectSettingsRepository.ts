@@ -1,3 +1,5 @@
+import type { ProjectTimerOverrides } from '../../../shared/wire/pomodoro'
+export type { ProjectTimerOverrides } from '../../../shared/wire/pomodoro'
 /**
  * Frond · ProjectSettingsRepository
  *
@@ -28,12 +30,6 @@ function key(projectId: string): string {
  * - 字段为 null：显式清空（恢复全局默认）
  * - 字段为 undefined：保留现有值
  */
-export interface ProjectTimerOverrides {
-  workDuration?: number | null
-  shortBreakDuration?: number | null
-  longBreakDuration?: number | null
-  longBreakInterval?: number | null
-}
 
 const FIELDS = [
   'workDuration',

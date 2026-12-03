@@ -12,7 +12,7 @@ import { typedHandle } from '../../ipc/typedIpc'
 import { callToolOnServer, connectServer, serverViews, stopServer, stopAllServers } from './client'
 import { coerceToolArgs, toolArgSpecs, type McpTool } from './protocol'
 import { confirmMcpConfigChange, diffServers, serversHash } from './mcpConfirm'
-import type { McpCallResult, McpServerView, McpStatus } from './client'
+import type { McpCallResult, McpServerView } from './client'
 import type { McpToolArg, McpToolCommand } from '../../../shared/mcp'
 
 const MCP_PREF_KEY = 'mcp.servers'
@@ -27,9 +27,10 @@ const ID_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/
 export type { McpServerConfig } from './types'
 import type { McpServerConfig } from './types'
 import { log } from '../LogService'
+import type { McpOverview, McpServerPublic } from '../../../shared/wire/mcp'
+export type { McpOverview, McpServerPublic, McpToolSummary } from '../../../shared/wire/mcp'
 
 /** 返回给渲染端的配置形态 */
-export type McpServerPublic = Omit<McpServerConfig, 'env'> & { envKeys: string[] }
 
 /**
  * 命令表监听（P-2④ 之前先补上的一格）：在设置页连上服务器 / 改了配置之后，
@@ -156,25 +157,6 @@ export function writeConfirmedMcpServers(list: McpServerConfig[]): void {
 export function toPublic(cfg: McpServerConfig): McpServerPublic {
   const { env, ...rest } = cfg
   return { ...rest, envKeys: Object.keys(env) }
-}
-
-export interface McpOverview {
-  servers: Array<
-    McpServerPublic & {
-      status: McpStatus
-      tools: McpToolSummary[]
-      skipped: number
-      error?: string | undefined
-      serverName?: string | undefined
-    }
-  >
-  rejected: Array<{ index: number; reason: string }>
-}
-
-export interface McpToolSummary {
-  name: string
-  description: string
-  required: string[]
 }
 
 /** 会话视图 + 配置（可缺省：残留会话没有配置）→ 渲染端一行 */

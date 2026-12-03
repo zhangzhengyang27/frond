@@ -1,7 +1,17 @@
 /**
  * IPC 契约 · 标签 / 提醒 / 笔记 / 片段 / 剪辑 / 文件夹（2026-12-02 自 ipc-contract.ts 拆出，C3-6）
  */
-import type { FolderDataStore, NoteFilter, ReminderFilter, SnippetDataStore, SnippetFilter, SnippetImportResult, TagDataStore, notesRepository, reminderService } from './contract-types'
+import type {
+  FolderDataStore,
+  NoteFilter,
+  NotesRepositoryApi,
+  ReminderFilter,
+  ReminderServiceApi,
+  SnippetDataStore,
+  SnippetFilter,
+  SnippetImportResult,
+  TagDataStore
+} from './contract-types'
 
 export interface DataIpc {
   // ─────────── 标签（tag:*）与使用统计（usage:*）───────────
@@ -38,70 +48,70 @@ export interface DataIpc {
   // 登记册复述一遍形状只会造成漂移（该服务的 data/patch 参数就是线格式）。
   'reminders:list': {
     req: { filter?: ReminderFilter }
-    res: ReturnType<typeof reminderService.list>
+    res: ReturnType<ReminderServiceApi['list']>
   }
-  'reminders:get': { req: { id: string }; res: ReturnType<typeof reminderService.get> }
+  'reminders:get': { req: { id: string }; res: ReturnType<ReminderServiceApi['get']> }
   'reminders:create': {
-    req: Parameters<typeof reminderService.create>[0]
-    res: ReturnType<typeof reminderService.create>
+    req: Parameters<ReminderServiceApi['create']>[0]
+    res: ReturnType<ReminderServiceApi['create']>
   }
   'reminders:update': {
-    req: { id: string; patch: Parameters<typeof reminderService.update>[1] }
-    res: ReturnType<typeof reminderService.update>
+    req: { id: string; patch: Parameters<ReminderServiceApi['update']>[1] }
+    res: ReturnType<ReminderServiceApi['update']>
   }
   'reminders:complete': {
     req: { id: string }
-    res: ReturnType<typeof reminderService.complete>
+    res: ReturnType<ReminderServiceApi['complete']>
   }
   'reminders:uncomplete': {
     req: { id: string }
-    res: ReturnType<typeof reminderService.uncomplete>
+    res: ReturnType<ReminderServiceApi['uncomplete']>
   }
   'reminders:remove': {
     req: { id: string }
-    res: ReturnType<typeof reminderService.remove>
+    res: ReturnType<ReminderServiceApi['remove']>
   }
-  'reminders:countActive': { req: void; res: ReturnType<typeof reminderService.countActive> }
+  'reminders:countActive': { req: void; res: ReturnType<ReminderServiceApi['countActive']> }
 
   // ─────────── 笔记（notes:*）／片段（snippet:*）／剪辑（clip:*）───────────
   // 同样全部派生自仓库/store/service 的方法签名（这三个家族是纯转发层）。
   'notes:list': {
     req: { filter?: NoteFilter }
-    res: ReturnType<typeof notesRepository.getNotes>
+    res: ReturnType<NotesRepositoryApi['getNotes']>
   }
   'notes:get': {
     req: { id: string }
-    res: NonNullable<ReturnType<typeof notesRepository.getNoteById>> | null
+    res: NonNullable<ReturnType<NotesRepositoryApi['getNoteById']>> | null
   }
   'notes:create': {
-    req: Parameters<typeof notesRepository.addNote>[0]
-    res: ReturnType<typeof notesRepository.addNote>
+    req: Parameters<NotesRepositoryApi['addNote']>[0]
+    res: ReturnType<NotesRepositoryApi['addNote']>
   }
   'notes:update': {
-    req: { id: string; updates: Parameters<typeof notesRepository.updateNote>[1] }
-    res: ReturnType<typeof notesRepository.updateNote>
+    req: { id: string; updates: Parameters<NotesRepositoryApi['updateNote']>[1] }
+    res: ReturnType<NotesRepositoryApi['updateNote']>
   }
-  'notes:trash': { req: { id: string }; res: ReturnType<typeof notesRepository.trashNote> }
-  'notes:restore': { req: { id: string }; res: ReturnType<typeof notesRepository.restoreNote> }
+  'notes:trash': { req: { id: string }; res: ReturnType<NotesRepositoryApi['trashNote']> }
+  'notes:restore': { req: { id: string }; res: ReturnType<NotesRepositoryApi['restoreNote']> }
   'notes:delete': {
     req: { id: string }
-    res: ReturnType<typeof notesRepository.permanentlyDeleteNote>
+    res: ReturnType<NotesRepositoryApi['permanentlyDeleteNote']>
   }
-  'notes:emptyTrash': { req: void; res: ReturnType<typeof notesRepository.emptyTrash> }
-  'notes:togglePin': { req: { id: string }; res: ReturnType<typeof notesRepository.togglePin> }
-  'notes:stats': { req: void; res: ReturnType<typeof notesRepository.getStatistics> }
-  'notes:folders': { req: void; res: ReturnType<typeof notesRepository.getFolders> }
+  'notes:emptyTrash': { req: void; res: ReturnType<NotesRepositoryApi['emptyTrash']> }
+  'notes:togglePin': { req: { id: string }; res: ReturnType<NotesRepositoryApi['togglePin']> }
+  'notes:stats': { req: void; res: ReturnType<NotesRepositoryApi['getStatistics']> }
+  'notes:folders': { req: void; res: ReturnType<NotesRepositoryApi['getFolders']> }
   'notes:createFolder': {
     req: { name: string }
-    res: ReturnType<typeof notesRepository.addFolder>
+    res: ReturnType<NotesRepositoryApi['addFolder']>
   }
   'notes:renameFolder': {
     req: { id: string; name: string }
-    res: ReturnType<typeof notesRepository.updateFolder>
+    res: ReturnType<NotesRepositoryApi['updateFolder']>
   }
   'notes:deleteFolder': {
     req: { id: string }
-    res: ReturnType<typeof notesRepository.deleteFolder>
+    res: ReturnType<NotesRepositoryApi['deleteFolder']>
   }
 
   /** B53-3b：胶囊根搜索轻路径——LIMIT + 不解密 contents */
@@ -239,5 +249,4 @@ export interface DataIpc {
     req: { folderId: string; targetParentId: string | null }
     res: ReturnType<FolderDataStore['canMoveFolder']>
   }
-
 }

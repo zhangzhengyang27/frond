@@ -99,24 +99,25 @@
         `useLinkPreview` 带竞态守卫（快速换行时旧响应作废）。
         证据：`linkPreview.test.ts`（shared 13 条 / composable 4 条）全绿，全量 226 文件
         1532 通过，`launcher` + `a11y` e2e 6/6（Windows 实跑）。
-- **N6 分层债专项（已还两批，51 → 27）**：`src/shared` → `src/main` 仍有 27 条类型依赖，
-  全部在 `src/shared/ipc/contract-types.ts`。做法是「线格式类型独立定义在 `src/shared/wire/`，
-  main 反向 import 再 re-export，旧导入路径不变」：
-  - 已建 `wire/plugins.ts`（插件/市场/热键/权限/MainAction）、`wire/system.ts`
-    （通知、系统/硬件、剪贴板、回收站、浏览器标签、词典、窗口、应用、文件搜索、归档、片段导入）、
-    `wire/preferences.ts`（编辑器/偏好/主题拒绝）。
-  - 已迁 ≈20 个 main 模块（pluginStore / market / devPlugins / hotkeys / hyperKey / textExpansion /
-    permissions / pluginSearchIndex / actionHandlers / PreferencesDataStore / userThemes /
-    NotificationService / system / SystemInfoService / ClipboardHistoryService / TrashService /
-    SnippetTransferService / BrowserTabsService / DictionaryService / WindowSwitcherService /
-    applications / fileSearch / legacyArchive），均为「import + 原路导出」，调用方无感。
-  - 第二批：`probeGlobalKeys` / `dispatchMainAction` 的 `ReturnType` 改成显式结果类型，`SyncConfig` 迁到 `wire/launcher.ts`；基线 29 → 27。
-  - 剩余：Pomodoro 集群、MCP、market/devPlugins 函数类型、runtime 函数、data stores 与 filters、
-    reminder/notes/snippet/calendar 服务、cloudBackup/dataSync、focusShield、screenshot、
-    fileIndex、scriptCommands、sync、AliasService、process/menuBar 等。
-  - 下一批建议先做「纯数据 DTO」（MCP、Pomodoro、sync/cloudBackup/dataSync 的返回体），
-    函数派生型（`ReturnType/Parameters`）最后逐服务抽接口；不要用区间整体替换删类型块
-    （会吞掉中间函数，已踩坑）。
+- **N6 分层债专项（已完成，51 → 0）**：`src/shared` 不再从 `src/main` 派生任何类型，
+  分层门禁基线已归零（`BASELINE_VIOLATING_FILES=[]`、`BASELINE_IMPORT_COUNT=0`）。
+  做法：线格式类型按域定义在 `src/shared/wire/`，main 反向 import 再原路 re-export；
+  IPC 面用「结构接口 + 显式结果形状」，主进程实现仍可自由重构，新通道只能引用 shared。
+  - 第一批（51 → 29）：`wire/plugins.ts`（插件/市场/热键/权限/MainAction）、
+    `wire/system.ts`（通知、系统/硬件、剪贴板、回收站、浏览器标签、词典、窗口、应用、
+    文件搜索、归档、片段导入）、`wire/preferences.ts`（编辑器/偏好/主题拒绝）；
+    ≈20 个 main 模块改为 import + 原路导出，调用方零改动。
+  - 第二批（29 → 27）：`probeGlobalKeys` / `dispatchMainAction` 的 `ReturnType` 改成显式
+    结果类型；`SyncConfig` 迁到 `wire/launcher.ts`。
+  - 第三批（27 → 0）：数据域 `wire/data.ts`（Tag / Reminder / Note / Snippet / Folder 及
+    对应 store/repo 接口）、`wire/pomodoro.ts`（番茄钟 DTO + `PomodoroDataStoreApi`）、
+    `wire/mcp.ts`（MCP 配置/工具/视图/概览）；其余函数派生型（market / devPlugins /
+    runtime / cloudBackup / dataSync / calendar / alias / clipboard / focusShield /
+    screenshot / fileIndex / scriptCommands / testConnection）逐个改成显式结果形状。
+  - 关键坑：禁止用「起始→结束标记」整段替换删类型（会吞掉中间函数/变量，本专项踩过 3 次）；
+    只做精确块替换，改完立刻 `pnpm typecheck`。基线只许下调，现已无下调空间。
+  - 验证：`pnpm typecheck`（node + web）、全量 226 文件 / 1532 通过、`pnpm lint` 0 error、
+    `pnpm build` 均通过。
 
 ### P2 · 工程债（可选，按收益排）
 

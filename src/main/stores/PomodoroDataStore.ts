@@ -14,6 +14,8 @@ import {
   type ProjectTimerOverrides
 } from '../db/repos/ProjectSettingsRepository'
 import { prefRepository } from '../db/repos/PrefRepository'
+import type { PomodoroAddTaskOptions, PomodoroUpdateTaskPayload } from '../../shared/wire/pomodoro'
+export type { PomodoroAddTaskOptions, PomodoroUpdateTaskPayload } from '../../shared/wire/pomodoro'
 
 export type { PomodoroTask, PomodoroRecord, PomodoroSettings }
 export type {
@@ -23,20 +25,6 @@ export type {
   TaskCompletionStats,
   ProjectTimerOverrides
 }
-
-export type PomodoroAddTaskOptions = {
-  description?: string
-  priority?: number
-  estimateMs?: number | null
-  projectId?: string | null
-}
-
-export type PomodoroUpdateTaskPayload = Partial<
-  Pick<
-    PomodoroTask,
-    'title' | 'description' | 'completed' | 'completedAt' | 'priority' | 'estimateMs' | 'projectId'
-  >
->
 
 /**
  * PomodoroDataStore — 5-7 纯转发层。

@@ -1,4 +1,5 @@
-/**
+import type { Reminder, ReminderFilter } from '../../../shared/wire/data'
+export type { Reminder, ReminderFilter } from '../../../shared/wire/data' /**
  * Frond · ReminderRepository
  *
  * 提醒事项数据访问层：
@@ -12,29 +13,6 @@ import { database } from '../database'
 import { sqlFacade, type SqlDb } from '../typedSql'
 import { now } from '../repo'
 import { log } from '../../services/LogService'
-
-export interface Reminder {
-  id: string
-  title: string
-  notes: string
-  dueAt: number | null
-  remindAt: number | null
-  isCompleted: boolean
-  isDeleted: boolean
-  completedAt: number | null
-  /** 最后一次发送通知的时间，NULL 表示从未通知过 */
-  notifiedAt: number | null
-  createdAt: number
-  updatedAt: number
-}
-
-export interface ReminderFilter {
-  isCompleted?: boolean
-  isDeleted?: boolean
-  search?: string
-  /** 只返回 remind_at <= 此时间戳的未完成提醒（用于定时通知扫描） */
-  dueBefore?: number
-}
 
 interface ReminderRow {
   id: string

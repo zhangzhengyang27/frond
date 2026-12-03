@@ -5,12 +5,4 @@
  * 类型边也算环成员——类型独立成文件后 store ↔ mcpConfirm 的环彻底消失。
  */
 
-export interface McpServerConfig {
-  id: string
-  label: string
-  command: string
-  args: string[]
-  /** 只在本机持有；读接口一律不回传值，只回键名（可能装着 token） */
-  env: Record<string, string>
-  enabled: boolean
-}
+export type { McpServerConfig } from '../../../shared/wire/mcp'

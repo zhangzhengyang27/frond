@@ -1,7 +1,24 @@
 /**
  * IPC 契约 · 启动器 / 插件面 / 文件索引（2026-12-02 自 ipc-contract.ts 拆出，C3-6）
  */
-import type { AutomationTaskView, CommandHotkeySpec, DevPluginInfo, ExpansionConfig, HotkeyConfig, HotkeyConflicts, HyperKeyConfig, InstalledPlugin, MainAction, MarketItem, PluginCtx, PluginSearchItemStored, PluginStateSnapshot, Quicklink, SyncConfig, SyncRunResult, addDevPlugin, clearDeclaredList, computePluginUpdates, fileIndex, getPluginPreference, installFromMarket, listPluginPreferences, listScriptCommands, marketIndexInfo, proxyPluginFetch, refreshRemoteIndex, reloadDevPlugin, runPluginCallback, runScriptCommand, setDeclaredList, setDeclaredView, setDevAutoReload, setPluginPreference, submitPluginFormValues, testConnection } from './contract-types'
+import type {
+  AutomationTaskView,
+  CommandHotkeySpec,
+  DevPluginInfo,
+  ExpansionConfig,
+  HotkeyConfig,
+  HotkeyConflicts,
+  HyperKeyConfig,
+  InstalledPlugin,
+  MainAction,
+  MarketItem,
+  PluginCtx,
+  PluginSearchItemStored,
+  PluginStateSnapshot,
+  Quicklink,
+  SyncConfig,
+  SyncRunResult
+} from './contract-types'
 import type { LinkPreview } from '../linkPreview'
 import type { ActionResult } from '../wire/plugins'
 
@@ -34,7 +51,13 @@ export interface LauncherIpc {
   /** 索引来源与新鲜度（打包索引路径 / 远程地址 / 上次拉取时间 / 被挡条目） */
   'launcher:market:indexInfo': {
     req: void
-    res: ReturnType<typeof marketIndexInfo>
+    res: {
+      localFile: string
+      remoteUrl: string
+      remoteFetchedAt: number | null
+      remoteCount: number
+      shadowed: string[]
+    }
   }
   'launcher:market:setIndexUrl': {
     req: { url: string }
@@ -42,32 +65,53 @@ export interface LauncherIpc {
   }
   'launcher:market:refreshIndex': {
     req: void
-    res: Awaited<ReturnType<typeof refreshRemoteIndex>>
+    res: { ok: boolean; count: number; shadowed: string[]; fetchedAt?: number; error?: string }
   }
   'launcher:market:install': {
     req: { entryId: string }
-    res: Awaited<ReturnType<typeof installFromMarket>>
+    res: {
+      success: boolean
+      plugin?: InstalledPlugin
+      error?: string
+      blocked?: boolean
+      addedPermissions?: string[]
+    }
   }
   'launcher:market:update': {
     req: { entryId: string }
-    res: Awaited<ReturnType<typeof installFromMarket>>
+    res: {
+      success: boolean
+      plugin?: InstalledPlugin
+      error?: string
+      blocked?: boolean
+      addedPermissions?: string[]
+    }
   }
   /** P-3.2：已装插件可更新清单（插件中心徽标数据源；bundled 来源由启动链自动处理） */
   'launcher:pluginUpdates:list': {
     req: void
-    res: ReturnType<typeof computePluginUpdates>
+    res: Array<{
+      id: string
+      name: string
+      currentVersion?: string
+      newVersion?: string
+      source: MarketItem['source']
+    }>
   }
   // ─────────── 脚本命令目录（P-3 2.7：userData/scripts 平铺 .sh/.ps1 → 根搜索）───────────
-  'scriptCmds:list': { req: void; res: ReturnType<typeof listScriptCommands> }
+  'scriptCmds:list': {
+    req: void
+    res: Array<{ id: string; name: string; description: string; path: string; mtimeMs: number }>
+  }
   'scriptCmds:run': {
     req: { id: string }
-    res: Awaited<ReturnType<typeof runScriptCommand>>
+    res: { ok: boolean; output?: string; error?: string }
   }
   'scriptCmds:openDir': { req: void; res: { ok: boolean; error?: string } }
   'launcher:devPlugins:list': { req: void; res: DevPluginInfo[] }
   'launcher:devPlugins:add': {
     req: { dirPath: string }
-    res: { ok: false; error: string } | Awaited<ReturnType<typeof addDevPlugin>>
+    res: { ok: false; error: string } | { ok: boolean; error?: string; plugin?: InstalledPlugin }
   }
   'launcher:devPlugins:remove': {
     req: { pluginId: string }
@@ -75,11 +119,11 @@ export interface LauncherIpc {
   }
   'launcher:devPlugins:setAutoReload': {
     req: { pluginId: string; autoReload: boolean }
-    res: Awaited<ReturnType<typeof setDevAutoReload>>
+    res: Awaited<{ ok: boolean; error?: string }>
   }
   'launcher:devPlugins:reload': {
     req: { pluginId: string }
-    res: Awaited<ReturnType<typeof reloadDevPlugin>>
+    res: Promise<{ ok: boolean; error?: string; plugin?: InstalledPlugin }>
   }
   'launcher:hyperkey:getConfig': { req: void; res: HyperKeyConfig }
   'launcher:hyperkey:setEnabled': {
@@ -149,7 +193,18 @@ export interface LauncherIpc {
     res: ActionResult
   }
   'launcher:pluginSearchItems:list': { req: void; res: PluginSearchItemStored[] }
-  'fileIndex:status': { req: void; res: ReturnType<typeof fileIndex.getStatus> }
+  'fileIndex:status': {
+    req: void
+    res: {
+      status: 'disabled' | 'scanning' | 'ready' | 'capped' | 'error'
+      files: number
+      scopes: string[]
+      lastFullScan: number | null
+      error: string | null
+      hidden: boolean
+      unavailable: Array<{ root: string; reason: string }>
+    }
+  }
   'fileIndex:addScope': {
     req: void
     res: { ok: boolean; canceled?: boolean; scopes?: string[] }
@@ -171,11 +226,11 @@ export interface LauncherIpc {
   }
   'launcher:getPreference': {
     req: { pluginId: string; name: string }
-    res: ReturnType<typeof getPluginPreference>
+    res: { ok: boolean; value?: unknown; error?: string }
   }
   'launcher:setPreference': {
     req: { pluginId: string; name: string; value: unknown }
-    res: ReturnType<typeof setPluginPreference>
+    res: { ok: boolean; error?: string }
   }
   // ── 插件受控面（plugapi:*：preload/plugin.ts 暴露给插件，按 sender 解析身份）──
   'plugapi:submitSearchItems': {
@@ -184,31 +239,36 @@ export interface LauncherIpc {
   }
   'plugapi:getPreference': {
     req: { name: string }
-    res: ReturnType<typeof getPluginPreference> | { ok: false; error: string }
+    res: { ok: boolean; value?: unknown; error?: string } | { ok: false; error: string }
   }
   'plugapi:setPreference': {
     req: { name: string; value: unknown }
-    res: ReturnType<typeof setPluginPreference> | { ok: false; error: string }
+    res: { ok: boolean; error?: string } | { ok: false; error: string }
   }
   'plugapi:fetch': {
     req: {
       url: string
       init?: { method?: string; headers?: Record<string, string>; body?: string }
     }
-    res: Awaited<ReturnType<typeof proxyPluginFetch>> | { ok: false; error: string }
+    res:
+      | { ok: boolean; status?: number; body?: string; contentType?: string; error?: string }
+      | { ok: false; error: string }
   }
   /** push = 「我进下一层」（栈里留住当前层）；不带就是当前层重绘。id 是渲染端的稳定 key */
   'plugapi:renderList': {
     req: { items: unknown; push: boolean; id: string }
-    res: ReturnType<typeof setDeclaredList>
+    res: { ok: boolean; error?: string }
   }
   /** 插件退一层（P-2④ 第二半）。depth = 退完剩下的栈深；第一层退不动，交给胶囊关插件 */
   'plugapi:popView': {
     req: void
     res: { ok: boolean; depth: number; error?: string }
   }
-  'plugapi:clearList': { req: void; res: ReturnType<typeof clearDeclaredList> }
-  'plugapi:renderView': { req: { view: unknown }; res: ReturnType<typeof setDeclaredView> }
+  'plugapi:clearList': { req: void; res: { ok: boolean } }
+  'plugapi:renderView': {
+    req: { view: unknown }
+    res: { ok: boolean; count?: number; error?: string }
+  }
   'plugapi:getContext': {
     req: void
     res: {
@@ -250,7 +310,7 @@ export interface LauncherIpc {
   'plugapi:scheduleRemove': { req: { id: string }; res: { ok: boolean; error?: string } }
   'plugapi:listPreferences': {
     req: void
-    res: ReturnType<typeof listPluginPreferences>
+    res: { ok: boolean; values?: Record<string, unknown>; error?: string }
   }
   'plugapi:detach': { req: void; res: boolean }
   'plugapi:close': { req: void; res: boolean }
@@ -263,11 +323,11 @@ export interface LauncherIpc {
   'plugapi:dbList': { req: void; res: Array<{ id: string; data: unknown; updatedAt: number }> }
   'launcher:plugin-form-submit': {
     req: { values: unknown }
-    res: ReturnType<typeof submitPluginFormValues>
+    res: { ok: boolean; error?: string }
   }
   'launcher:plugin-run-action': {
     req: { pluginId: string; itemIndex: number; actionIndex: number }
-    res: ReturnType<typeof runPluginCallback>
+    res: { ok: boolean; error?: string }
   }
   'launcher:quicklinks:list': { req: void; res: Quicklink[] }
   'launcher:quicklink:favicon': { req: { url: string }; res: string | null }
@@ -279,9 +339,8 @@ export interface LauncherIpc {
   'launcher:syncSetConfig': { req: { config: SyncConfig }; res: { success: true } }
   'launcher:syncTest': {
     req: { configOverride?: SyncConfig | null }
-    res: Awaited<ReturnType<typeof testConnection>>
+    res: { ok: boolean; error?: string }
   }
   'launcher:syncBackup': { req: void; res: SyncRunResult }
   'launcher:syncRestore': { req: void; res: SyncRunResult }
-
 }

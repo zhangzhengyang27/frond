@@ -21,12 +21,8 @@ export const MAX_FRAME_BYTES = 4 * 1024 * 1024
 export const MAX_TOOLS_PER_SERVER = 100
 const MAX_TEXT_LEN = 8 * 1024
 
-export interface McpTool {
-  name: string
-  description: string
-  /** 原样保留：界面只展示「要哪些参数」，不替服务器猜默认值 */
-  inputSchema: Record<string, unknown>
-}
+import type { McpTool } from '../../../shared/wire/mcp'
+export type { McpTool } from '../../../shared/wire/mcp'
 
 /** 合法工具名：可读、可当命令 key 的片段用，不给 shell/路径留花样 */
 const TOOL_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/

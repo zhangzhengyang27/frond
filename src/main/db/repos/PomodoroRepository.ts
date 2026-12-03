@@ -1,3 +1,23 @@
+import type {
+  DailyTrendPoint,
+  HeatmapCell,
+  PomodoroRecord,
+  PomodoroSettings,
+  PomodoroStatistics,
+  PomodoroTask,
+  ProjectDistributionPoint,
+  TaskCompletionStats
+} from '../../../shared/wire/pomodoro'
+export type {
+  DailyTrendPoint,
+  HeatmapCell,
+  PomodoroRecord,
+  PomodoroSettings,
+  PomodoroStatistics,
+  PomodoroTask,
+  ProjectDistributionPoint,
+  TaskCompletionStats
+} from '../../../shared/wire/pomodoro'
 /**
  * Frond · PomodoroRepository
  *
@@ -20,43 +40,6 @@ import { database } from '../database'
 import { sqlFacade, type SqlDb } from '../typedSql'
 import { now } from '../repo'
 import { prefRepository } from './PrefRepository'
-
-export interface PomodoroTask {
-  id: string
-  title: string
-  description?: string | undefined
-  completed: boolean
-  priority: number
-  /** 预估时长（毫秒）；UI 可换算成番茄数 */
-  estimateMs: number | null
-  projectId: string | null
-  createdAt: number
-  completedAt?: number
-}
-
-export interface PomodoroRecord {
-  id: string
-  taskId?: string | undefined
-  taskTitle?: string | undefined
-  projectId?: string | undefined
-  type: 'work' | 'shortBreak' | 'longBreak'
-  duration: number
-  completedAt: number
-  /** B60-25a：真实开始时刻（缺省退化为 completedAt，兼容旧调用方） */
-  startedAt?: number | undefined
-  date: string // YYYY-MM-DD
-}
-
-export interface PomodoroSettings {
-  workDuration: number
-  shortBreakDuration: number
-  longBreakDuration: number
-  longBreakInterval: number
-  soundEnabled: boolean
-  notificationEnabled: boolean
-  autoStartBreak: boolean
-  autoStartWork: boolean
-}
 
 const DEFAULT_SETTINGS: PomodoroSettings = {
   workDuration: 25,
@@ -100,19 +83,8 @@ interface RecordRow {
 }
 
 /** 某时间段内的番茄统计（getStatistics 返回结构的单个条目） */
-export interface PomodoroPeriodStats {
-  total: number
-  work: number
-  shortBreak: number
-  longBreak: number
-}
 
 /** getStatistics 返回结构 */
-export interface PomodoroStatistics {
-  today: PomodoroPeriodStats
-  week: PomodoroPeriodStats
-  month: PomodoroPeriodStats
-}
 
 export class PomodoroRepository {
   constructor(private readonly _db?: Database.Database) {}
@@ -908,41 +880,6 @@ export class PomodoroRepository {
       estimateUnderCount: deviationRow.under
     }
   }
-}
-
-export interface DailyTrendPoint {
-  date: string
-  workMinutes: number
-  shortBreakMinutes: number
-  longBreakMinutes: number
-  completedPomodoros: number
-  completedTasks: number
-}
-
-export interface ProjectDistributionPoint {
-  projectId: string | null
-  projectName: string
-  color: string
-  workMinutes: number
-  completedPomodoros: number
-}
-
-export interface HeatmapCell {
-  day: number
-  hour: number
-  date: string
-  workMinutes: number
-}
-
-export interface TaskCompletionStats {
-  total: number
-  completed: number
-  completionRate: number
-  completedPomodoros: number
-  avgPomodorosPerTask: number
-  avgEstimateDeviationMs: number
-  estimateOverCount: number
-  estimateUnderCount: number
 }
 
 /** YYYY-MM-DD helper */

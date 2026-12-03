@@ -1,7 +1,31 @@
 /**
  * IPC 契约 · AI 助手（2026-12-02 自 ipc-contract.ts 拆出，C3-6）
  */
-import type { AIChatMessage, AIChatSession, AIConfig, AIModelPreset, AppEntry, ArchiveInfo, AutomationTaskView, BrowserTab, DictionaryDefinition, FileSearchOptions, FrontmostContext, McpCallResult, McpOverview, McpServerPublic, McpServerView, McpToolCommand, MenuBarItem, PermissionId, PermissionState, PermissionStatus, ProcessInfo, TrashItem, WindowInfo, backupFullDb, calendarService, dataSyncStatus, getAliases, getAliasesForCommand, listCloudBackups, pullDataSync, pushDataSync, removeAlias, restoreFullDb, setAlias } from './contract-types'
+import type {
+  AIChatMessage,
+  AIChatSession,
+  AIConfig,
+  AIModelPreset,
+  AppEntry,
+  ArchiveInfo,
+  AutomationTaskView,
+  BrowserTab,
+  DictionaryDefinition,
+  FileSearchOptions,
+  FrontmostContext,
+  McpCallResult,
+  McpOverview,
+  McpServerPublic,
+  McpServerView,
+  McpToolCommand,
+  MenuBarItem,
+  PermissionId,
+  PermissionState,
+  PermissionStatus,
+  ProcessInfo,
+  TrashItem,
+  WindowInfo
+} from './contract-types'
 
 export interface AiIpc {
   // ─────────── AI 助手（ai:*）───────────
@@ -76,45 +100,137 @@ export interface AiIpc {
   'migration:factoryReset': { req: void; res: boolean }
   'cloudBackup:list': {
     req: void
-    res: Awaited<ReturnType<typeof listCloudBackups>>
+    res: {
+      ok: boolean
+      items?: Array<{ file: string; createdAt: number; size: number }>
+      configured?: boolean
+      error?: string
+    }
   }
   'cloudBackup:backup': {
     req: { password: string }
-    res: { ok: false; error: string } | Awaited<ReturnType<typeof backupFullDb>>
+    res: { ok: boolean; file?: string; error?: string }
   }
   'cloudBackup:restore': {
     req: { password: string; fileName?: string }
-    res: { ok: false; error: string } | Awaited<ReturnType<typeof restoreFullDb>>
+    res: { ok: boolean; error?: string }
   }
-  'syncdata:status': { req: void; res: ReturnType<typeof dataSyncStatus> }
-  'syncdata:push': { req: void; res: Awaited<ReturnType<typeof pushDataSync>> }
-  'syncdata:pull': { req: void; res: Awaited<ReturnType<typeof pullDataSync>> }
+  'syncdata:status': {
+    req: void
+    res: { lastAppliedAt: number; snapshots: number; configured: boolean }
+  }
+  'syncdata:push': {
+    req: void
+    res: { ok: boolean; decision?: 'pull' | 'push' | 'noop' | undefined; error?: string }
+  }
+  'syncdata:pull': {
+    req: void
+    res: {
+      ok: boolean
+      decision?: 'pull' | 'push' | 'noop' | undefined
+      applied?: number | undefined
+      snapshot?: string | undefined
+      conflicts?: number | undefined
+      error?: string | undefined
+    }
+  }
 
   // ─────────── 日历（calendar:*，返回形状全部从 CalendarService 派生）───────────
   'calendar:status': {
     req: void
-    res: { auth: Awaited<ReturnType<typeof calendarService.getNextEvent>>['auth'] }
+    res: {
+      auth: {
+        auth: 'authorized' | 'denied' | 'notDetermined' | 'unsupported'
+        next: {
+          title: string
+          startMs: number
+          endMs: number
+          isAllDay: boolean
+          meeting: {
+            url: string
+            provider:
+              | 'zoom'
+              | 'teams'
+              | 'meet'
+              | 'webex'
+              | 'facetime'
+              | 'whereby'
+              | 'jitsi'
+              | 'skype'
+              | 'generic'
+          } | null
+          id?: string | undefined
+        } | null
+      }['auth']
+    }
   }
   'calendar:requestAccess': {
     req: void
-    res: Awaited<ReturnType<typeof calendarService.requestAccess>>
+    res: { fired: boolean }
   }
-  'calendar:next': { req: void; res: Awaited<ReturnType<typeof calendarService.getNextEvent>> }
+  'calendar:next': {
+    req: void
+    res: {
+      auth: 'authorized' | 'denied' | 'notDetermined' | 'unsupported'
+      next: {
+        title: string
+        startMs: number
+        endMs: number
+        isAllDay: boolean
+        meeting: {
+          url: string
+          provider:
+            | 'zoom'
+            | 'teams'
+            | 'meet'
+            | 'webex'
+            | 'facetime'
+            | 'whereby'
+            | 'jitsi'
+            | 'skype'
+            | 'generic'
+        } | null
+        id?: string | undefined
+      } | null
+    }
+  }
   'calendar:createEvent': {
-    req: Parameters<typeof calendarService.createEvent>[0]
-    res: Awaited<ReturnType<typeof calendarService.createEvent>>
+    req: { title: string; startMs: number; endMs: number }
+    res: { ok: boolean; error?: string }
   }
   'calendar:updateEvent': {
-    req: Parameters<typeof calendarService.updateEvent>[0]
-    res: Awaited<ReturnType<typeof calendarService.updateEvent>>
+    req: { id: string; title: string; startMs: number; endMs: number }
+    res: { ok: boolean; error?: string }
   }
   'calendar:deleteEvent': {
     req: { id: string }
-    res: Awaited<ReturnType<typeof calendarService.deleteEvent>>
+    res: { ok: boolean; error?: string }
   }
   'calendar:schedule': {
     req: void
-    res: Awaited<ReturnType<typeof calendarService.getSchedule>>
+    res: {
+      auth: 'authorized' | 'denied' | 'notDetermined' | 'unsupported'
+      events: {
+        title: string
+        startMs: number
+        endMs: number
+        isAllDay: boolean
+        meeting: {
+          url: string
+          provider:
+            | 'zoom'
+            | 'teams'
+            | 'meet'
+            | 'webex'
+            | 'facetime'
+            | 'whereby'
+            | 'jitsi'
+            | 'skype'
+            | 'generic'
+        } | null
+        id?: string | undefined
+      }[]
+    }
   }
 
   // ─────────── 杂项小家族 ───────────
@@ -124,15 +240,15 @@ export interface AiIpc {
   'trash:delete': { req: { itemPath: string }; res: boolean }
   'trash:open': { req: void; res: boolean }
 
-  'alias:getAll': { req: void; res: ReturnType<typeof getAliases> }
-  'alias:get': { req: { commandKey: string }; res: ReturnType<typeof getAliasesForCommand> }
+  'alias:getAll': { req: void; res: Record<string, string[]> }
+  'alias:get': { req: { commandKey: string }; res: string[] }
   'alias:set': {
     req: { commandKey: string; alias: string }
-    res: ReturnType<typeof setAlias>
+    res: boolean
   }
   'alias:remove': {
     req: { commandKey: string; alias: string }
-    res: ReturnType<typeof removeAlias>
+    res: boolean
   }
 
   'search:history:get': { req: void; res: string[] }

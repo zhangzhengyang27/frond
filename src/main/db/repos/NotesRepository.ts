@@ -1,3 +1,5 @@
+import type { Note, NoteFilter, NoteFolder } from '../../../shared/wire/data'
+export type { Note, NoteFilter, NoteFolder } from '../../../shared/wire/data'
 /**
  * Frond · NotesRepository
  *
@@ -16,32 +18,6 @@ import type Database from 'better-sqlite3'
 import { database } from '../database'
 import { sqlFacade, type SqlDb } from '../typedSql'
 import { now, likeContains } from '../repo'
-
-export interface Note {
-  id: string
-  title: string
-  content: string
-  folderId: string | null
-  isPinned: boolean
-  isDeleted: boolean
-  createdAt: number
-  updatedAt: number
-}
-
-export interface NoteFolder {
-  id: string
-  name: string
-  position: number
-  createdAt: number
-  updatedAt: number
-}
-
-export interface NoteFilter {
-  folderId?: string | null
-  isPinned?: boolean
-  isDeleted?: boolean
-  search?: string
-}
 
 interface NoteRow {
   id: string

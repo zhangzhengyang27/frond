@@ -1,3 +1,5 @@
+import type { PersistedTimerState } from '../../../shared/wire/pomodoro'
+export type { PersistedTimerState } from '../../../shared/wire/pomodoro'
 /**
  * Frond · PomodoroTimerStateRepository
  *
@@ -18,18 +20,6 @@ const KEY_PREFIX = 'pomodoro_timer_state_'
 
 function key(projectId: string): string {
   return `${KEY_PREFIX}${projectId}`
-}
-
-export interface PersistedTimerState {
-  mode: 'work' | 'shortBreak' | 'longBreak'
-  status: 'idle' | 'paused' // 不存 running
-  timeLeft: number
-  currentTaskId: string | null
-  consecutiveCount: number
-  /** 最近一次更新的 epoch ms（用于排序最近活跃） */
-  updatedAt: number
-  /** Flowtime：本次专注累计秒数（可选，向后兼容） */
-  elapsed?: number
 }
 
 export class PomodoroTimerStateRepository {

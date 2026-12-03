@@ -25,26 +25,14 @@ import {
   type McpTool
 } from './protocol'
 import { log } from '../LogService'
+import type { McpCallResult, McpServerView, McpStatus } from '../../../shared/wire/mcp'
+export type { McpCallResult, McpServerView, McpStatus } from '../../../shared/wire/mcp'
 
 const HANDSHAKE_TIMEOUT_MS = 10_000
 const LIST_TIMEOUT_MS = 10_000
 const CALL_TIMEOUT_MS = 60_000
 /** stderr 只留尾巴给界面看，长跑的服务器不能把内存吃掉 */
 const STDERR_TAIL = 2000
-
-export type McpStatus = 'stopped' | 'connecting' | 'ready' | 'error'
-
-export interface McpServerView {
-  id: string
-  label: string
-  status: McpStatus
-  serverName?: string | undefined
-  protocolVersion?: string | undefined
-  tools: McpTool[]
-  /** 被剔除的非法工具数（界面要如实说「N 个已忽略」） */
-  skipped: number
-  error?: string | undefined
-}
 
 interface Pending {
   resolve: (msg: unknown) => void
@@ -275,12 +263,6 @@ export function stopAllServers(): void {
 }
 
 /** 一次 tools/call 的结果：文本 + 被忽略的非文本内容条数 + 失败原因（三态都在，不拿空文本冒充成功） */
-export type McpCallResult = {
-  ok: boolean
-  text: string
-  ignoredContent: number
-  error?: string | undefined
-}
 
 export async function callToolOnServer(
   id: string,

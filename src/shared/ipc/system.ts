@@ -1,11 +1,21 @@
 /**
  * IPC 契约 · 截图 OCR / 录制设置 / 系统 / 剪贴板 / 专注（2026-12-02 自 ipc-contract.ts 拆出，C3-6）
  */
-import type { ClipboardHistoryItem, FrondSystemInfo, HardwareInfo, NotificationOptions, NotificationType, clipboardHistory, focusShield, screenshotIndexService } from './contract-types'
+import type {
+  ClipboardHistoryItem,
+  FrondSystemInfo,
+  HardwareInfo,
+  NotificationOptions,
+  NotificationType
+} from './contract-types'
+import type { ClipboardItemKind } from '../wire/system'
 
 export interface SystemIpc {
   // ─────────── 截图库 OCR 索引（shotidx:*）与录制设置（recording-settings:*）───────────
-  'shotidx:status': { req: void; res: ReturnType<typeof screenshotIndexService.status> }
+  'shotidx:status': {
+    req: void
+    res: { total: number; pending: number; done: number; failed: number; scanning: boolean }
+  }
   'shotidx:scan': {
     req: void
     res: { success: true; added: number } | { success: false; error: string }
@@ -13,15 +23,26 @@ export interface SystemIpc {
   'shotidx:search': {
     /** 胶囊搜索框传来的都是未校验值，handler 内保留 typeof 守卫（渲染端可被攻陷） */
     req: { query?: string; ensure?: boolean }
-    res: { success: true; items: ReturnType<typeof screenshotIndexService.search> }
+    res: {
+      success: true
+      items: Array<{
+        filePath: string
+        fileName: string
+        fileSize: number
+        mtime: number
+        capturedAt: number
+        ocrStatus: 'pending' | 'done' | 'failed'
+        ocrText: string | null
+      }>
+    }
   }
   'shotidx:pastePath': {
     req: { filePath: string }
-    res: Awaited<ReturnType<typeof screenshotIndexService.pastePath>> | { ok: false; error: string }
+    res: { ok: boolean; error?: string } | { ok: false; error: string }
   }
   'shotidx:pasteLatest': {
     req: void
-    res: Awaited<ReturnType<typeof screenshotIndexService.pasteLatest>>
+    res: { ok: boolean; error?: string }
   }
 
   // ─────────── 系统信息 / 通知 / 剪贴板历史 / 悬浮窗 / 专注屏蔽 ───────────
@@ -68,7 +89,7 @@ export interface SystemIpc {
   /** P-3：置顶条目最小投影（空态建议；主进程内 filter+截断） */
   'cliphist:listPinned': {
     req: { limit?: number }
-    res: ReturnType<typeof clipboardHistory.listPinned>
+    res: Array<{ id: string; kind: ClipboardItemKind; title: string }>
   }
   /** B53-3a：主进程侧搜索（根搜索每击键）——最小投影，不整包发全文历史 */
   'cliphist:search': {
@@ -86,10 +107,10 @@ export interface SystemIpc {
   'cliphist:clear': { req: void; res: boolean }
   'cliphist:togglePin': { req: { id: string }; res: boolean }
   'cliphist:setKeywords': { req: { id: string; keywords: string[] }; res: boolean }
-  'cliphist:getEnabled': { req: void; res: ReturnType<typeof clipboardHistory.getEnabled> }
+  'cliphist:getEnabled': { req: void; res: { enabled: boolean; supported: boolean } }
   'cliphist:setEnabled': {
     req: { on: boolean }
-    res: ReturnType<typeof clipboardHistory.getEnabled>
+    res: { enabled: boolean; supported: boolean }
   }
   'cliphist:getBlockedApps': { req: void; res: string[] }
   'cliphist:setBlockedApps': { req: { apps: string[] }; res: string[] }
@@ -111,13 +132,41 @@ export interface SystemIpc {
   'floatingNote:hide': { req: void; res: boolean }
   'floatingNote:isVisible': { req: void; res: boolean }
 
-  'focus-shield:getConfig': { req: void; res: ReturnType<typeof focusShield.getConfig> }
+  'focus-shield:getConfig': {
+    req: void
+    res: {
+      enabled: boolean
+      apps: string[]
+      websites: string[]
+      mode: 'remind' | 'hide' | 'quit'
+      supported: boolean
+      websiteBlockSupported: boolean
+    }
+  }
   'focus-shield:setConfig': {
-    req: Parameters<typeof focusShield.setConfig>[0]
-    res: ReturnType<typeof focusShield.setConfig>
+    req: {
+      enabled?: boolean
+      apps?: string[]
+      websites?: string[]
+      mode?: 'remind' | 'hide' | 'quit'
+    }
+    res: {
+      enabled: boolean
+      apps: string[]
+      websites: string[]
+      mode: 'remind' | 'hide' | 'quit'
+      supported: boolean
+    }
   }
   'focus-shield:setActive': { req: { active: boolean }; res: boolean }
   'focus-shield:temporaryAllow': { req: void; res: boolean }
-  'focus-shield:currentState': { req: void; res: ReturnType<typeof focusShield.currentState> }
-
+  'focus-shield:currentState': {
+    req: void
+    res: {
+      appName: string
+      pattern: string
+      kind: 'app' | 'website'
+      url?: string | undefined
+    } | null
+  }
 }

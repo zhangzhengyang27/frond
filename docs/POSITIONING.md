@@ -16,17 +16,16 @@
 - 开源项目（GitHub 公开发布）
 - 多合一工具集（与 CleanShot / Bob / Ticky 同一象限，不替代 Raycast / Notion / Figma）
 
-## 已实现的核心能力（2026-09 更新）
+## 已实现的核心能力（2026-12 更新）
 
 > 以下能力已在代码中实际落地，定位文档据此同步更新。
 
 - ✅ **启动器**：Alt+Space 胶囊唤起（热唤起毫秒级，e2e 硬断言 <200ms，实测口径见 `docs/PERF_BASELINE.md`）、命令注册表（**现状是两套并行**：`shared/commands.ts` 静态清单 + `shared/commandRegistry.ts` 仅 3 个 provider，收敛见 `RAYCAST_PARITY_PLAN_V5.md` P-7）、⌘K 命令面板、25 个第一方内联页
-- ✅ **插件系统**：BrowserView 运行时 + 声明式 List 协议 + 偏好设置 + 网络代理 + 静态市场 v0 + 热重载开发模式 + 第三方开发者 CLI（`pnpm plugin init/pack/publish`，2026-10）
+- ✅ **插件系统**：BrowserView 运行时 + 声明式 List 协议 + 偏好设置 + 网络代理 + 插件中心（启停/更新/卸载）+ 热重载开发模式 + 第三方开发者 CLI（`pnpm plugin init/pack/publish`，2026-10）
 - ✅ **基础 AI**：OpenAI 兼容 Chat（用户自配 Key，baseUrl 可自定义）、流式响应、3 个预设命令（翻译/总结/改写）
-- ✅ **截图库索引**：对既有截图目录做 on-device OCR 并可按图内文字/日期搜索 +「粘贴最近截图」（`ScreenshotIndexService`）；**截图捕捉本体已按 Decision-008 下线**（迁移独立项目，migration 028），本产品不含捕捉
-- ⛔ **屏幕录制**：**已于 2026-10-05 整体移除**（用户终裁，migration 027/028），本产品不再含录制/剪辑
+- ✅ **截图与标注**：`electron-screenshots` 接管采集/标注（⌥⇧S），确定后落盘到截图库并触发 OCR 索引；截图库支持按图内文字/日期搜索 +「粘贴最近截图」。Intel (x64) 采集不可用（上游无预编译），截图库搜索不受影响
 - ✅ **番茄钟**：三模式 + 任务 + 多项目 + 统计 + 专注护盾（应用屏蔽）
-- ✅ **系统集成**：系统命令包（6 条）、窗口管理（12 动作）、Quicklinks（参数化）、剪贴板历史（持久化/回车粘贴/置顶）、片段文本扩展（触发词/动态占位符/富文本）、文件搜索（mac mdfind）
+- ✅ **系统集成**：系统命令包（6 条）、窗口管理（12 动作）、Quicklinks（参数化）、剪贴板历史（持久化/回车粘贴/置顶）、片段文本扩展（触发词/动态占位符/富文本）、文件搜索（FTS5 增量索引，未就绪回退 mdfind / PowerShell）
 - ✅ **快捷键体系**：主热键可配置、命令级全局热键、两段式直达
 
 ## 不做的事（1.0 范围内）
@@ -68,3 +67,4 @@
 | 2026-09-20 | 推翻"不做 AI 平台化"与"不做账号/云同步"→ P-4/P-5 立项；**多语言维持不做（唯一维持项）**；新增"不跑未改动 Raycast 商店扩展"；「本地优先」重述为「本地优先 + 可选端到端加密同步」；修三处与代码不符的自述（截图捕捉已下线、命令注册表实为两套、自定义主题已落地一半） | Decision-011 + 全仓差距盘点（docs/RAYCAST_PARITY_PLAN_V5.md §0） |
 | 2026-09-23 | **项目改名 Leaf → Frond**（包名 / productName / appId / `frond://` 深链 / 插件命名空间 `com.frond.*` / `--frond-*` 全量跟着改，盘上旧数据由 `brandMigration` + migration 031 搬迁） | 旧名被占：npm `leaf` 是活跃的 WebGPU 3D 库、Mac App Store 有《Leaf - RSS 新闻阅读器》，公开后搜不到；Frond = 羽状复叶，一根叶轴排一列小叶 = 一条胶囊排一列命令，原有「叶/生长」叙事不用重写。查重实况见 8ba2116 与 HANDOFF §12 |
 | 2026-10-08 | 新增「商业化声明」（免费开源核心 + 仅可选托管服务可能收费 + 生态不抽成）；修正三处与代码不符的自述（屏幕录制已于 2026-10-05 整体移除、内联页 21→25、热唤起数字对齐 PERF_BASELINE 口径） | 差距分析报告 3.5 拍板（docs/GAP_ANALYSIS_2026-10-07.md）+ README 现实对齐的延续 |
+| 2026-12-03 | 截图能力从「捕捉已下线」改回「electron-screenshots 采集/标注在役」；文件搜索补 FTS5 索引事实；插件市场 UI 改述为插件中心；移除已下线的屏幕录制条目 | N7 文档逐篇复核（对照 `modules/screenshot.ts`、`modules/fileSearch.ts`、`PluginsCenterView.vue`） |

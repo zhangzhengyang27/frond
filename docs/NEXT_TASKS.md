@@ -124,7 +124,7 @@
 
 ### P2 · 工程债（可选，按收益排）
 
-- **N7 文档逐篇复核 → 剩余两篇已完成（2026-12-03）**：
+- **N7 文档逐篇复核（进行中）**：
   - `PLUGIN_DEVELOPMENT.md`：对着 `src/preload/index.ts` 的 devPlugins* / marketUpdate /
     onDevPluginsChanged 绑定、`launcher:devPlugins:*` 通道、市场索引字段与 sha256 口径抽核，
     结论一致；修掉重复的 `## 6` 标题（修订记录改为 `## 8`）。
@@ -134,8 +134,12 @@
     改成按 `MAC_CSC_LINK` 是否为空自动切换；② CI 的 preflight step 原来只透传 `GH_TOKEN`，
     看不到签名 secret，现在四个签名/公证变量一并透传（否则那条 warning 永远不会消失）。
     `docs/README` 的新鲜度表已把这两篇从 `待核` 改成 `2026-12-03`。
-  - 仍未核：`POSITIONING.md` / `ROUTING.md` / `MIGRATIONS.md` / `COMPONENTS.md` /
-    `DESIGN_TOKENS.md` / `THEME_AND_VOICE.md` / `SIGNING_MAC.md` 等（表里保持 `待核`）。
+  - 2026-12-03 本轮：`COMPONENTS.md` 按实际 `components/ui` 的 U 前缀组件重写（旧 L 前缀稿
+    从未落地）；`POSITIONING.md` 修正截图能力「已下线」、文件搜索只写 mdfind、插件市场
+    UI 三处过期事实；`ROUTING.md` 补 `/plugins-center`、修正 `/launcher` 重定向与
+    三入口页（旧文误写四入口，含已删的 `screenshot.html`）。
+  - 仍未核：`MIGRATIONS.md`（文中仍按 30 个迁移写，现为 035）/ `DESIGN_TOKENS.md` /
+    `THEME_AND_VOICE.md` / `SIGNING_MAC.md`（表里保持 `待核`）。
 - **N10 覆盖率主基线**：本轮只有 Windows 读数（见 §0）。macOS 是出货平台，需在真机
   `pnpm test:coverage` 复跑一次，把 macOS 的四个百分比写进 §0 和 dossier（注明平台与日期）。
 - **N11 e2e 全量在 Windows 的平台红（已完成并清零，2026-12-03）**：41 个 spec，
@@ -164,7 +168,7 @@ corepack enable
 pnpm config set registry https://registry.npmmirror.com
 export ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/   # Windows: $env:ELECTRON_MIRROR=...
 pnpm install          # 国内网络建议直接配镜像；Electron postinstall 走上面那个 mirror
-pnpm test             # 226 文件 / 1532 通过（Windows）
+pnpm test             # 226 文件 / 1535 通过（Windows）
 pnpm build
 pnpm dev
 ```
@@ -176,12 +180,14 @@ pnpm dev
 - **Electron 下载**：`ELECTRON_MIRROR` 不配时 postinstall 会从 GitHub Releases 拉，
   国内网络常见 `ECONNRESET`；配了镜像后 `node node_modules/electron/install.js` 可单独补下载。
   若 install 在 postinstall 阶段失败，包其实已就位，补完二进制再跑一次 `pnpm install` 即可收尾。
-- **macOS 授权**：辅助功能（全局热键 / 划词捕获 / 文本扩展）、屏幕录制（AI 前台上下文）。
+- **macOS 授权**：辅助功能（全局热键 / 划词捕获 / 文本扩展）、屏幕录制（截图采集与 AI 前台上下文）。
   换机后 bundle id 相同也会重新出现待授权提示。
-- **测试坑**：`mcp.tools` 测试依赖 PATH 里的 `node`——`process.execPath` 路径含空格会被
-  `sanitizeMcpServers` 拒绝；`pluginManifestAudit` 会过滤 `.DS_Store`。
-- **e2e**：`pnpm test:e2e:smoke` 的 12 条是当前可用基线；全量 e2e 有已知平台红
-  （macOS 专属路径在 Windows 上不成立），不要把已知红当回归。
+- **测试坑**：`mcp.tools` 测试依赖 PATH 里的 `node`；`sanitizeMcpServers` 已支持含空格但真实存在的
+  可执行文件路径（N11，`existsSync` + `statSync().isFile()`），`node fixture.js` 整串仍会被拒；
+  `pluginManifestAudit` 会过滤 `.DS_Store`。
+- **e2e**：`pnpm test:e2e:smoke` 的 12 条是快速门禁；全量 126 条 Windows 实测
+  **118 passed / 0 failed / 8 skipped**（8 条为显式 macOS 专属路径），已知红已清零，
+  账见 `docs/E2E_WINDOWS.md`。
 
 ## 4. 不要做
 

@@ -10,7 +10,7 @@
 > `src/main/index.ts` · `src/shared/modules.ts` · `src/shared/commands.ts` ·
 > `src/renderer/src/constants/modules.ts` · `src/renderer/src/utils/commandRunner.ts` ·
 > `src/renderer/src/composables/useAppMenu.ts` · `src/renderer/src/composables/useModuleShortcuts.ts` ·
-> `electron.vite.config.ts` · `src/renderer/{index,launcher,shield,screenshot}.html` ·
+> `electron.vite.config.ts` · `src/renderer/{index,launcher,shield}.html` ·
 > `src/renderer/src/{main,launcher-entry,shield-entry}.ts`
 >
 > **分工**：信息架构的唯一真理源是 `docs/IA_V2.md`——它在 `IA_V2.md:4` 与 `IA_V2.md:66` 两处把
@@ -40,9 +40,9 @@
 
 | 值 | 语义（注释原文位置） | 运行时消费点 | 现表中的路由 | 怎么被加载 |
 | --- | --- | --- | --- | --- |
-| `shell` | 主窗口页面，`AppShell` 包裹；导航可见性由 `MODULES` 决定（`router/index.ts:9-10`） | `App.vue:31-33` 判定显壳；`App.vue:54-56` 判定 app 级单例只装主窗 | `/`、`/migration`、`/about`、`/launcher`（`router/index.ts:60-157`） | 主窗口 `createAppWindow()`（`main/index.ts:483` → `windows.ts:31`） |
-| `overlay` | 主窗口内的沉浸式覆盖层，无壳（`router/index.ts:11`） | 同上（`App.vue:32` 的 `!== 'shell'` 分支） | `/settings`（`router/index.ts:71`）、`/screenRecorder` 全部子页（B59a：meta 挂父级，子路由继承）、`/snippets`、`/pomodoro`（B59：重型工作模块全出血，壳顶栏是噪音） | 同一主窗口进程内导航 |
-| `floating` | 主进程创建的独立悬浮窗，以 hash 直接加载（`router/index.ts:12-13`） | **无**（见下方警示） | `/mini-timer`（`:108`）、`/floating-note`（`:115`）、`/screenshot/pin`（`:122`） | 独立 `BrowserWindow` + `index.html` 带 hash |
+| `shell` | 主窗口页面，`AppShell` 包裹；导航可见性由 `MODULES` 决定（`router/index.ts:9-10`） | `App.vue:31-33` 判定显壳；`App.vue:54-56` 判定 app 级单例只装主窗 | `/`（重定向 `/settings`）、`/migration`、`/about`；`/launcher`、`/fastSearch` 为旧链接重定向 | 主窗口 `createAppWindow()`（`main/index.ts` → `windows.ts`） |
+| `overlay` | 主窗口内的沉浸式覆盖层，无壳（`router/index.ts:11`） | 同上（`App.vue:32` 的 `!== 'shell'` 分支） | `/settings`、`/plugins-center`、`/snippets`、`/pomodoro`（B59：重型工作模块全出血，壳顶栏是噪音） | 同一主窗口进程内导航 |
+| `floating` | 主进程创建的独立悬浮窗，以 hash 直接加载（`router/index.ts:12-13`） | **无**（见下方警示） | `/mini-timer`、`/floating-note` | 独立 `BrowserWindow` + `index.html` 带 hash |
 | `capsule` | 启动台胶囊窗：独立入口 `launcher.html`，**无对应路由**，列出仅为语义完整（`router/index.ts:14`） | **无** | 无 | `launcher/window.ts:55-61` |
 
 **代码可证实的一条警示**：全仓 `meta.window` 只有 `App.vue:32` 与 `App.vue:56` 两个读取点，
@@ -101,9 +101,9 @@
 
 ---
 
-## 4. 四个渲染端入口页
+## 4. 三个渲染端入口页
 
-入口清单的唯一真理源是 `electron.vite.config.ts:86-91`（注释 `:83-85` 逐个点名四页用途）。
+入口清单的唯一真理源是 `electron.vite.config.ts:86-91`（注释 `:83-85` 逐个点名用途）。
 
 | 入口页 | rollup input（行） | 谁加载它 | dev / prod 两条路 | 有路由表？ |
 | --- | --- | --- | --- | --- |
@@ -236,7 +236,9 @@
 1. `floating` / `capsule` 两个枚举值无运行时消费点（§1 表）——是否有计划让它们真正驱动分派：未证实。
 2. `App.vue:27` 仍把「截图捕获」列为 overlay 举例。2026-09-23 之后截图覆盖层已不在本仓（上游 `electron-screenshots` 自带页面，不经过 Vue Router），这句例子已过时；无代码按该说法分支，留作下轮清理。
 3. 坑 3 的引导期浮窗路径未实跑复现：未证实。
-4. `router/index.ts:12-13` 的注释只举了 `/mini-timer` 一例，另两个 floating 窗（`/floating-note`、`/screenshot/pin`）未写进该注释——注释落后于表，语义无冲突。
+4. `router/index.ts:12-13` 的注释只举了 `/mini-timer` 一例，另一个 floating 窗
+   `/floating-note` 未写进该注释——注释落后于表，语义无冲突（`/screenshot/pin` 已在
+   2026-09-23 随贴图功能整体撤销，见 §5）。
 5. `IA_V2.md:126` 指向 `RAYCAST_GAP_ANALYSIS.md` / `RAYCAST_PARITY_PLAN.md`，仓内实名为
    `RAYCAST_GAP_ANALYSIS_V4.md` / `RAYCAST_PARITY_PLAN_V5.md`（悬空链接；`HANDOFF.md:698` 记了「扫全仓 md
    的非 http 链接指向不存在文件，本次共 10 条悬空」）——非路由事实，仅记一句。

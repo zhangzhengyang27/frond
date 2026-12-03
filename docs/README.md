@@ -14,7 +14,7 @@
 
 | 文档 | 内容 | 最后核对 |
 | --- | --- | --- |
-| [POSITIONING.md](./POSITIONING.md) | 一句话定位、调性、不做的事、定位变更记录 | 待核 |
+| [POSITIONING.md](./POSITIONING.md) | 一句话定位、调性、不做的事、定位变更记录 | 2026-12-03（截图/文件搜索/插件中心事实对齐） |
 | [ROADMAP.md](./ROADMAP.md) | 战略决策记录（AI / 生态 / 跨平台 / 文档）与里程碑 | 2026-12-03（版本行 / 决策追加） |
 | [RELEASE.md](./RELEASE.md) | 发布清单：一次性配置、每次发版流程、secrets | 2026-12-03（与 ci/release workflow 对照；修签名自动切换与 preflight 透传） |
 | [NEXT_TASKS.md](./NEXT_TASKS.md) | 剩余任务与换机交接（2026-12-03 基线） | 2026-12-03 |
@@ -26,11 +26,11 @@
 | 文档 | 内容 | 最后核对 |
 | --- | --- | --- |
 | [IA_V2.md](./IA_V2.md) | 信息架构「门 + 家」模型（唯一真理源） | 2026-12-03（侧边栏 / ⌘ 数字与 `modules.ts` 对齐） |
-| [ROUTING.md](./ROUTING.md) | 路由约定 | 待核 |
+| [ROUTING.md](./ROUTING.md) | 路由约定 | 2026-12-03（路由表 / 入口页抽核；`/launcher` 重定向、`/plugins-center` 补入） |
 | [SHORTCUTS.md](./SHORTCUTS.md) | 快捷键体系 | 2026-12-03（删录屏段、模块跳转改 ⌘1/⌘3） |
 | [DB_SCHEMA.md](./DB_SCHEMA.md) | SQLite 表结构与前缀规则 | 2026-12-03（`rec_` 表历史调用方注明；登记 035 `launcher_link_previews`） |
 | [MIGRATIONS.md](./MIGRATIONS.md) | 数据迁移机制（schema + data migration） | 待核 |
-| [COMPONENTS.md](./COMPONENTS.md) | 组件规范 | 待核 |
+| [COMPONENTS.md](./COMPONENTS.md) | 组件规范 | 2026-12-03（按 `components/ui` 的 U 前缀组件重写；旧 L 前缀稿作废） |
 | [DESIGN_TOKENS.md](./DESIGN_TOKENS.md) | 设计 token | 待核 |
 | [THEME_AND_VOICE.md](./THEME_AND_VOICE.md) | 主题与文案语调 | 待核 |
 | [DECISIONS.md](./DECISIONS.md) | ADR-lite 决策记录（持续追加） | 2026-12-03（去重 + 追加收口批） |

@@ -24,7 +24,7 @@
       <UEmpty
         v-else-if="plugins.length === 0"
         title="还没有安装插件"
-        description="去「设置 → 启动器」从市场安装，或从本地文件夹导入"
+        description="从本地文件夹导入（设置 → 启动器 → 从文件夹导入）"
       />
       <UEmpty
         v-else-if="filtered.length === 0"

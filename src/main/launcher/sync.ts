@@ -13,17 +13,8 @@ import type { WebDAVClient } from 'webdav'
 
 const SYNC_PREF_KEY = 'launcher.sync'
 
-export interface SyncConfig {
-  url: string
-  username: string
-  password: string
-  /** 远端目录（不含文件名），默认 /frond-launcher */
-  remoteDir: string
-  /** 仅回传方向：本机是否存有口令（此时 password 恒为 ''，脱敏回传） */
-  hasPassword?: boolean
-  /** 仅写入方向：true = 显式清除已存口令（与「留空保持原值」区分开） */
-  clearPassword?: boolean
-}
+import type { SyncConfig } from '../../shared/wire/launcher'
+export type { SyncConfig } from '../../shared/wire/launcher'
 
 const REMOTE_FILE = 'launcher-backup.json'
 

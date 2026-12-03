@@ -28,7 +28,7 @@ const SHARED_DIR = join(REPO_ROOT, 'src/shared')
 
 /** 棘轮基线（2026-09-24 实测；2026-12-02 契约拆分为 ipc/contract-types.ts）。**只许往下调**，不许往上加。 */
 const BASELINE_VIOLATING_FILES = ['ipc/contract-types.ts']
-const BASELINE_IMPORT_COUNT = 29
+const BASELINE_IMPORT_COUNT = 27
 
 function walkTs(dir: string, out: string[] = []): string[] {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

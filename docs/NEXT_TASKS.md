@@ -99,7 +99,7 @@
         `useLinkPreview` 带竞态守卫（快速换行时旧响应作废）。
         证据：`linkPreview.test.ts`（shared 13 条 / composable 4 条）全绿，全量 226 文件
         1532 通过，`launcher` + `a11y` e2e 6/6（Windows 实跑）。
-- **N6 分层债专项（第一批已还，51 → 29）**：`src/shared` → `src/main` 仍有 29 条类型依赖，
+- **N6 分层债专项（已还两批，51 → 27）**：`src/shared` → `src/main` 仍有 27 条类型依赖，
   全部在 `src/shared/ipc/contract-types.ts`。做法是「线格式类型独立定义在 `src/shared/wire/`，
   main 反向 import 再 re-export，旧导入路径不变」：
   - 已建 `wire/plugins.ts`（插件/市场/热键/权限/MainAction）、`wire/system.ts`
@@ -110,7 +110,7 @@
     NotificationService / system / SystemInfoService / ClipboardHistoryService / TrashService /
     SnippetTransferService / BrowserTabsService / DictionaryService / WindowSwitcherService /
     applications / fileSearch / legacyArchive），均为「import + 原路导出」，调用方无感。
-  - `sharedLayering.test.ts` 基线同步下调到 29（只许再降）。
+  - 第二批：`probeGlobalKeys` / `dispatchMainAction` 的 `ReturnType` 改成显式结果类型，`SyncConfig` 迁到 `wire/launcher.ts`；基线 29 → 27。
   - 剩余：Pomodoro 集群、MCP、market/devPlugins 函数类型、runtime 函数、data stores 与 filters、
     reminder/notes/snippet/calendar 服务、cloudBackup/dataSync、focusShield、screenshot、
     fileIndex、scriptCommands、sync、AliasService、process/menuBar 等。

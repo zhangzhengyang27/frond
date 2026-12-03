@@ -1,8 +1,9 @@
 /**
  * IPC 契约 · 启动器 / 插件面 / 文件索引（2026-12-02 自 ipc-contract.ts 拆出，C3-6）
  */
-import type { AutomationTaskView, CommandHotkeySpec, DevPluginInfo, ExpansionConfig, HotkeyConfig, HotkeyConflicts, HyperKeyConfig, InstalledPlugin, MainAction, MarketItem, PluginCtx, PluginSearchItemStored, PluginStateSnapshot, Quicklink, SyncConfig, SyncRunResult, addDevPlugin, clearDeclaredList, computePluginUpdates, dispatchMainAction, fileIndex, getPluginPreference, installFromMarket, listPluginPreferences, listScriptCommands, marketIndexInfo, probeGlobalKeys, proxyPluginFetch, refreshRemoteIndex, reloadDevPlugin, runPluginCallback, runScriptCommand, setDeclaredList, setDeclaredView, setDevAutoReload, setPluginPreference, submitPluginFormValues, testConnection } from './contract-types'
+import type { AutomationTaskView, CommandHotkeySpec, DevPluginInfo, ExpansionConfig, HotkeyConfig, HotkeyConflicts, HyperKeyConfig, InstalledPlugin, MainAction, MarketItem, PluginCtx, PluginSearchItemStored, PluginStateSnapshot, Quicklink, SyncConfig, SyncRunResult, addDevPlugin, clearDeclaredList, computePluginUpdates, fileIndex, getPluginPreference, installFromMarket, listPluginPreferences, listScriptCommands, marketIndexInfo, proxyPluginFetch, refreshRemoteIndex, reloadDevPlugin, runPluginCallback, runScriptCommand, setDeclaredList, setDeclaredView, setDevAutoReload, setPluginPreference, submitPluginFormValues, testConnection } from './contract-types'
 import type { LinkPreview } from '../linkPreview'
+import type { ActionResult } from '../wire/plugins'
 
 export interface LauncherIpc {
   // ─────────── 启动器（launcher:* / plugapi:* / fileIndex:* / action:invoke）───────────
@@ -145,7 +146,7 @@ export interface LauncherIpc {
   'action:invoke': {
     /** 主进程仍按未信任输入校验（createDispatchMainAction 逐字段判型），这里声明的是调用方该发的形状 */
     req: { action: MainAction }
-    res: Awaited<ReturnType<typeof dispatchMainAction>>
+    res: ActionResult
   }
   'launcher:pluginSearchItems:list': { req: void; res: PluginSearchItemStored[] }
   'fileIndex:status': { req: void; res: ReturnType<typeof fileIndex.getStatus> }
@@ -166,7 +167,7 @@ export interface LauncherIpc {
   }
   'launcher:expansion:probe': {
     req: void
-    res: Awaited<ReturnType<typeof probeGlobalKeys>> & { hookAvailable: boolean }
+    res: { received: boolean; timeoutMs: number; hookAvailable: boolean }
   }
   'launcher:getPreference': {
     req: { pluginId: string; name: string }

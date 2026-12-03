@@ -80,9 +80,7 @@ export type { addDevPlugin, setDevAutoReload, reloadDevPlugin } from '../../main
 export type { HyperKeyConfig } from '../wire/plugins'
 export type { HotkeyConfig, HotkeyConflicts, CommandHotkeySpec } from '../wire/plugins'
 export type { ExpansionConfig } from '../wire/plugins'
-export type { probeGlobalKeys } from '../../main/modules/globalKeys'
 export type { PluginSearchItemStored } from '../wire/plugins'
-export type { dispatchMainAction } from '../../main/launcher/actionHandlers'
 export type { ActionResult, MainAction } from '../wire/plugins'
 export type {
   getPluginPreference,
@@ -101,7 +99,8 @@ export type {
   listScriptCommands,
   runScriptCommand
 } from '../../main/modules/scriptCommands'
-export type { SyncConfig, testConnection } from '../../main/launcher/sync'
+export type { SyncConfig } from '../wire/launcher'
+export type { testConnection } from '../../main/launcher/sync'
 export type { TagDataStore } from '../../main/stores/TagDataStore'
 export type { reminderService } from '../../main/services/ReminderService'
 export type { ReminderFilter } from '../../main/db/repos/ReminderRepository'

@@ -7,7 +7,7 @@
 > **本文的事实来源**（逐行读过）：`electron-builder.yml` · `.github/workflows/release.yml` ·
 > `docs/RELEASE.md` · `scripts/lib/releasePreflight.mjs` · `scripts/release-preflight.mjs` ·
 > `package.json` · `pnpm-lock.yaml` · `.gitignore` · `src/renderer/*.html`（CSP）·
-> 以及 `build/entitlements.mac.plist`——**该文件在仓库中不存在**（见 §5.1）。
+> 以及 `build/entitlements.mac.plist` / `build/entitlements.mac.inherit.plist`（2026-12-03 已存在）。
 >
 > **状态口径（重要）**：本项目**当前没有 Apple 开发者证书**。本文写成「证书一到，按这几步补完」的
 > 操作文档，**不是**已完成流程的记录。判据沿用 `RELEASE.md:6-7`（「只差证书」那一格）与
@@ -17,6 +17,11 @@
 > 【码】仓库代码/配置可证实（给 `文件:行号`）｜【本机】2026-09-23 本机实测（只跑只读命令，
 > **未执行任何 `codesign` / `notarytool` / 构建**）｜【未跑】需要证书或联网，本机一次都没跑过，
 > **不得当作已验证**。
+>
+> **2026-12-03 复核**：`build/` 资产已齐（`entitlements.mac.plist`、`entitlements.mac.inherit.plist`、
+> `icon.icns`、`icon.png`）；`package.json` 已有 `release:preflight`，CI 也加了 `--strict` step；
+> SHA256SUMS / `latest-mac.yml` 已纳入发布上传；publish 目标已从占位换成真仓库。**仍然没有
+> Apple 证书**，签名/公证两格与 §6/§7 依旧【未跑】。
 
 ---
 
@@ -26,18 +31,19 @@
 | --- | --- | --- | --- |
 | 构建产物链路 | 通：`electron-vite build` → `electron-builder --mac --publish=never` | `release.yml:71-72`、`release.yml:91`（`--publish=never` 的理由在 `:92-93`） | 【码】 |
 | 产物目录 | 统一到 `out/make` | `electron-builder.yml:5-7`（注释明写「与 release.yml 的 artifact 路径保持一致」）；CI glob `release.yml:32-37` | 【码】 |
-| `out/make` 实体 | 本机**不存在** | 本轮禁跑构建，`ls out/make` → `No such file or directory` | 【本机】 |
-| 代码签名 | **未做**（无 `CSC_LINK`） | `releasePreflight.mjs:63,65-68` 判「未签名」为 warning；`electron-builder.yml:72-75` 只写了证书怎么给，没给 | 【码】+【未跑】 |
-| 公证 | **未做**（缺三个 APPLE_* ） | `releasePreflight.mjs:64,69-70`；`electron-builder.yml:62-69` 把 `notarize: true` 打开了，但注释 `:64-67` 点明需要注入 env | 【码】+【未跑】 |
-| entitlements 文件 | **缺失**（`build/` 整个目录都不在） | `electron-builder.yml:55` 指着 `build/entitlements.mac.plist`；`ls build` 与 `find . -name 'entitlements*'` 均无命中 | 【本机】 |
-| 分发 | GitHub Release，只上传 `.dmg` / `.zip` | `release.yml:141-152`（`files` 在 `:148-150`） | 【码】 |
-| 自动更新目标 | 仍是占位 `frond-app/frond-desktop` | `electron-builder.yml:93-97`；`releasePreflight.mjs:15-16,51-55` 判 blocking | 【码】 |
+| `out/make` 实体 | Windows 本机**不存在** | 2026-12-03 查 `Test-Path out/make` 为 false；未在 Windows 打 mac 包 | 【本机】 |
+| 代码签名 | **未做**（无 `CSC_LINK`） | `releasePreflight.mjs:63,65-68` 判「未签名」为 warning；`electron-builder.yml:100-103` 只写了证书怎么给，没给 | 【码】+【未跑】 |
+| 公证 | **未做**（缺三个 APPLE_* ） | `releasePreflight.mjs:64,69-70`；`electron-builder.yml:92-99` 把 `notarize: true` 打开了，但注释 `:94-96` 点明需要注入 env | 【码】+【未跑】 |
+| entitlements 文件 | **已具备**：`build/entitlements.mac.plist`（主 app）与 `build/entitlements.mac.inherit.plist`（helper）；`build/icon.icns` / `icon.png` 也在 | `electron-builder.yml:81,83`；2026-12-03 `Get-ChildItem build` | 【码】 |
+| 分发 | GitHub Release，上传 `.dmg` / `.zip` / `latest-mac.yml` / `SHA256SUMS` | `release.yml:176-205` | 【码】 |
+| 自动更新目标 | **已配置真仓库** `zhangzhengyang27/frond`（不再是占位） | `electron-builder.yml` 的 `publish` 段 | 【码】 |
 
-**本机实跑一次自检（只读，不改任何产物）**：`node scripts/release-preflight.mjs` →
-「发布目标：frond-app/frond-desktop 版本：0.1.0」+ 两条 blocking（占位目标、无 `GH_TOKEN`）+
-一条 warning「未签名（没配 CSC_LINK）」，exit 0。 【本机】
+**本机实跑一次自检（2026-12-03，只读）**：`pnpm run release:preflight` →
+「发布目标：zhangzhengyang27/frond　版本：0.3.0　资产：5/5」，唯一 blocking 是本机没有
+`GH_TOKEN`（产物传不上 Release）；Windows 上不触发 macOS 签名 warning。 【本机】
 
-> 这条读数是本文的基准状态：**签名/公证确实只是缺凭据，但「只差证书」这句话有 5 处口径对不上，见 §8。**
+> 这条读数是本文的基准状态：**签名/公证确实只缺凭据**；2026-09-23 记的 5 处口径问题已在
+> 2026-12-03 复核中全部关闭（§8）。
 
 ---
 
@@ -45,16 +51,16 @@
 
 | # | GitHub Secret 名 | 说明（`RELEASE.md` 原文口径） | 在 CI 里映射到哪个 env | 证据 |
 | --- | --- | --- | --- | --- |
-| 1 | `APPLE_ID` | Apple ID 邮箱 | `APPLE_ID` | `release.yml:83` |
-| 2 | `APPLE_APP_SPECIFIC_PASSWORD` | appleid.apple.com → App-Specific Passwords | `APPLE_APP_SPECIFIC_PASSWORD` | `release.yml:84` |
-| 3 | `APPLE_TEAM_ID` | 10 位 Team ID | `APPLE_TEAM_ID` | `release.yml:85` |
-| 4 | `MAC_CSC_LINK` | Developer ID Application 证书 .p12（base64） | **`CSC_LINK`** | `release.yml:89` |
-| 5 | `MAC_CSC_KEY_PASSWORD` | .p12 导出密码 | **`CSC_KEY_PASSWORD`** | `release.yml:90` |
+| 1 | `APPLE_ID` | Apple ID 邮箱 | `APPLE_ID` | `release.yml:112` |
+| 2 | `APPLE_APP_SPECIFIC_PASSWORD` | appleid.apple.com → App-Specific Passwords | `APPLE_APP_SPECIFIC_PASSWORD` | `release.yml:113` |
+| 3 | `APPLE_TEAM_ID` | 10 位 Team ID | `APPLE_TEAM_ID` | `release.yml:114` |
+| 4 | `MAC_CSC_LINK` | Developer ID Application 证书 .p12（base64） | **`CSC_LINK`** | `release.yml:118` |
+| 5 | `MAC_CSC_KEY_PASSWORD` | .p12 导出密码 | **`CSC_KEY_PASSWORD`** | `release.yml:119` |
 
 三条易错点：
 
 1. **secret 名 ≠ env 名**：mac 的证书两项在仓库里叫 `MAC_CSC_LINK` / `MAC_CSC_KEY_PASSWORD`，
-   经 `release.yml:89-90` 改名喂给 electron-builder 认的 `CSC_LINK` / `CSC_KEY_PASSWORD`。
+   经 `release.yml:118-119` 改名喂给 electron-builder 认的 `CSC_LINK` / `CSC_KEY_PASSWORD`。
    配 secret 时写反 = 静默未签名（`releasePreflight.mjs:63` 只看 `CSC_LINK`）。 【码】
 2. 判定用的是 `CSC_LINK` + `APPLE_ID` + `APPLE_TEAM_ID` + `APPLE_APP_SPECIFIC_PASSWORD`
    四个 env 名字（`releasePreflight.mjs:32,63-64,80`），**不看** GitHub secret 名。 【码】
@@ -80,13 +86,13 @@
 | 步 | 动作 | 现在为什么卡 / 依据 | 标记 |
 | --- | --- | --- | --- |
 | 0 | 先跑 `node scripts/release-preflight.mjs` 记基准读数 | 文档写的 `pnpm run release:preflight` 目前**跑不起来**（§8-1） | 【本机】 |
-| 1 | 建 `build/entitlements.mac.plist`，内容按 §5.3 清单 | `electron-builder.yml:55` 指着它而文件不存在；`directories.buildResources: build`（`:4`）意味着整个 build 资源目录都缺（图标同理，见 §8 附注） | 【未跑】（electron-builder 对缺失路径是报错还是回落内置默认，本机未验——未证实） |
-| 2 | 配 §2 的五项 secrets；确认 workflow 无需改动 | `RELEASE.md:62-63` 与 `release.yml:78-93` 的 env 块已把五个名字透传完 | 【码】 |
-| 3 | 本地签名构建：`CSC_LINK=… CSC_KEY_PASSWORD=… pnpm build:mac` | 脚本链 `package.json:32` = `pnpm run build && electron-builder --mac`；`build` 内含 `typecheck`（`:22`） | 【未跑】 |
-| 4 | 公证：走 §6 手工链（**先手工跑通**，再依赖 CI 自动） | `electron-builder.yml:69` `notarize: true` 让 CI 在构建内自动提交 | 【未跑】 |
-| 5 | 验签与钉票校验：§7 | `gatekeeperAssess: false`（`:71`）→ 构建不会自己评估 | 【未跑】 |
-| 6 | 打 tag 走 CI 出签名产物 | `RELEASE.md:65-79`（tag 与 `package.json` 版本必须一致，守卫在 `release.yml:51-58`） | 【未跑】 |
-| 7 | 与签名无关但同属「能发」：把 publish 占位换成真仓库，并同步 `dev-app-update.yml` 与 `AutoUpdateService.ts` 头注释 | `RELEASE.md:40-44`；占位在 `electron-builder.yml:93-97` | 【码】 |
+| 1 | 核对 `build/entitlements.mac.plist` 与 `build/entitlements.mac.inherit.plist` 是否覆盖当前能力（文件已存在，见 §5.3） | `electron-builder.yml:81,83` 均已指向真实文件；`build/` 还有 `icon.icns` / `icon.png` | 【码】 |
+| 2 | 配 §2 的五项 secrets；workflow 的 env 块已透传完，无需再改 | `RELEASE.md:62-63` 与 `release.yml:74-82,103-119` | 【码】 |
+| 3 | 本地签名构建：`CSC_LINK=… CSC_KEY_PASSWORD=… pnpm build:mac` | 脚本链 `package.json:33` = `pnpm run build && electron-builder --mac`；`build` 内含 `typecheck`（`:23`） | 【未跑】 |
+| 4 | 公证：走 §6 手工链（**先手工跑通**，再依赖 CI 自动） | `electron-builder.yml:97` `notarize: true` 让 CI 在构建内自动提交 | 【未跑】 |
+| 5 | 验签与钉票校验：§7 | `gatekeeperAssess: false`（`:99`）→ 构建不会自己评估 | 【未跑】 |
+| 6 | 打 tag 走 CI 出签名产物 | `RELEASE.md:65-79`（tag 与 `package.json` 版本必须一致，守卫在 `release.yml:60-67`） | 【未跑】 |
+| 7 | 与签名无关但同属「能发」：核对 `package.json` 的 homepage 与 `dev-app-update.yml` / `AutoUpdateService.ts` 头注释是否仍指旧占位仓库 | `electron-builder.yml` 的 `publish` 已是 `zhangzhengyang27/frond`；`package.json:9` 仍写 `frond-app/frond-desktop` | 【码】 |
 
 ---
 
@@ -96,34 +102,44 @@
 
 | 键 | 值 | 行 | 为什么这么设（有码的写码，没码的标未证实） | 本机状态 |
 | --- | --- | --- | --- | --- |
-| `mac.hardenedRuntime` | `true` | `:70` | 公证的前置开关（Apple 通用约束，仓内无文档 → 未证实为何开） | 【码】值 / 【未跑】效果 |
-| `mac.notarize` | `true` | `:69` | 让 electron-builder 构建后自动提交公证。注释 `:63` 说走 `electron-notarize`，**实际依赖是 `@electron/notarize@2.5.0`**（`pnpm-lock.yaml:431`、作为 electron-builder 依赖 `:5425`）——注释口径旧了 | 【码】 |
-| `mac.entitlementsInherit` | `build/entitlements.mac.plist` | `:55` | 「inherit」给的是 Helper 应用（每个 BrowserWindow 的渲染/helper 进程），沙箱窗要靠它才拿得到能力。本项目确实有 `sandbox: true` 的窗口（`miniWindow.ts:47`、`floatingNote.ts:129`、`launcher/window.ts:85`），主窗是 `sandbox: false`（`windows.ts:61`）→ inherit 这份不是可选项 | **文件缺失** 【本机】 |
-| `mac.gatekeeperAssess` | `false` | `:71` | 值为码可证；「为什么关」仓内无注释（推测是构建机上 `spctl` 评估不可信）→ **未证实** | 【码】 |
-| `mac.identity` / `forceCodeSigning` | **未配** | 全文无该键 | 依注释 `:72-75` 走 keychain 自动查找。**后果未证实**：没有 `Developer ID Application` 身份时是静默出未签名产物还是报错，本机没有证书无法判 | 【未跑】 |
+| `mac.hardenedRuntime` | `true` | `:98` | 公证的前置开关（Apple 通用约束，仓内无文档 → 未证实为何开） | 【码】值 / 【未跑】效果 |
+| `mac.notarize` | `true` | `:97` | 让 electron-builder 构建后自动提交公证。注释 `:94` 说走 `electron-notarize`，**实际依赖是 `@electron/notarize@2.5.0`**（`pnpm-lock.yaml`），注释口径旧了 | 【码】 |
+| `mac.entitlements` | `build/entitlements.mac.plist` | `:81` | 主 app 的 hardened runtime 授权；文件已存在（3.1KB，含 JIT / 库校验 / 网络 / 设备 / 用户文件） | **已存在** 【码】 |
+| `mac.entitlementsInherit` | `build/entitlements.mac.inherit.plist` | `:83` | 「inherit」给 Helper 应用（每个 BrowserWindow 的渲染/helper 进程）；文件已存在（1.2KB，含 `com.apple.security.inherit`） | **已存在** 【码】 |
+| `mac.gatekeeperAssess` | `false` | `:99` | 值为码可证；「为什么关」仓内无注释（推测是构建机上 `spctl` 评估不可信）→ **未证实** | 【码】 |
+| `mac.identity` / `forceCodeSigning` | **未配** | 全文无该键 | 依注释 `:100-103` 走 keychain 自动查找。**后果未证实**：没有 `Developer ID Application` 身份时是静默出未签名产物还是报错，本机没有证书无法判 | 【未跑】 |
 
-### 5.2 `mac.extendInfo` 四条用途串 + 一个开关（`:56-61`）
+### 5.2 `mac.extendInfo` 四条用途串 + 一个开关（`:84-89`）
 
 这些串不是签名凭据，但它们进的是 `.app` 的 `Info.plist`，**改一次就要重签一次**，故与本文同条链路。
+2026-12-03 复核：录屏模块已下线，摄像头/麦克风/Downloads 三条现在**没有对应的在役代码**；
+它们仍留在配置里，删除与否属于产品取舍，本文只记录「当前无消费者」。
 
 | 键 | 行 | 谁在用它（代码证据） | 不开会怎样 |
 | --- | --- | --- | --- |
-| `NSCameraUsageDescription` | `:57` | 录制的摄像头叠加层：`getUserMedia(constraints)` 取视频流（`useStreamManager.ts:282`、`:318`、`:338`） | TCC 首次弹权限时无文案；未实测（未证实） |
-| `NSMicrophoneUsageDescription` | `:58` | 录制麦克风轨（`useStreamManager.ts:97`；`:30-31` 注释解释「系统音频 + 关麦克风」组合也必须打开 `getUserMedia`） | 同上；未实测 |
-| `NSDocumentsFolderUsageDescription` | `:59` | **未证实**：全仓 `grep getPath('documents')` 无命中【本机】。合理解释是给「用户经打开/保存对话框选到文稿」的 TCC 文案，但代码里没有直接读者 | — |
-| `NSDownloadsFolderUsageDescription` | `:60` | 录像落 Downloads：`app.getPath('downloads')`（`screenRecorder.ts:200`） | 同上；未实测 |
-| `NSCameraUseContinuityCameraDeviceType: true` | `:61` | **未证实**：仓内无注释、无对应消费代码 | — |
+| `NSCameraUsageDescription` | `:85` | 原录屏摄像头叠加层（`useStreamManager.ts`）已随录屏模块删除；当前无消费者 | 当前不触发该权限；保留属历史配置 |
+| `NSMicrophoneUsageDescription` | `:86` | 原录屏麦克风轨已随录屏模块删除；当前无消费者 | 同上 |
+| `NSDocumentsFolderUsageDescription` | `:87` | **未证实**：全仓无 `getPath('documents')` 直接读者；合理解释是给「用户经打开/保存对话框选到文稿」的 TCC 文案 | — |
+| `NSDownloadsFolderUsageDescription` | `:88` | **未证实**：原录像落 Downloads（`screenRecorder.ts`）已删除，当前无 `getPath('downloads')` 读者 | — |
+| `NSCameraUseContinuityCameraDeviceType: true` | `:89` | **未证实**：仓内无注释、无对应消费代码 | — |
 
-### 5.3 `build/entitlements.mac.plist` 该写什么（文件缺失，下面是从代码推出来的候选清单，**全部【未跑】**）
+### 5.3 `build/entitlements.mac.plist` 实际内容（文件已存在，2026-12-03 读）
 
-| 候选 entitlement | 为什么要开（代码依据） | 把握 |
+主 app（3.1KB）实际给了 8 个键：
+
+| entitlement | 文件里的理由 | 现状 |
 | --- | --- | --- |
-| `com.apple.security.cs.allow-jit` / `allow-unsigned-executable-memory` | Electron + V8 的常规要求 | 通用约束，本仓库无记录 → 未证实 |
-| `com.apple.security.cs.disable-library-validation` | hardened runtime 的库校验会挡住**从 asar 外单独加载的原生模块**：`better-sqlite3`（注释 `electron-builder.yml:29-30` 明写「.node 不能从 asar 内加载」）、`uiohook-napi`（全局键盘钩子，`:28`）、`@ffmpeg-installer`（自带的 ffmpeg 可执行文件，`:27`）；三者全在 `asarUnpack`（`:25-32`） | 高，但**没跑过就不算**：electron-builder 是否已替 unpacked 二进制逐个签名，未证实 |
-| `com.apple.security.network.client` | OCR 的 worker 与语言包要从公网拉（`cdn.jsdelivr.net` / `unpkg.com` / `tessdata.projectnaptha.com`）。这条现在发生在**主进程**：`src/main/services/ScreenshotIndexService.ts:218` 与 `src/main/services/ClipboardHistoryService.ts:531` 的 `createWorker('chi_sim+eng')`（tesseract.js 缺省即从上述 CDN 取）。原引用 `screenshot.html` 的 CSP（已删）随树内截图编辑器一起删了（2026-09-23，HANDOFF §11） | 中 |
-| `com.apple.security.files.user-selected.read-write` + `downloads.read-write` | 与 §5.2 的 Downloads/Documents 两条用途串配套；保存对话框与录像落盘 | 中 |
-| `com.apple.security.device.camera` + `audio-input` | §5.2 前两条的沙箱侧对应物 | 中（仅当相关窗口在 App Sandbox 内才需要，本项目未开 `com.apple.security.app-sandbox`，见下） |
-| （刻意**不**开）`com.apple.security.app-sandbox` | 全文没出现该键；开了上述文件/网络项都得重排 | 结论：本项目走「hardened runtime + 非沙箱」这一支，与 Mac App Store 分发互斥——**未证实**是否刻意为之 |
+| `com.apple.security.cs.allow-jit` / `allow-unsigned-executable-memory` / `allow-dyld-environment-variables` | Electron/V8 启动与 helper 注入 | 【码】已写 |
+| `com.apple.security.cs.disable-library-validation` | 加载 `better-sqlite3` / `uiohook-napi` / `node-screenshots` / `@parcel/watcher` 与 asar 外二进制 | 【码】已写；注释里还提 `@ffmpeg-installer`，录屏删除后这条已无消费者 |
+| `com.apple.security.network.client` / `network.server` | 插件市场、WebDAV、AI、MCP（server 给 127.0.0.1 本地 server） | 【码】已写 |
+| `com.apple.security.device.audio-input` / `camera` | 注释写「录屏模块真实使用」，但录屏已删除，当前无消费者 | 【码】仍保留；可删，但改 plist 要重签 |
+| `com.apple.security.files.user-selected.read-write` | 录屏保存 / 导出 / 导入 db / 归档目录均走 dialog | 【码】已写；录屏那半已无消费者 |
+
+Helper（`entitlements.mac.inherit.plist`，1.2KB）给了 `com.apple.security.inherit` +
+JIT / unsigned-executable-memory / disable-library-validation / audio-input / network.client。
+
+**刻意没开** `com.apple.security.app-sandbox`：本项目走「hardened runtime + 非沙箱」，与 Mac App Store
+分发互斥；是否刻意为之仓内无记录（未证实）。所有条目都**未在真机 `codesign -d --entitlements` 验过**。
 
 ---
 
@@ -185,24 +201,23 @@ xcrun stapler validate out/make/Frond-0.1.0.dmg
 
 ---
 
-## 8. 「只差证书」这句话的边界（先记账，别等证书到手才发现）
+## 8. 「只差证书」这句话的边界（2026-12-03 复核后已清零）
 
-`RELEASE.md:61-63` 承诺：五项到位即补齐那一格、「不用改代码」、preflight 两条 warning 自动消失。
-按代码核下来，有 **5 处口径对不上**。都不是签名本身的问题，但都在同一条链路上：
+2026-09-23 版记了 5 处口径对不上；本轮逐条对照，**5 条都已落地**：
 
-| # | 文档说法 | 代码事实 | 影响 | 状态 |
-| --- | --- | --- | --- | --- |
-| 1 | `RELEASE.md:13-15` 三条 `pnpm run release:preflight …` | `package.json` 的 scripts 块（`:9-35`）**没有** `release:preflight` 这一项【本机 grep 无命中】；脚本本体在（`scripts/release-preflight.mjs`），其自带用法注释也是 `node scripts/release-preflight.mjs`（`:5-8`） | 自检按文档命令跑不起来；本文 §1 用的是 node 形式 | 从未接上 or 事故丢失：未证实 |
-| 2 | `RELEASE.md:14`「`release.yml` 的构建 job 已接 `--strict`」 | `release.yml` 的 step 列表（`:39-104`）里**没有** preflight step【码】 | 「不用靠记性守」这道闸目前不存在——占位目标这条 blocking 拦不住发版 | 同上 |
-| 3 | `RELEASE.md:81`「构建 job 会生成 `out/make/.../SHA256SUMS` 并随 Release 一起发出」 | 全仓 `.github/` + `scripts/` + `package.json` grep `SHA256SUMS` **无命中**【本机】；`release.yml:95-96` 只 `ls -la out/make` | 「未签名阶段唯一的完整性凭据」目前没有 | 同上 |
-| 4 | `RELEASE.md:85` 发布物含 `latest-mac.yml` | 上传的 `files` 只列 `dist/**/*.dmg` 与 `dist/**/*.zip`（`release.yml:148-150`），且 `fail_on_unmatched_files: true`（`:147`） | electron-updater 拿不到 yml ⇒ 自动更新链断（publish 目标本身也还是占位，`electron-builder.yml:93-97`）→ `RELEASE.md:87-89` 那句「只有配上签名+公证才算真通过」目前连前置都不满足 | 【码】 |
-| 5 | `RELEASE.md:6-7,26` 把现状归为「决策 D2 见 `docs/DECISIONS.md`」 | `DECISIONS.md` 只有 `Decision-001…012`（`:5,13,27,37,47,62,73,105,128,141,152,185`），**无 D2 签名条目**【本机 grep】；`ROADMAP.md:29` 的「D2 · 插件生态」是另一回事。真正把这条决策写下来的地方是 `releasePreflight.mjs:11-12,67` 的注释 | 决策出处指错；本文按 `releasePreflight.mjs` 注释为事实来源 | 【码】 |
+| # | 原问题 | 现状 | 依据 |
+| --- | --- | --- | --- |
+| 1 | `package.json` 没有 `release:preflight` 脚本 | 已有：`release:preflight` = `node scripts/release-preflight.mjs` | `package.json:35` |
+| 2 | CI 没接 preflight `--strict` | 已有独立 step，且在 install/build 之前跑；签名变量一并透传 | `release.yml:69-82` |
+| 3 | 没有 `SHA256SUMS` | publish job 会展平产物并 `sha256sum` 生成，随 Release 上传 | `release.yml:178-205` |
+| 4 | 上传物不含 `latest-mac.yml` | 已加入 `dist/latest-mac.yml` | `release.yml:35,201-205` |
+| 5 | 签名决策在 `DECISIONS.md` 里找不到 | 已有 Decision-015「签名/公证暂缓」 | `DECISIONS.md:248-260` |
 
-**结论**：证书只补齐 §1 的「签名 / 公证」两格；上 5 条要么顺手补，要么把 `RELEASE.md` 的说法改成与代码一致。
-（本文只记账，不改 `RELEASE.md`，也不改代码。）
+**结论**：签名/公证现在确实只差 Apple 证书与五项 secrets；`RELEASE.md` 的「五项到位即生效」与
+workflow 自动切换 `CSC_IDENTITY_AUTO_DISCOVERY` 的实现一致。证书到手后按 §4 走即可。
 
-**附注（同类，与签名共享 `buildResources: build`）**：`directories.buildResources: build`（`electron-builder.yml:4`）
-指向的目录不存在，且 mac 段没有 `icon:` 键【本机 `ls build` 无命中】——签名后的 `.app` 用哪套图标未证实。
+**附注（已修复）**：`buildResources: build` 指向的目录现在存在 `entitlements.mac.plist`、
+`entitlements.mac.inherit.plist`、`icon.icns`、`icon.png`，preflight 也会把缺失资产判成 blocking。
 
 ---
 
@@ -210,7 +225,7 @@ xcrun stapler validate out/make/Frond-0.1.0.dmg
 
 | 项 | 配置 | 行 | 和签名/公证的关系 | 标记 |
 | --- | --- | --- | --- | --- |
-| `asarUnpack` | `resources/**`、`@ffmpeg-installer`、`uiohook-napi`、`better-sqlite3`、`bindings`、`file-uri-to-path` | `:25-32` | unpacked 出来的可执行文件与 `.node` **必须在签名覆盖范围内**，否则 hardened runtime 下加载即失败。为什么这六个要 unpack：注释 `:29-30`（`.node` 不能从 asar 内加载） | 【码】配置 / 【未跑】签名后果 |
+| `asarUnpack` | `resources/**`、`out/main/file-index-worker.js` + `chunks/**`、`uiohook-napi`、`better-sqlite3`、`bindings`、`file-uri-to-path`、`node-screenshots*`、`@parcel/watcher-darwin-*` | `:23-45` | unpacked 出来的可执行文件与 `.node` **必须在签名覆盖范围内**，否则 hardened runtime 下加载即失败。为什么这些要 unpack：注释 `:27-28`（`.node` 不能从 asar 内加载）、`:39-43`（utilityProcess.fork 不支持 asar 路径） | 【码】配置 / 【未跑】签名后果 |
 | `extraResources` | `plugins.json → resources/plugins.json`；`plugins/ → resources/plugins/`（6 种扩展名白名单 filter） | `:33-46` | 落在 `Contents/Resources` 下的文件同样参与整体 bundle 签名；**市场包另有一套 sha256 校验**（`RELEASE.md:98-99`），两条线别混 | 【码】 |
 | `files` 排除 | `docs/e2e/scripts/.github` 等目录、根 `plugins/**` 与 `plugins.json`、`*.traineddata`、`draft_*` | `:15-24` | 排除项缩小签名面；`draft_*`「绝不能随安装包分发」（注释 `:20`）。traineddata 由运行时下载（`.gitignore:17-18`） | 【码】 |
 | `output` | `out/make` | `:7` | 与 CI glob `out/make/**/*.dmg` / `.zip`（`release.yml:32-37`）绑死；改了忘同步，`if-no-files-found: error`（`:104`）会让 job 直接红 | 【码】 |
@@ -223,12 +238,12 @@ xcrun stapler validate out/make/Frond-0.1.0.dmg
 
 ## 10. 未证实清单（合并，便于证书到手后逐条消）
 
-1. **`build/entitlements.mac.plist` 缺失时 electron-builder 的实际行为**（报错 / 回落内置默认）——未证实。
+1. ~~`build/entitlements.mac.plist` 缺失时 electron-builder 的行为~~：文件已存在，问题消失。
 2. §5.1 `mac.identity` 未配且 keychain 无匹配身份时的行为（静默未签名 or 失败）——未证实。
 3. §5.1 `gatekeeperAssess: false` 与 §5.2 `NSCameraUseContinuityCameraDeviceType`、
    `NSDocumentsFolderUsageDescription` 的**设立动机**——仓内无依据，未证实。
-4. §5.3 全部 entitlement 候选：一条都没在本机验证过是否需要（未跑构建、未跑 `codesign -d --entitlements`）。
+4. §5.3 的 entitlement 列表虽已落地，但**一条都没在真机验过**（未跑构建、未跑 `codesign -d --entitlements`）。
 5. §6 四项（notarytool 参数、unpacked 二进制是否被拒、`.app`/`.dmg` 是否分别 submit、时间戳差异影响）——未证实。
 6. §7 四条校验命令的实际输出——未跑。
 7. Apple 开发者账号的类型/年费要求——仓内无记录，未证实。
-8. §8 表头 5 条：「从未接上」还是「2026-09-22 事故连带丢失」——无法从当前树判定，未证实。
+8. ~~§8 表头 5 条是「从未接上」还是事故丢失~~：2026-12-03 复核确认 5 条均已落地，问题关闭。

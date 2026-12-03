@@ -56,17 +56,17 @@
 
 | 语义        | 亮色 | 暗色 | 用途 |
 | ----------- | ---- | ---- | ---- |
-| `--surface-0` | `#F5F5F7` | `#191A1E` | 应用画布（= 主进程窗口启动底色） |
-| `--surface-1` | `#FFFFFF` | `#222329` | 面板 / 卡片 |
-| `--surface-2` | `#FFFFFF` | `#292B32` | 浮起卡片 |
-| `--surface-3` | `#FFFFFF` | `#30333B` | 模态 / Popover |
+| `--surface-0` | `#F5F5F7` | `#14151A` | 应用画布（= 主进程窗口启动底色） |
+| `--surface-1` | `#FFFFFF` | `#1D1F25` | 面板 / 卡片 |
+| `--surface-2` | `#FFFFFF` | `#252830` | 浮起卡片 |
+| `--surface-3` | `#FFFFFF` | `#2C2F38` | 模态 / Popover |
 | `--surface-hover/active` | 黑 4.5% / 8.5% | 白 6% / 10% | 悬停 / 按压态 |
 | `--surface-inverse` | `#1D1D1F` | `#F5F5F7` | 反色面（深色按钮 / HUD 徽标） |
 | `--border-subtle/default/strong` | 黑 6% / 10% / 16% | 白 7% / 11% / 18% | hairline 描边（划界主力） |
 | `--text-primary` | `#1D1D1F`（15.8:1）| `#F5F5F7`（15.9:1） | 标题/正文 |
 | `--text-secondary` | `#515154`（7.9:1）| `#A6ABB5`（7.5:1） | 次级 |
 | `--text-tertiary` | `#6E6E73`（5.1:1）| `#8A909C` | 辅助 |
-| `--text-muted` | `#86868B`（3.6:1）| `#666C78` | 仅提示性内容 |
+| `--text-muted` | `#86868B`（3.6:1）| `#8A92A0`（v5 提亮，暗色面板 ≥4.5:1） | 仅提示性内容 |
 | `--text-danger/success` | `#D70015` / `#248A3D` | `#FF6961` / `#30D158` | 语义文本（Apple accessible 变体） |
 | `--color-success/warning/danger/info` | HIG light（`#34C759/#FF9500/#FF3B30/#007AFF`） | HIG dark（`#30D158/#FF9F0A/#FF453A/#0A84FF`） | 徽标/填充/图表 |
 | `--glass-bg / -bg-strong` | 白 68% / 82% | `rgba(26,27,31,.72)` / `.85` | 毛玻璃材质（侧栏/顶栏/浮层） |

@@ -29,13 +29,13 @@
 | [ROUTING.md](./ROUTING.md) | 路由约定 | 2026-12-03（路由表 / 入口页抽核；`/launcher` 重定向、`/plugins-center` 补入） |
 | [SHORTCUTS.md](./SHORTCUTS.md) | 快捷键体系 | 2026-12-03（删录屏段、模块跳转改 ⌘1/⌘3） |
 | [DB_SCHEMA.md](./DB_SCHEMA.md) | SQLite 表结构与前缀规则 | 2026-12-03（`rec_` 表历史调用方注明；登记 035 `launcher_link_previews`） |
-| [MIGRATIONS.md](./MIGRATIONS.md) | 数据迁移机制（schema + data migration） | 待核 |
+| [MIGRATIONS.md](./MIGRATIONS.md) | 数据迁移机制（schema + data migration） | 2026-12-03（版本史补到 035；v3 删除、3 个子步、§5 缺陷现状） |
 | [COMPONENTS.md](./COMPONENTS.md) | 组件规范 | 2026-12-03（按 `components/ui` 的 U 前缀组件重写；旧 L 前缀稿作废） |
-| [DESIGN_TOKENS.md](./DESIGN_TOKENS.md) | 设计 token | 待核 |
-| [THEME_AND_VOICE.md](./THEME_AND_VOICE.md) | 主题与文案语调 | 待核 |
+| [DESIGN_TOKENS.md](./DESIGN_TOKENS.md) | 设计 token | 2026-12-03（暗色 surface-0/1/2/3 与 text-muted 对齐 `tokens.css`） |
+| [THEME_AND_VOICE.md](./THEME_AND_VOICE.md) | 主题与文案语调 | 2026-12-03（IPC 契约改指 `shared/ipc/core.ts`、胶囊观感档改指 `useCapsuleAppearance`） |
 | [DECISIONS.md](./DECISIONS.md) | ADR-lite 决策记录（持续追加） | 2026-12-03（去重 + 追加收口批） |
 | [E2E_WINDOWS.md](./E2E_WINDOWS.md) | Windows 全量 e2e 清单、归因与收口记录 | 2026-12-03（126 条实跑，0 failed / 8 skipped） |
-| [SIGNING_MAC.md](./SIGNING_MAC.md) | macOS 签名公证细节 | 待核 |
+| [SIGNING_MAC.md](./SIGNING_MAC.md) | macOS 签名公证细节 | 2026-12-03（build 资产已齐、preflight/SHA256SUMS/latest-mac 已接；仍缺证书） |
 
 ## 插件系统
 

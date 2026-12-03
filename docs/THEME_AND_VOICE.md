@@ -2,6 +2,10 @@
 
 > **本文件 2026-09-23 从代码重生成。** 原件与 `PLUGIN_QA_CHECKLIST.md` 一起随 2026-09-22 桌面误删事故丢失，各备份池无副本，所以这里的内容全部来自当下盘面上的代码与活文档，不引用任何记忆中的"原来写过的话"。
 > `docs/README.md:24` 对本文的期望是「主题与文案语调」。**语调（第 5 节）那一半没有事故前成文依据**，写法与主题那一半不同，见 §5.0。
+>
+> **2026-12-03 复核**：IPC 契约文件已随 N6 拆到 `src/shared/ipc/core.ts`，胶囊观感档逻辑已随
+> C3 拆到 `launcher/composables/useCapsuleAppearance.ts`；相关路径与行号已更新。主题注入/
+> 校验/摘除链与 `themeFile.ts`、`useTheme.ts` 的机制未变。
 
 ## 本文的事实来源
 
@@ -10,8 +14,8 @@
 | token 该是什么值 | [`DESIGN_TOKENS.md`](./DESIGN_TOKENS.md)（自述「唯一的视觉事实源」`:3`） | 只引用它的结论与纪律 | **不抄它的任何色值表**（§1 起全部走实现线） |
 | 明暗三态 | `src/renderer/src/composables/useTheme.ts` | 生效方式、广播、切换动画 | — |
 | 用户自带主题 | `src/renderer/src/composables/useUserTheme.ts` + `src/main/modules/userThemes.ts` + `src/shared/themeFile.ts` + `src/shared/themeSchema.ts` | 加载 → 校验派生 → 注入 → 摘除 全链 | — |
-| 主题相关 IPC | `src/shared/ipc-contract.ts:149-150,176-184,188-206` + `src/main/ipc/preferences.ts` + `src/preload/index.ts:232-241,247-253` | 通道名与契约形状 | — |
-| 胶囊窗怎么跟着换 | `src/renderer/src/launcher-entry.ts:15-24` + `themeFile.ts:275-294` + `src/renderer/src/launcher/LauncherApp.vue:1721-1755` | 跨渲染进程的联动口径 | — |
+| 主题相关 IPC | `src/shared/ipc/core.ts:10-11,31-43,49-67` + `src/main/ipc/preferences.ts` + `src/preload/index.ts:232-241,247-253` | 通道名与契约形状 | — |
+| 胶囊窗怎么跟着换 | `src/renderer/src/launcher-entry.ts:15-24` + `themeFile.ts:275-294` + `src/renderer/src/launcher/composables/useCapsuleAppearance.ts:62-128` | 跨渲染进程的联动口径 | — |
 | 与主题正交的观感档 | `src/shared/capsuleGlass.ts` / `src/shared/density.ts` | 覆盖与**摘除**的实现口径（§3.2 的那条教训在这里） | — |
 | 主题行为契约 | `e2e/user-theme.spec.mjs` / `e2e/settings-theme.spec.mjs` / `e2e/capsule-glass.spec.mjs` / `e2e/density.spec.mjs` | 已跑通的验证链条 | 不代它们声明"跑过" |
 | 拍板史 | `docs/DECISIONS.md`（Decision-010 `:141-149`、Decision-012 `:185-200`）+ `docs/POSITIONING.md:39` | 强调色/几何不联动的原因 | — |
@@ -25,9 +29,9 @@
 
 | 轴 | 取值 | 载体 | 持久化 | 生效方式 | 默认为何 |
 | --- | --- | --- | --- | --- | --- |
-| **A 明暗** | `light` / `dark` / `auto` | `html.dark` 类 + `html[data-theme]`（`useTheme.ts:50-67`） | `preferences` 表 `theme` 键，缺省回落 `'auto'`（`PreferencesDataStore.ts:85-102`、`ipc-contract.ts:1543-1544`） | 换类/属性 → `tokens.css` 的 `:root` / `html.dark` / `:root.dark,html.dark` 三块各自命中（`tokens.css:25,326,358-359`） | v4 产品决策：跟随系统（`useTheme.ts:26`） |
+| **A 明暗** | `light` / `dark` / `auto` | `html.dark` 类 + `html[data-theme]`（`useTheme.ts:50-67`） | `preferences` 表 `theme` 键，缺省回落 `'auto'`（`PreferencesDataStore.ts:85-102`） | 换类/属性 → `tokens.css` 的 `:root` / `html.dark` / `:root.dark,html.dark` 三块各自命中（`tokens.css:25,326,358-359`） | v4 产品决策：跟随系统（`useTheme.ts:26`） |
 | **B 主题集** | `''`（内置 tokens.css）或某个用户主题 id | 一段 `<style id="frond-user-theme-vars">`（`useUserTheme.ts:15,29-36`） | `preferences` 表 `theme:activeUser` 键（`PreferencesDataStore.ts:54,105-120`） | 在 `tokens.css` **之上**叠一层覆盖；选内置即把节点整个摘掉 | 默认不注入，观感与未上此功能时一致 |
-| **C 观感档** | 密度 `comfortable/compact`、玻璃 `opaque/soft/clear`、紧凑模式 布尔 | 根元素上的 `--frond-*` CSS 变量（`density.ts:39-43`、`capsuleGlass.ts:64-68`） | 三条独立 preference（`ipc-contract.ts:170-182`） | `setProperty` / `removeProperty` 落到 `documentElement`，消费端 `var(--frond-x, token 兜底)` | 全默认 = 一个像素都不变 |
+| **C 观感档** | 密度 `comfortable/compact`、玻璃 `opaque/soft/clear`、紧凑模式 布尔 | 根元素上的 `--frond-*` CSS 变量（`density.ts:39-43`、`capsuleGlass.ts:64-68`） | 三条独立 preference（`src/shared/ipc/core.ts:31-43`） | `setProperty` / `removeProperty` 落到 `documentElement`，消费端 `var(--frond-x, token 兜底)` | 全默认 = 一个像素都不变 |
 
 A 与 B 是**正交**的：一套用户主题自带 `appearance`，激活时设置页会顺手把 A 切过去，否则「深色主题配在亮底上会花」（`SettingsView.vue:177-178`，注释原话）。C 与主题无关，但它和 B 用同一套「往根上写变量」的机制，所以 §3.2 那条摘除教训对它同样成立。
 
@@ -63,12 +67,12 @@ A 与 B 是**正交**的：一套用户主题自带 `appearance`，激活时设�
 
 | 通道 | 契约 | 主进程 | preload |
 | --- | --- | --- | --- |
-| `preferences:getTheme` / `setTheme` | `src/shared/ipc-contract.ts:149-150` | `src/main/ipc/preferences.ts:22-29`（setTheme 后向**所有窗口**推 `theme:changed`） | `src/preload/index.ts:247-248`、广播订阅 `:250-253` |
-| `userTheme:list` | `ipc-contract.ts:189-197`（返 `active/themes/rejected/dir`） | `preferences.ts:34-42` | `preload/index.ts:233` |
-| `userTheme:setActive` | `ipc-contract.ts:198-201` | `preferences.ts:44-54`（`''` = 回内置；非空 id 必须真实存在，否则 `主题不存在：…`；随后广播 `userTheme:changed`） | `preload/index.ts:234` |
-| `userTheme:install` | `ipc-contract.ts:202-205`（含 `canceled`） | `preferences.ts:56-69`（系统选择框 → `installThemeFile`） | `preload/index.ts:235` |
-| `userTheme:openDir` | `ipc-contract.ts:206` | `preferences.ts:71-76` | `preload/index.ts:236` |
-| 广播 `theme:changed` / `userTheme:changed` | 单向推送，不入 `typedHandle` 契约面（与 `density:changed` 同形，`ipc-contract.ts:176-178`） | `preferences.ts:27,51` | `preload/index.ts:239-240,252` |
+| `preferences:getTheme` / `setTheme` | `src/shared/ipc/core.ts:10-11` | `src/main/ipc/preferences.ts:22-29`（setTheme 后向**所有窗口**推 `theme:changed`） | `src/preload/index.ts:247-248`、广播订阅 `:250-253` |
+| `userTheme:list` | `core.ts:49-58`（返 `active/themes/rejected/dir`） | `preferences.ts:34-42` | `preload/index.ts:233` |
+| `userTheme:setActive` | `core.ts:59-62` | `preferences.ts:44-54`（`''` = 回内置；非空 id 必须真实存在，否则 `主题不存在：…`；随后广播 `userTheme:changed`） | `preload/index.ts:234` |
+| `userTheme:install` | `core.ts:63-66`（含 `canceled`） | `preferences.ts:56-69`（系统选择框 → `installThemeFile`） | `preload/index.ts:235` |
+| `userTheme:openDir` | `core.ts:67` | `preferences.ts:71-76` | `preload/index.ts:236` |
+| 广播 `theme:changed` / `userTheme:changed` | 单向推送，不入 `typedHandle` 契约面（与 `density:changed` 同形，`core.ts:37-39`） | `preferences.ts:27,51` | `preload/index.ts:239-240,252` |
 
 ### 1.4 渲染端注入：一段 `<style>`，不是逐条 `setProperty`
 
@@ -89,7 +93,7 @@ A 与 B 是**正交**的：一套用户主题自带 `appearance`，激活时设�
 
 ### 1.7 激活路径上的一个副作用：明暗一起切
 
-`SettingsView.vue:174-178` — 选到带 `appearance` 的主题时，若当前明暗不符就 `setTheme(target.appearance)`。反过来说：**只调 B 不调 A 是这条链的正常行为**（例如直接改 `userTheme:setActive`，明暗不会自己动）。
+`SettingsView.vue:205-207` — 选到带 `appearance` 的主题时，若当前明暗不符就 `setTheme(target.appearance)`。反过来说：**只调 B 不调 A 是这条链的正常行为**（例如直接改 `userTheme:setActive`，明暗不会自己动）。
 
 ### 1.8 胶囊窗怎么跟着换主题（另一条独立渲染进程）
 
@@ -103,7 +107,7 @@ A 与 B 是**正交**的：一套用户主题自带 `appearance`，激活时设�
 | 胶囊专属键的联动 | `themeFile.ts:275-294`（`launcherThemeVars()`，12 键，只覆盖表面与文本） | 深色档必须**保留 `--launcher-bg` 的 alpha（0.74）**，否则主题一开毛玻璃就变成死色块（`:270-272`，实测值 `rgba(20,16,24,0.74)` 由 `e2e/user-theme.spec.mjs:182-187` 钉住） |
 | 要么整套要么不发 | `themeFile.ts:276-278`（`core` 落不进 hex/rgb 数值形态时返回空表） | 宁可整套保持 `tokens.css` |
 | 不联动 | 强调色系与几何/阴影/模糊（`themeFile.ts:263-268`，理由在 `docs/DECISIONS.md:189-200` Decision-012；强调色独立拍板见 `DECISIONS.md:141-149` Decision-010） | `pomo-*` / `shot-*` 模块自治（`DESIGN_TOKENS.md:146-149`） |
-| 观感档同路 | `launcher/LauncherApp.vue:1721-1755`（`applyGlass/applyDensity` + `onDensityChanged/onCapsuleGlassChanged` 订阅 + `visibilitychange` 补读） | 改档必须**广播**，只回发起方会让另一侧继续按旧值渲染（`preferences.ts:106-107` 注释） |
+| 观感档同路 | `launcher/composables/useCapsuleAppearance.ts:62-128`（`applyGlass/applyDensity` + `onDensityChanged/onCapsuleGlassChanged` 订阅 + `visibilitychange` 补读） | 改档必须**广播**，只回发起方会让另一侧继续按旧值渲染（`preferences.ts` 的 `setDensity`/`setCapsuleGlass` 注释） |
 | 窗口创建期底色 | 主窗 `src/main/modules/windows.ts:12-23`（`resolveWindowBackground()` 解析三态并对齐 `--surface-0`）；胶囊窗是透明窗 + 系统 vibrancy（`src/main/launcher/window.ts:69,77,81`） | 主窗防首帧跳色；胶囊的通透感来自底色 alpha + 系统材质，**不是** CSS `backdrop-filter`（`capsuleGlass.ts:25-28`） |
 
 ---
@@ -112,7 +116,7 @@ A 与 B 是**正交**的：一套用户主题自带 `appearance`，激活时设�
 
 ### 2.1 路线 A：不改代码（用户主题文件）
 
-1. 设置页 →「主题文件」→「打开主题目录」（`SettingsView.vue:831-839` → `userTheme:openDir`），或「导入主题文件…」（`:822-830` → 选择框 → 校验通过才落盘）。
+1. 设置页 →「主题文件」→「打开主题目录」（`SettingsView.vue:563` → `userTheme:openDir`），或「导入主题文件…」（`:546` → 选择框 → 校验通过才落盘）。
 2. 写一个 JSON，最小合法形态只有 `name` + `appearance` + `core`（`themeFile.ts:203-219`）：
 
 ```json
@@ -125,7 +129,7 @@ A 与 B 是**正交**的：一套用户主题自带 `appearance`，激活时设�
 
 可选：`id`（缺省由 `name` slug 化）与四张语义子表 `surface` / `border` / `text` / `glass` 逐键覆盖（`themeFile.ts:221-236`，键名必须落在 `themeSchema.ts:31-67` 的白名单里）。
 3. 列表**每次读盘**（`userThemes.ts:70-106` 走 `readdirSync`），所以改完文件重开设置页即可重新解析（`DESIGN_TOKENS.md:130-131`）；渲染端要主动重拉时走 `useUserTheme.refresh()`（`useUserTheme.ts:73-79`）。
-4. 在设置页点选它即生效；报错看同一块区域的「N 份未通过校验：文件（原因）」（`SettingsView.vue:847-850`）。
+4. 在设置页点选它即生效；报错看同一块区域的「N 份未通过校验：文件（原因）」（`SettingsView.vue:572-578`）。
 
 ### 2.2 路线 B：加一档**内置**主题（要动代码，四步缺一不可）
 
@@ -183,7 +187,7 @@ A 与 B 是**正交**的：一套用户主题自带 `appearance`，激活时设�
 
 | 症状 | 第一落点 | 备注 |
 | --- | --- | --- |
-| 主题在设置页里没出现 | `userThemes.ts:83-103`（`.json` 后缀 / 体积 / id 重复）+ 设置页的 `rejected` 文案（`SettingsView.vue:847-850`） | `list` 每次读盘，不需要重启 |
+| 主题在设置页里没出现 | `userThemes.ts:83-103`（`.json` 后缀 / 体积 / id 重复）+ 设置页的 `rejected` 文案（`SettingsView.vue:572-578`） | `list` 每次读盘，不需要重启 |
 | 浅色下生效、深色下没变 | 注入选择器是否含 `:root.dark,html.dark` | `useUserTheme.ts:31-35` |
 | 胶囊不变色，主窗变 | ①`core` 是不是 hsl/颜色名（那就整套不发，`themeFile.ts:276-278`）②`launcherThemeVars` 键集合 ③胶囊入口有没有跑 `initTheme`（`launcher-entry.ts:19`） | 三条都会给出"主窗变、胶囊不变" |
 | 改主题后另一扇窗没跟着变 | 广播有没有发（`preferences.ts:26-28,50-52`）、订阅是否在（`useTheme.ts:83-89` / `useUserTheme.ts:90-93`） | 两处订阅都 `try/catch`，preload 老会静默不订阅 |
@@ -241,7 +245,7 @@ A 与 B 是**正交**的：一套用户主题自带 `appearance`，激活时设�
 | 2 | 权限/失败类文案说**事实 + 路径 + 键名**，不评价用户 | `launcher/pages/SchedulePage.vue:5`「日历访问被拒绝：系统设置 → 隐私与安全性 → 日历，允许本应用后重试」、`:10`「日历尚未授权：回车或点击下方按钮发起授权」；`views/launcher/index.vue:984`「打开授权设置，把 Frond 加入辅助功能列表后重试」 | — |
 | 3 | 「请重试」式甩锅话**不成立为禁令**：`后重试` 是主流写法，光秃的「请重试」也有 | 上面 `:5` 与 `BrowserTabsPage.vue:8` 都是 `…后重试` | **反例**：`views/screenRecorder/pages/RecordPage.vue:516,524`「无法创建合成流，请重试」「合成流无效，请重试」；`launcher/pages/McpCallPage.vue:24` 直接有一颗「重试」按钮 |
 | 4 | 中文全角标点、拉丁词与中文之间留半角空格、成对引用用 `「」`、省略号用 `…` | `ClipboardPage.vue:258`「图片暂无识别文本（OCR 未完成或无文字）」；`useSourceSelection.ts:213`「摄像头无法启动，可能被其他应用占用。请关闭其他使用摄像头的应用后重试」；`launcher/pages/SnippetsPage.vue:7`「没有匹配「${query}」的片段」；`BrowserTabsPage.vue:3`「正在读取浏览器标签…」、`SchedulePage.vue:7`「加载日程中…」 | 例外不少：`launcher/pages/AIChatPage.vue:47`「暂无预设，在设置中添加模型预设」（无空格需求）、个别页仍写 `...`（未逐页统计，**未证实**是否系统性） |
-| 5 | 按钮/动作条目用**动词开头**（与 `UI_ALIGNMENT_CHECKLIST.md:89` 的动宾基准同向） | `views/SettingsView.vue:822`「导入主题文件…」、`:839`「打开主题目录」；`SchedulePage.vue:18`「发起日历授权」；插件侧同样：`plugins/com.frond.quickfolders/index.html:57-59`「打开 / 复制路径 / 移除」 | 底栏主按钮历史上是固定「↵ 执行」（`UI_ALIGNMENT_CHECKLIST.md:90-91` 把它记为待改项），"动词随选中项变"这条**当时未落地** |
+| 5 | 按钮/动作条目用**动词开头**（与 `UI_ALIGNMENT_CHECKLIST.md:89` 的动宾基准同向） | `views/SettingsView.vue:546`「导入主题文件…」、`:563`「打开主题目录」；`SchedulePage.vue:18`「发起日历授权」；插件侧同样：`plugins/com.frond.quickfolders/index.html:57-59`「打开 / 复制路径 / 移除」 | 底栏主按钮历史上是固定「↵ 执行」（`UI_ALIGNMENT_CHECKLIST.md:90-91` 把它记为待改项），"动词随选中项变"这条**当时未落地** |
 | 6 | 错误提示分两层：短标题（多为「X失败」）+ 原因进 `description` | `composables/useToast.ts:6-12`（用法示例就是 `toast.error('导出失败', { description: '磁盘已满' })`）；`views/launcher/index.vue:576,621,702,742`（导入/安装/更新/注册四类失败） | 也有只给标题不给原因的：`views/launcher/index.vue:562`「读取插件列表失败」、`:832`「偏好保存失败」 |
 | 7 | 状态陈述用完成态短语，不用感叹号、不用"哦/啦" | `views/launcher/index.vue:830`「偏好已保存」；`example-plugin/index.html:183`「作者名已改为 …」；`launcher/pages/SettingsPage.vue:60,67`「已开启 / 已关闭 / 当前平台不支持」；胶囊 `hints` 用「选择 / 切换 / 调节 / 返回」两字动词（`SettingsPage.vue:32-36`，页脚同义写作「↵ 切换 · ←→ 调节 · esc 返回」`:16`） | `views/screenRecorder/components/ClipEditor.vue:378`「还没有片段，先添加一个吧。」带句末语气词，与"极简专业"调性（`POSITIONING.md:11-17`）不完全一致 |
 
@@ -270,7 +274,7 @@ A 与 B 是**正交**的：一套用户主题自带 `appearance`，激活时设�
 
 | 本文结论 | 依据形式 | 状态 |
 | --- | --- | --- |
-| §0-§2 全部机制与行号 | 逐文件读码（`useTheme` / `useUserTheme` / `themeFile` / `themeSchema` / `userThemes` / `preferences` / `ipc-contract` / `preload` / `launcher-entry` / `LauncherApp` / `capsuleGlass` / `density` / `windows` / `launcher/window` / `SettingsView` / 胶囊 `SettingsPage`） | 已证实（读码） |
+| §0-§2 全部机制与行号 | 逐文件读码（`useTheme` / `useUserTheme` / `themeFile` / `themeSchema` / `userThemes` / `preferences` / `shared/ipc/core` / `preload` / `launcher-entry` / `useCapsuleAppearance` / `capsuleGlass` / `density` / `windows` / `launcher/window` / `SettingsView` / 胶囊 `SettingsPage`） | 已证实（读码） |
 | §3.1 四段契约"断言了什么" | 读 e2e 脚本 | 已证实（读码）；**本文未跑过任何一轮 e2e**（重生成时按要求不得构建/跑测） |
 | §3.2 `removeProperty` 教训的落点 | `capsuleGlass.ts:84-89` + `capsuleGlass.test.ts:15-16` + `useUserTheme.ts:21-24` | 已证实；与常见转述的**措辞差**已就地标出 |
 | §3.3 症状表的"第一落点" | 读码指向 | 已证实（指向可查）；每条症状是否真会在实机上出现 = 未逐一复现 |

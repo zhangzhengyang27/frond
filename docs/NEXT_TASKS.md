@@ -7,7 +7,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 分支 / HEAD | `main`（N6 + N11 已提交；13 个本地提交未推送） |
+| 分支 / HEAD | `main`（N6 + N11 + N7 文档已提交；15 个本地提交未推送） |
 | 版本 | v0.3.0（tag，2026-10-08） |
 | Node / pnpm | 22.23.2 / 9.12.3（`packageManager` 已锁） |
 | registry | `https://registry.npmmirror.com`（用户级 `.npmrc`）；Electron 二进制 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/` |
@@ -124,7 +124,7 @@
 
 ### P2 · 工程债（可选，按收益排）
 
-- **N7 文档逐篇复核（进行中）**：
+- **N7 文档逐篇复核（已完成，2026-12-03）**：
   - `PLUGIN_DEVELOPMENT.md`：对着 `src/preload/index.ts` 的 devPlugins* / marketUpdate /
     onDevPluginsChanged 绑定、`launcher:devPlugins:*` 通道、市场索引字段与 sha256 口径抽核，
     结论一致；修掉重复的 `## 6` 标题（修订记录改为 `## 8`）。
@@ -138,8 +138,20 @@
     从未落地）；`POSITIONING.md` 修正截图能力「已下线」、文件搜索只写 mdfind、插件市场
     UI 三处过期事实；`ROUTING.md` 补 `/plugins-center`、修正 `/launcher` 重定向与
     三入口页（旧文误写四入口，含已删的 `screenshot.html`）。
-  - 仍未核：`MIGRATIONS.md`（文中仍按 30 个迁移写，现为 035）/ `DESIGN_TOKENS.md` /
-    `THEME_AND_VOICE.md` / `SIGNING_MAC.md`（表里保持 `待核`）。
+  - `MIGRATIONS.md` 已补到 035：补读 031–035、删掉已消失的 v3/`dataMigrationsRecording` 描述、
+    把 electron-store 子步从 5 改为 3，并按现码重写 §5 缺陷现状（#1 部分修复、#2/#4/#7 已消失、
+    #5/#6 仍在）。正文其余 2026-09-23 行号未逐条重验，文首已注明。
+  - `DESIGN_TOKENS.md` 对照 `tokens.css` 抽核：亮色 brand/radius/shadow 一致，修正暗色
+    `surface-0..3` 四个值与 `text-muted`（v5 已提亮到 `#8A92A0`）。
+  - `THEME_AND_VOICE.md` 复核：IPC 契约文件随 N6 拆到 `src/shared/ipc/core.ts`、胶囊观感档
+    逻辑随 C3 拆到 `useCapsuleAppearance.ts`，相关路径与设置页行号已更新；主题注入/校验/
+    摘除链本身未变。
+  - `SIGNING_MAC.md` 复核：`build/` 四项资产已齐（entitlements 主/从 + icon.icns/png），
+    `release:preflight` 已接入 package.json 与 CI `--strict`，SHA256SUMS / `latest-mac.yml`
+    已上传、publish 目标已是真仓库；§8 五条口径全部关闭。证书/公证仍未跑，§6/§7 保持【未跑】。
+  - **N7 文档批次完成**：`COMPONENTS` / `POSITIONING` / `ROUTING` / `MIGRATIONS` /
+    `DESIGN_TOKENS` / `THEME_AND_VOICE` / `SIGNING_MAC` 均已复核（`PLUGIN_DEVELOPMENT`、
+    `RELEASE` 在前一批完成）；`README.md` 新鲜度表全部落日期。
 - **N10 覆盖率主基线**：本轮只有 Windows 读数（见 §0）。macOS 是出货平台，需在真机
   `pnpm test:coverage` 复跑一次，把 macOS 的四个百分比写进 §0 和 dossier（注明平台与日期）。
 - **N11 e2e 全量在 Windows 的平台红（已完成并清零，2026-12-03）**：41 个 spec，

@@ -26,11 +26,22 @@ import type {
 import {
   aiConfigUsable,
   aiModelsUrl,
+  AI_MAX_CONTEXT_CHARS,
+  DEEPSEEK_MAX_OUTPUT_TOKENS,
   DEFAULT_AI_CONFIG,
+  DEFAULT_AI_SYSTEM_PROMPT,
   isLocalAiBaseUrl,
+  LEGACY_AI_SYSTEM_PROMPT,
   modelsPathFor,
-  parseModelList
+  parseModelList,
+  trimAIChatMessages
 } from '../../shared/ai'
+import {
+  AI_ACTION_SYSTEM_SUFFIX,
+  buildAIActionPrompt,
+  type AIRunActionRequest,
+  type AIRunActionResult
+} from '../../shared/aiActions'
 import { encryptText, decryptText } from '../utils/crypto'
 import { assertAiEndpointAllowed } from '../utils/aiEndpointGuard'
 import { typedHandle } from '../ipc/typedIpc'
@@ -52,6 +63,12 @@ const STREAM_IDLE_TIMEOUT_MS = 60_000
 /** 流式总时长硬上限：防服务端无限慢速滴漏 */
 const STREAM_MAX_TOTAL_MS = 10 * 60 * 1000
 
+/**
+ * 正在进行的流式请求：按 sessionId 保存 controller，供“停止生成”中止。
+ * 同一 session 再次发送时先中止旧请求，避免两个流同时往同一个气泡追加。
+ */
+const activeStreams = new Map<string, AbortController>()
+
 // 存储：SQLite pref_preferences（原 electron-store，双栈收尾第二批；
 // 旧 config.json 的 ai.config / ai.sessions 由 dataMigrations.migrateAiFromLegacyStore 导入）
 function readKv<T>(key: string, fallback: T): T {
@@ -72,6 +89,31 @@ function writeKv(key: string, value: unknown): void {
 export function getAIConfig(): AIConfig {
   const saved = readKv<Partial<AIConfig>>(STORE_KEY, {})
   const merged = { ...DEFAULT_AI_CONFIG, ...saved }
+  // 旧配置没有思考字段：默认关闭，保持 deepseek-chat 时代的非思考行为。
+  if (merged.thinking !== 'enabled' && merged.thinking !== 'disabled') {
+    merged.thinking = DEFAULT_AI_CONFIG.thinking
+  }
+  if (!['low', 'high', 'max'].includes(merged.reasoningEffort)) {
+    merged.reasoningEffort = DEFAULT_AI_CONFIG.reasoningEffort
+  }
+  // max_tokens 只控制输出；上下文由模型固定为 1M，没有对应请求参数。
+  const maxTokens = Math.trunc(Number(merged.maxTokens))
+  merged.maxTokens =
+    Number.isFinite(maxTokens) && maxTokens >= 1 && maxTokens <= DEEPSEEK_MAX_OUTPUT_TOKENS
+      ? maxTokens
+      : DEFAULT_AI_CONFIG.maxTokens
+  const contextChars = Math.trunc(Number(merged.contextChars))
+  merged.contextChars =
+    Number.isFinite(contextChars) && contextChars >= 0
+      ? Math.min(AI_MAX_CONTEXT_CHARS, contextChars)
+      : DEFAULT_AI_CONFIG.contextChars
+  // 旧模型名/旧默认提示词迁移：deepseek-chat 已停用，不能继续拿它发请求。
+  if (!merged.model?.trim() || merged.model.trim() === 'deepseek-chat') {
+    merged.model = DEFAULT_AI_CONFIG.model
+  }
+  if (!merged.systemPrompt?.trim() || merged.systemPrompt === LEGACY_AI_SYSTEM_PROMPT) {
+    merged.systemPrompt = DEFAULT_AI_SYSTEM_PROMPT
+  }
   // 解密 API Key（向后兼容：明文旧数据 decryptText 原样返回）
   if (merged.apiKey) merged.apiKey = decryptText(merged.apiKey)
   // 解密预设中的 API Key
@@ -86,17 +128,40 @@ export function getAIConfig(): AIConfig {
 
 /** 保存配置（增量合并；API Key 加密；baseUrl 变更时过端点守卫） */
 export async function setAIConfig(patch: Partial<AIConfig>): Promise<AIConfig> {
+  const current = getAIConfig()
   // baseUrl 是渲染端可写、主进程会携带 Authorization 请求的目标：
-  // 入库前过一次端点守卫（请求时还会再校验，双保险）
-  if (patch.baseUrl !== undefined && patch.baseUrl.trim()) {
-    const guard = await assertAiEndpointAllowed(patch.baseUrl)
+  // 只在地址真的变了时做入库前守卫。否则用户只改温度/上下文，也会因为
+  // 当前网络把默认域名解析到 fake-ip 而保存失败；请求时仍会再校验。
+  const nextBaseUrl = patch.baseUrl?.trim()
+  if (nextBaseUrl && nextBaseUrl !== current.baseUrl) {
+    const guard = await assertAiEndpointAllowed(nextBaseUrl)
     if (!guard.ok) throw new Error(guard.reason)
   }
-  const current = getAIConfig()
   // B40 脱敏回写语义：空 apiKey = 保持已存（掩码表单留空的默认行为）。
   // 清除凭据走 enabled 开关（AI 关闭时 key 无害）；预设按 id 回填已存 Key。
   const effective: Partial<AIConfig> = { ...patch }
   if (effective.apiKey === '') delete effective.apiKey
+  if (effective.maxTokens !== undefined) {
+    const n = Math.trunc(Number(effective.maxTokens))
+    effective.maxTokens = Number.isFinite(n)
+      ? Math.min(DEEPSEEK_MAX_OUTPUT_TOKENS, Math.max(1, n))
+      : DEFAULT_AI_CONFIG.maxTokens
+  }
+  if (effective.contextChars !== undefined) {
+    const n = Math.trunc(Number(effective.contextChars))
+    effective.contextChars = Number.isFinite(n)
+      ? Math.min(AI_MAX_CONTEXT_CHARS, Math.max(0, n))
+      : DEFAULT_AI_CONFIG.contextChars
+  }
+  if (effective.thinking !== undefined && effective.thinking !== 'enabled') {
+    effective.thinking = 'disabled'
+  }
+  if (
+    effective.reasoningEffort !== undefined &&
+    !['low', 'high', 'max'].includes(effective.reasoningEffort)
+  ) {
+    effective.reasoningEffort = DEFAULT_AI_CONFIG.reasoningEffort
+  }
   if (effective.modelPresets) {
     const storedPresets = new Map(current.modelPresets.map((p) => [p.id, p]))
     effective.modelPresets = effective.modelPresets.map((p) => {
@@ -132,6 +197,28 @@ export function isAIConfigured(): boolean {
 }
 
 /**
+ * DeepSeek Chat Completions 的统一请求体。
+ * `thinking` / `reasoning_effort` 是 DeepSeek 顶层扩展；关闭思考时不发强度，
+ * 避免不同兼容端点对未知字段的处理不一致。
+ */
+function buildChatBody(
+  cfg: AIConfig,
+  messages: AIChatMessage[],
+  stream: boolean
+): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    model: cfg.model,
+    messages: trimAIChatMessages(messages, cfg.contextChars),
+    temperature: cfg.temperature,
+    max_tokens: cfg.maxTokens,
+    stream,
+    thinking: cfg.thinking === 'enabled' ? { type: 'enabled' } : { type: 'disabled' }
+  }
+  if (cfg.thinking === 'enabled') body.reasoning_effort = cfg.reasoningEffort
+  return body
+}
+
+/**
  * 非流式聊天：完整响应一次性返回。
  * 用于不支持流式的场景或流式失败兜底。
  */
@@ -145,13 +232,7 @@ async function chatNonStream(cfg: AIConfig, messages: AIChatMessage[]): Promise<
       'Content-Type': 'application/json',
       Authorization: `Bearer ${cfg.apiKey}`
     },
-    body: JSON.stringify({
-      model: cfg.model,
-      messages,
-      temperature: cfg.temperature,
-      max_tokens: cfg.maxTokens,
-      stream: false
-    }),
+    body: JSON.stringify(buildChatBody(cfg, messages, false)),
     signal: AbortSignal.timeout(60000) as never,
     agent: pinningAgentSelector()
   })
@@ -171,10 +252,12 @@ async function chatNonStream(cfg: AIConfig, messages: AIChatMessage[]): Promise<
  */
 class AIStreamError extends Error {
   pushedChars: number
-  constructor(message: string, pushedChars: number) {
+  stopped: boolean
+  constructor(message: string, pushedChars: number, stopped = false) {
     super(message)
     this.name = 'AIStreamError'
     this.pushedChars = pushedChars
+    this.stopped = stopped
   }
 }
 
@@ -191,7 +274,10 @@ async function chatStream(
   const url = `${cfg.baseUrl.replace(/\/$/, '')}/chat/completions`
   const guard = await assertAiEndpointAllowed(cfg.baseUrl)
   if (!guard.ok) throw new Error(guard.reason)
+  // 同一 session 先停旧流：避免两个请求同时往同一个气泡追加
+  activeStreams.get(sessionId)?.abort(new Error('superseded'))
   const controller = new AbortController()
+  activeStreams.set(sessionId, controller)
   const startedAt = Date.now()
   // 已成功推送到渲染端的 delta 字符数（用于失败时判断能否非流式回退）
   let pushedChars = 0
@@ -230,13 +316,7 @@ async function chatStream(
           'Content-Type': 'application/json',
           Authorization: `Bearer ${cfg.apiKey}`
         },
-        body: JSON.stringify({
-          model: cfg.model,
-          messages,
-          temperature: cfg.temperature,
-          max_tokens: cfg.maxTokens,
-          stream: true
-        }),
+        body: JSON.stringify(buildChatBody(cfg, messages, true)),
         signal: controller.signal as never,
         agent: pinningAgentSelector()
       })
@@ -295,10 +375,14 @@ async function chatStream(
       push({ delta: '', done: true })
       return fullText
     } catch (e) {
-      throw new AIStreamError(e instanceof Error ? e.message : String(e), pushedChars)
+      const stopped =
+        controller.signal.aborted &&
+        (controller.signal.reason as Error | undefined)?.message === 'user-stop'
+      throw new AIStreamError(e instanceof Error ? e.message : String(e), pushedChars, stopped)
     }
   } finally {
     if (idleTimer) clearTimeout(idleTimer)
+    if (activeStreams.get(sessionId) === controller) activeStreams.delete(sessionId)
   }
 }
 
@@ -338,6 +422,49 @@ export async function runPrompt(
   } catch (error) {
     return { ok: false, text: '', error: (error as Error).message }
   }
+}
+
+/**
+ * AI Quick Actions 的非流式兼容执行端（Sprint 1）。
+ *
+ * 动作面板现已改走 `ai:chat` 流式通道，可增量渲染并随时停止；这里保留
+ * 旧的 `ai:runAction` IPC，供旧调用/回归测试使用，不再作为面板主路径。
+ */
+export async function runAIAction(req: AIRunActionRequest): Promise<AIRunActionResult> {
+  const cfg = getAIConfig()
+  if (!cfg.enabled) return { ok: false, text: '', error: 'AI 未启用' }
+  if (!aiConfigUsable(cfg)) return { ok: false, text: '', error: 'AI 未配置完整' }
+
+  const built = buildAIActionPrompt(req.actionId, req.context)
+  if (!built.ok) return { ok: false, text: '', error: built.error ?? '无法构造提示词' }
+
+  const startedAt = Date.now()
+  try {
+    const messages: AIChatMessage[] = [
+      { role: 'system', content: `${cfg.systemPrompt}\n\n${AI_ACTION_SYSTEM_SUFFIX}` },
+      { role: 'user', content: built.prompt }
+    ]
+    const answer = (await chatNonStream(cfg, messages)).trim()
+    if (!answer) return { ok: false, text: '', error: '模型没有返回内容' }
+    return {
+      ok: true,
+      text: answer,
+      model: cfg.model,
+      local: isLocalAiBaseUrl(cfg.baseUrl),
+      elapsedMs: Date.now() - startedAt,
+      promptChars: built.chars
+    }
+  } catch (error) {
+    return { ok: false, text: '', error: (error as Error).message }
+  }
+}
+
+/** 用户点“停止生成”：中止该会话的流式请求；没有进行中的流返回 false */
+export function stopAIStream(sessionId: string): boolean {
+  const controller = activeStreams.get(sessionId)
+  if (!controller) return false
+  controller.abort(new Error('user-stop'))
+  return true
 }
 
 /**
@@ -508,6 +635,10 @@ export function registerAIIpc(): void {
   // 前台上下文（P-4⑤ 第一层）：只读应用名 + 窗口标题，不碰剪贴板/不抓屏。
   // 开关在 AI 页且默认关闭；未授权时返回可解释的 accessibility-denied。
   typedHandle('ai:frontmostContext', () => readFrontmostContext())
+  // AI Quick Actions（Sprint 1）：动作面板一次请求拿完整结果
+  typedHandle('ai:runAction', (_event, req) => runAIAction(req))
+  // 停止生成：按 sessionId 中止流式请求
+  typedHandle('ai:stop', (_event, req) => stopAIStream(req.sessionId))
   // 「拉取模型」（P-4① BYOM）：填的是地址，不拉一下用户不知道自己写对没有
   typedHandle('ai:listModels', () => listModels())
 
@@ -550,6 +681,16 @@ export function registerAIIpc(): void {
         return { ok: true, text: full }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
+        // 用户主动停止：不要回退非流式（会重新发一次请求），也不弹错误
+        if (err instanceof AIStreamError && err.stopped) {
+          event.sender.send('ai:stream-chunk', {
+            sessionId,
+            delta: '',
+            done: true,
+            stopped: true
+          })
+          return { ok: false, error: '已停止' }
+        }
         // 推送目标已销毁：没有渲染端在等结果，回退请求只会白花一次 API 费用
         if (event.sender.isDestroyed()) {
           return { ok: false, error: '窗口已关闭' }

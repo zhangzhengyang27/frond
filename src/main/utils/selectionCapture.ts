@@ -78,21 +78,51 @@ function copySelection(): Promise<void> {
   })
 }
 
-/** 读取当前选中文本（macOS）；非 macOS 返回 unsupported，由调用方决定提示文案 */
+/**
+ * Windows 划词兜底：用 Windows PowerShell 的 SendKeys 模拟 Ctrl+C。
+ *
+ * 这比 UI Automation 覆盖更广（浏览器/Electron/Office 都吃系统复制语义），
+ * 但依赖前台窗口保持焦点；提权应用会被 UIPI 拦住，此时返回 failed 由调用方提示。
+ * 命令是静态的，不走 shell，避免把剪贴板内容拼进命令行。
+ */
+function copySelectionWindows(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-STA',
+        '-Command',
+        "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('^c')"
+      ],
+      { timeout: COPY_TIMEOUT_MS, windowsHide: true },
+      (error) => {
+        if (error) reject(error)
+        else resolve()
+      }
+    )
+  })
+}
+
+/** 读取当前选中文本（macOS / Windows）；其他平台返回 unsupported */
 export async function captureSelectedText(): Promise<SelectionCaptureResult> {
-  if (process.platform !== 'darwin') return { ok: false, error: 'unsupported' }
+  const isMac = process.platform === 'darwin'
+  const isWindows = process.platform === 'win32'
+  if (!isMac && !isWindows) return { ok: false, error: 'unsupported' }
 
   const before = clipboard.readText()
   const snapshot = snapshotClipboard()
 
   try {
-    await copySelection()
+    if (isMac) await copySelection()
+    else await copySelectionWindows()
   } catch (error) {
     restoreClipboard(snapshot)
     const message = error instanceof Error ? error.message : String(error)
     return {
       ok: false,
-      error: /assistive|辅助功能|1002|-1719/i.test(message) ? 'accessibility-denied' : 'failed'
+      error: isMac && /assistive|辅助功能|1002|-1719/i.test(message) ? 'accessibility-denied' : 'failed'
     }
   }
 

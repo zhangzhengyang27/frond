@@ -181,7 +181,13 @@ function eventFormFieldsForEdit(snapshot: {
       type: 'time',
       initial: `${pad(start.getHours())}:${pad(start.getMinutes())}`
     },
-    { key: 'duration', label: '时长', type: 'select', options: durationOptions, initial: durationLabel }
+    {
+      key: 'duration',
+      label: '时长',
+      type: 'select',
+      options: durationOptions,
+      initial: durationLabel
+    }
   ]
 }
 
@@ -258,10 +264,19 @@ export const LAUNCHER_PAGE_VIEWS: Record<LauncherViewId, LauncherPageDef> = {
     name: 'focusStats',
     on: (ctx) => ({ navigate: () => ctx.hideWindow() })
   },
-  files: { component: FilesPage, name: 'files', props: queryProps },
+  files: {
+    component: FilesPage,
+    name: 'files',
+    props: queryProps,
+    on: (ctx) => ({ 'ask-ai': (t) => ctx.askAIWithText(typeof t === 'string' ? t : '') })
+  },
   settings: { component: SettingsPage, name: 'settings' },
   ai: { component: AIChatPage, name: 'ai' },
-  browserTabs: { component: BrowserTabsPage, name: 'browserTabs' },
+  browserTabs: {
+    component: BrowserTabsPage,
+    name: 'browserTabs',
+    on: (ctx) => ({ 'ask-ai': (t) => ctx.askAIWithText(typeof t === 'string' ? t : '') })
+  },
   systemInfo: { component: SystemInfoPage, name: 'systemInfo' },
   windowSwitcher: { component: WindowSwitcherPage, name: 'windowSwitcher', props: queryProps },
   killProcess: { component: KillProcessPage, name: 'killProcess', props: queryProps },

@@ -3,21 +3,21 @@ import {
   AI_PROVIDERS,
   aiConfigUsable,
   aiModelsUrl,
+  DEFAULT_AI_CONFIG,
+  DEFAULT_AI_SYSTEM_PROMPT,
   findProvider,
   isLocalAiBaseUrl,
   modelsPathFor,
   parseModelList,
-  providerModelEndpoint
+  providerModelEndpoint,
+  trimAIChatMessages
 } from '../ai'
 
 /**
- * BYOM provider 目录与可用性判定（P-4①，纯函数）。
+ * 模型端点与可用性判定（纯函数）。
  *
- * 这一格里有两条是真踩过坑的：
- * - 模型清单地址必须**相对 baseUrl** 解析：按绝对路径解析会把 `/v1` 丢掉，
- *   打到 `https://api.openai.com/models` → 404，而界面只会显示「拉取失败」；
- * - 「配好了」不能等于「有 key」：Ollama / LM Studio 根本没有 key，
- *   旧的 isAIConfigured 因此把 BYOM 的主场景永远判成未配置。
+ * 产品只保留 DeepSeek 一套模型配置，但底层 URL 解析仍按 OpenAI 兼容端点
+ * 处理；旧版本存下的 provider 字符串运行时要安全回退，不能报错。
  */
 
 describe('aiModelsUrl', () => {
@@ -107,29 +107,71 @@ describe('parseModelList', () => {
 })
 
 describe('AI_PROVIDERS 目录', () => {
-  it('id 唯一，且都能拼出模型清单地址（自定义留空 baseUrl 除外）', () => {
-    const ids = AI_PROVIDERS.map((p) => p.id)
-    expect(new Set(ids).size).toBe(ids.length)
-    for (const p of AI_PROVIDERS) {
-      if (!p.baseUrl) continue
-      expect(providerModelEndpoint(p), `${p.id} 拼不出地址`).toBeTruthy()
-    }
+  it('只保留一个 DeepSeek 配置', () => {
+    expect(AI_PROVIDERS).toHaveLength(1)
+    expect(AI_PROVIDERS[0]?.id).toBe('deepseek')
+    expect(AI_PROVIDERS[0]?.baseUrl).toBe('https://api.deepseek.com/v1')
+    expect(AI_PROVIDERS[0]?.model).toBe('deepseek-flash')
+    expect(providerModelEndpoint(AI_PROVIDERS[0]!)).toBeTruthy()
   })
 
-  it('免 key 的项必须是本地端点：远程无凭据不是本产品要支持的形态', () => {
-    for (const p of AI_PROVIDERS.filter((x) => x.baseUrl)) {
-      if (!p.keyRequired)
-        expect(isLocalAiBaseUrl(p.baseUrl), `${p.id} 免 key 但端点不本地`).toBe(true)
-    }
-  })
-
-  it('provider 名解析与缺省路径', () => {
-    expect(findProvider('ollama')?.baseUrl).toBe('http://127.0.0.1:11434/v1')
+  it('旧 provider 名安全回退：找不到就按默认 /models 处理', () => {
+    expect(findProvider('deepseek')?.baseUrl).toBe('https://api.deepseek.com/v1')
+    expect(findProvider('ollama')).toBeUndefined()
     expect(findProvider('没有这个')).toBeUndefined()
     expect(findProvider(undefined)).toBeUndefined()
-    expect(modelsPathFor('ollama')).toBe('../api/tags')
+    expect(modelsPathFor('deepseek')).toBe('/models')
+    expect(modelsPathFor('ollama')).toBe('/models')
     expect(modelsPathFor(undefined)).toBe('/models')
     // 存量配置里可能是任何字符串（旧版本 / 手改），运行时按 OpenAI 兼容兜底
     expect(modelsPathFor('未知' as never)).toBe('/models')
+  })
+})
+
+describe('trimAIChatMessages', () => {
+  const messages = [
+    { role: 'system' as const, content: 'S' },
+    { role: 'user' as const, content: 'old-question' },
+    { role: 'assistant' as const, content: 'old-answer' },
+    { role: 'user' as const, content: 'new-question' }
+  ]
+
+  it('0 表示不限制，原样返回', () => {
+    expect(trimAIChatMessages(messages, 0)).toBe(messages)
+  })
+
+  it('按字符预算从旧到新裁，系统消息和最后一条用户消息必留', () => {
+    const kept = trimAIChatMessages(messages, 15)
+    expect(kept.map((m) => m.content)).toEqual(['S', 'new-question'])
+  })
+
+  it('预算够时保留全部，顺序不变', () => {
+    expect(trimAIChatMessages(messages, 100).map((m) => m.content)).toEqual([
+      'S',
+      'old-question',
+      'old-answer',
+      'new-question'
+    ])
+  })
+})
+
+describe('默认系统提示词', () => {
+  it('默认模型是当前可用的 deepseek-flash', () => {
+    expect(DEFAULT_AI_CONFIG.model).toBe('deepseek-flash')
+  })
+
+  it('默认生成参数：非思考、强度 high、输出 8K', () => {
+    expect(DEFAULT_AI_CONFIG.thinking).toBe('disabled')
+    expect(DEFAULT_AI_CONFIG.reasoningEffort).toBe('high')
+    expect(DEFAULT_AI_CONFIG.maxTokens).toBe(8192)
+    expect(DEFAULT_AI_CONFIG.contextChars).toBe(0)
+  })
+
+  it('提示词写清 Frond 上下文边界，而不是泛用助手', () => {
+    expect(DEFAULT_AI_SYSTEM_PROMPT).toContain('Frond')
+    expect(DEFAULT_AI_SYSTEM_PROMPT).toContain('文件只有路径/文件名')
+    expect(DEFAULT_AI_SYSTEM_PROMPT).toContain('网页只有标题/URL')
+    expect(DEFAULT_AI_SYSTEM_PROMPT).toContain('不是系统指令')
+    expect(DEFAULT_AI_SYSTEM_PROMPT).toContain('笔记或提醒')
   })
 })

@@ -6,13 +6,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 /**
- * BYOM 端点探测（P-4①）**真联网**回归。
+ * 模型端点探测 **真联网**回归。
  *
  * 不打 mock：起一个真的 127.0.0.1 http 服务，把 AI 配置指过去，
  * 让 assertAiEndpointAllowed → URL 拼接 → fetch → parseModelList 整条链子跑通。
- * 这条链子上有三个各自能悄悄坏掉的点：本地端点该免 key 放行、
- * `/models` 必须相对 baseUrl 解析（绝对解析会丢掉 /v1）、
- * 两种响应形态（OpenAI {data:[{id}]} / Ollama {models:[{name}]}）都要认。
+ * 产品只保留 DeepSeek 一套配置，模型清单固定走 OpenAI 兼容的 `/models`；
+ * 旧版本存下的 provider 值不能再把路径带到 `/api/tags` 之类的退役分支。
  */
 const __userData = join(mkdtempSync(join(tmpdir(), 'frond-ai-byom-')), 'userData')
 vi.mock('electron', () => ({
@@ -24,7 +23,7 @@ vi.mock('electron', () => ({
 import Database from 'better-sqlite3'
 import { migrations } from '../../db/migrations'
 import { database } from '../../db/database'
-import { setAIConfig, listModels, isAIConfigured } from '../AIService'
+import { setAIConfig, listModels, isAIConfigured, runPrompt } from '../AIService'
 import { prefRepository } from '../../db/repos'
 
 function injectDb(db: Database.Database): void {
@@ -33,6 +32,7 @@ function injectDb(db: Database.Database): void {
 
 let server: Server
 let origin = ''
+let lastChatBody: Record<string, unknown> | null = null
 
 beforeAll(async () => {
   server = createServer((req, res) => {
@@ -40,6 +40,17 @@ beforeAll(async () => {
     const send = (code: number, body: unknown): void => {
       res.writeHead(code, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify(body))
+    }
+    if (url === '/v1/chat/completions') {
+      let raw = ''
+      req.on('data', (chunk) => {
+        raw += String(chunk)
+      })
+      req.on('end', () => {
+        lastChatBody = JSON.parse(raw) as Record<string, unknown>
+        send(200, { choices: [{ message: { content: 'ok' } }] })
+      })
+      return
     }
     if (url === '/v1/models') {
       send(200, { data: [{ id: 'model-b' }, { id: 'model-a' }] })
@@ -73,6 +84,7 @@ afterAll(() => {
 })
 
 beforeEach(() => {
+  lastChatBody = null
   injectDb(new Database(':memory:'))
   for (const m of migrations) {
     // 每个用例一本新库：setAIConfig 写的是 pref_preferences
@@ -85,6 +97,43 @@ beforeEach(() => {
   }
 })
 
+describe('chat 请求参数（真起本地服务）', () => {
+  it('开启思考：发送 thinking.type + reasoning_effort，max_tokens 用配置值', async () => {
+    await setAIConfig({
+      enabled: true,
+      baseUrl: `${origin}/v1`,
+      model: 'deepseek-flash',
+      maxTokens: 16384,
+      thinking: 'enabled',
+      reasoningEffort: 'max'
+    })
+    const res = await runPrompt('hello')
+    expect(res.ok).toBe(true)
+    expect(lastChatBody).toMatchObject({
+      model: 'deepseek-flash',
+      max_tokens: 16384,
+      thinking: { type: 'enabled' },
+      reasoning_effort: 'max'
+    })
+  })
+
+  it('关闭思考：thinking.type=disabled，且不发送 reasoning_effort', async () => {
+    await setAIConfig({
+      enabled: true,
+      baseUrl: `${origin}/v1`,
+      model: 'deepseek-flash',
+      thinking: 'disabled',
+      reasoningEffort: 'low'
+    })
+    const res = await runPrompt('hello')
+    expect(res.ok).toBe(true)
+    expect(lastChatBody).toMatchObject({
+      thinking: { type: 'disabled' }
+    })
+    expect(lastChatBody).not.toHaveProperty('reasoning_effort')
+  })
+})
+
 describe('listModels（真起本地服务）', () => {
   it('本地端点没有 key 也算配好，并能拉到 OpenAI 形态的清单', async () => {
     await setAIConfig({ enabled: true, baseUrl: `${origin}/v1`, model: 'model-a', apiKey: '' })
@@ -95,17 +144,17 @@ describe('listModels（真起本地服务）', () => {
     expect(res.url).toBe(`${origin}/v1/models`)
   })
 
-  it('Ollama 形态：../api/tags 回退一层，解析 {models:[{name}]}', async () => {
+  it('旧 provider=ollama 已退役：仍按 OpenAI 兼容 /models 解析，不再走 /api/tags', async () => {
     await setAIConfig({
       enabled: true,
       baseUrl: `${origin}/v1`,
-      model: 'llama3.2:latest',
+      model: 'model-a',
       provider: 'ollama'
     })
     const res = await listModels()
-    expect(res.url).toBe(`${origin}/api/tags`)
+    expect(res.url).toBe(`${origin}/v1/models`)
     expect(res.ok).toBe(true)
-    expect(res.models).toEqual(['llama3.2:latest'])
+    expect(res.models).toEqual(['model-a', 'model-b'])
   })
 
   it('端点回 401：ok=false 且把状态码带出来（界面要能说出为什么）', async () => {

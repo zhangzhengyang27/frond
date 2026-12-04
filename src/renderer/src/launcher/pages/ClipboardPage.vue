@@ -76,6 +76,13 @@
         </div>
         <div v-else class="clip-empty">选择左侧条目查看内容</div>
       </div>
+      <AIActionPanel
+        :visible="aiPanelOpen"
+        :context="aiContext"
+        title="AI 处理剪贴板"
+        @close="closeAIActions"
+        @ask-ai="onClipboardAskAI"
+      />
     </div>
   </CapsulePage>
 </template>
@@ -84,6 +91,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import AppIcon from '@components/AppIcon.vue'
 import UButton from '@components/ui/UButton.vue'
+import AIActionPanel from '../components/AIActionPanel.vue'
+import type { AIContext } from '@shared/aiActions'
 import CapsulePage from './CapsulePage.vue'
 import {
   detailTime,
@@ -117,6 +126,8 @@ const kindFilter = computed<KindFilter>({
 const nowMs = ref(Date.now())
 const copiedFlash = ref(false)
 const flashText = ref('已复制到剪贴板')
+const aiPanelOpen = ref(false)
+const aiContext = ref<AIContext | null>(null)
 let flashTimer: ReturnType<typeof setTimeout> | null = null
 /** I2 目标级文案：唤起 Frond 前的前台应用名（主进程隐藏期轮询缓存） */
 const frontApp = ref('')
@@ -260,26 +271,61 @@ async function decodeQrOf(item: ClipItem): Promise<void> {
   }
 }
 
-/** 按条目类型组装 AI 加工提示词（仅发送单条内容） */
-function aiProcess(item: ClipItem): void {
+/** 按条目类型组装 AI 上下文（仅发送单条内容） */
+function openAIActions(): void {
+  const item = selected.value
+  if (!item) return
+  const source = item.sourceApp ? { sourceApp: item.sourceApp } : {}
   if (item.kind === 'image') {
     const ocr = (item.ocrText ?? '').trim()
     if (!ocr) {
       flash('图片暂无识别文本（OCR 未完成或无文字）')
       return
     }
-    emit('ask-ai', `以下是图片 OCR 识别的文本，请概括要点：\n\n${ocr}`)
-    return
+    aiContext.value = {
+      kind: 'clipboard',
+      id: item.id,
+      contentType: 'image',
+      imagePath: item.filePath ?? '',
+      ocrText: ocr,
+      ...source
+    }
+  } else if (item.kind === 'files') {
+    aiContext.value = {
+      kind: 'clipboard',
+      id: item.id,
+      contentType: 'file',
+      paths: item.paths ?? [],
+      ...source
+    }
+  } else if (item.kind === 'link') {
+    aiContext.value = {
+      kind: 'clipboard',
+      id: item.id,
+      contentType: 'link',
+      text: item.text ?? '',
+      ...source
+    }
+  } else {
+    aiContext.value = {
+      kind: 'clipboard',
+      id: item.id,
+      contentType: 'text',
+      text: item.text ?? '',
+      ...source
+    }
   }
-  if (item.kind === 'link') {
-    emit('ask-ai', `请仅凭 URL 推断并说明这个链接的用途（中文，两三句）：${item.text ?? ''}`)
-    return
-  }
-  if (item.kind === 'files') {
-    emit('ask-ai', `请分析这些文件路径并给出整理建议：\n\n${(item.paths ?? []).join('\n')}`)
-    return
-  }
-  emit('ask-ai', `请加工以下剪贴板内容：先用一句话概括，再列出要点：\n\n${item.text ?? ''}`)
+  aiPanelOpen.value = true
+}
+
+function closeAIActions(): void {
+  aiPanelOpen.value = false
+  aiContext.value = null
+}
+
+function onClipboardAskAI(text: string): void {
+  closeAIActions()
+  if (text.trim()) emit('ask-ai', text)
 }
 
 function openLink(url: string): void {
@@ -339,11 +385,10 @@ function handleKey(e: KeyboardEvent): boolean {
       return true
     }
   }
-  // ⌘I：AI 加工选中条目（V4 批次5 收尾：单条内容发送，隐私面最小）
+  // ⌘I：AI 加工选中条目（Sprint 1：走统一 Quick Actions 面板）
   if ((e.metaKey || e.ctrlKey) && (e.key === 'i' || e.key === 'I')) {
     e.preventDefault()
-    const item = selected.value
-    if (item) aiProcess(item)
+    if (selected.value) openAIActions()
     return true
   }
   if (e.metaKey || e.ctrlKey) {

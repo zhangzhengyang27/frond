@@ -11,6 +11,7 @@ import type { FirstPartyPage } from '../shared/commands'
 import type { McpToolArg } from '../shared/mcp'
 import type { PopToRootMode } from '../shared/popToRoot'
 import type { ScreenshotWindowInfo } from '../shared/wire/screenshot'
+import type { AIStreamChunk } from '../shared/ai'
 import type { Density } from '../shared/density'
 import type { CapsuleGlass } from '../shared/capsuleGlass'
 import { typedInvoke } from './typedIpc'
@@ -18,7 +19,6 @@ import type { IpcRequest } from '../shared/ipc-contract'
 import type { CommandHotkeySpec } from '../shared/wire/plugins'
 import type { ExpansionConfig } from '../shared/wire/plugins'
 import type { PluginStateSnapshot } from '../shared/plugin-protocol'
-
 // Re-export types for renderer process
 export type {
   Application,
@@ -30,7 +30,6 @@ export type {
   Folder,
   TelemetryMode
 } from './index.d'
-
 // Custom APIs for renderer（类型契约 = 本对象自身的推导类型，index.d.ts 的 Window.api 引用它）
 const api = {
   // 应用搜索相关 API
@@ -792,11 +791,14 @@ const api = {
     automationSetEnabled: (id: string, enabled: boolean) =>
       typedInvoke('automation:setEnabled', { id, enabled }),
     chat: (sessionId: IpcRequest<'ai:chat'>['sessionId'], messages: IpcRequest<'ai:chat'>['messages']) => typedInvoke('ai:chat', { sessionId, messages }),
-    onStreamChunk: (
-      cb: (payload: { sessionId: string; delta: string; done: boolean; error?: string }) => void
-    ): (() => void) => {
+    /** AI Quick Actions：动作 + 上下文，非流式返回完整结果 */
+    runAction: (actionId: string, context: IpcRequest<'ai:runAction'>['context']) =>
+      typedInvoke('ai:runAction', { actionId, context }),
+    /** 停止当前会话的流式生成 */
+    stop: (sessionId: string) => typedInvoke('ai:stop', { sessionId }),
+    onStreamChunk: (cb: (payload: { sessionId: string } & AIStreamChunk) => void): (() => void) => {
       const listener = (_e: Electron.IpcRendererEvent, payload: unknown): void =>
-        cb(payload as { sessionId: string; delta: string; done: boolean; error?: string })
+        cb(payload as { sessionId: string } & AIStreamChunk)
       ipcRenderer.on('ai:stream-chunk', listener)
       return () => ipcRenderer.removeListener('ai:stream-chunk', listener)
     },
@@ -977,10 +979,8 @@ const api = {
     }
   }
 }
-
 // 使用 `contextBridge` API 将 Electron API 暴露给渲染进程
 // 仅在启用上下文隔离时使用，否则直接添加到 DOM 全局对象
-
 if (process.contextIsolated) {
   try {
     // 不暴露 @electron-toolkit/preload 的 electronAPI（含原始 ipcRenderer，通道名任意）
@@ -995,6 +995,5 @@ if (process.contextIsolated) {
   // @ts-ignore (define in dts)
   window.api = api
 }
-
 /** 渲染端 Window.api 的类型来源：由 api 对象推导，index.d.ts 以 import() 引用（type-only，构建期擦除） */
 export type FrondPreloadApi = typeof api

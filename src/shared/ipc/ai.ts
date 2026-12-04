@@ -26,6 +26,7 @@ import type {
   TrashItem,
   WindowInfo
 } from './contract-types'
+import type { AIRunActionRequest, AIRunActionResult } from '../aiActions'
 
 export interface AiIpc {
   // ─────────── AI 助手（ai:*）───────────
@@ -36,6 +37,10 @@ export interface AiIpc {
   'ai:isConfigured': { req: void; res: boolean }
   // 前台上下文（P-4⑤ 第一层）：只读应用名+窗口标题；开关在 AI 页，默认关闭
   'ai:frontmostContext': { req: void; res: FrontmostContext }
+  /** AI Quick Actions：按动作 + 上下文执行一次非流式请求（Sprint 1） */
+  'ai:runAction': { req: AIRunActionRequest; res: AIRunActionResult }
+  /** 停止指定会话的流式生成（用户点“停止”时调用） */
+  'ai:stop': { req: { sessionId: string }; res: boolean }
   /** BYOM：拉当前端点的模型列表（P-4①），顺带回连接的是哪个地址 */
   'ai:listModels': {
     req: void

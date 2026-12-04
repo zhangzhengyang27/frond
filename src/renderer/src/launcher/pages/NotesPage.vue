@@ -124,6 +124,7 @@
             </div>
           </div>
           <textarea
+            ref="editorRef"
             v-model="editContent"
             class="notes-content-input"
             placeholder="开始书写 Markdown 笔记…"
@@ -132,6 +133,15 @@
           />
           <div class="notes-editor-footer">
             <span>{{ editContent.length }} 字</span>
+            <button
+              v-if="editContent.trim()"
+              class="notes-ai-btn"
+              type="button"
+              title="选中文字后可直接处理；不选则处理整篇笔记"
+              @mousedown.prevent="openNoteAIActions()"
+            >
+              AI 处理
+            </button>
             <button
               v-if="editContent.trim()"
               class="notes-ai-btn"
@@ -150,14 +160,27 @@
         </div>
       </div>
     </div>
+    <AIActionPanel
+      :visible="noteAiPanelOpen"
+      :context="noteAiContext"
+      title="AI 处理笔记"
+      :initial-action-id="noteAiInitialAction"
+      :auto-run="Boolean(noteAiInitialAction)"
+      :allow-insert="true"
+      @close="closeNoteAIActions"
+      @ask-ai="onNoteAskAI"
+      @insert="insertAiResult"
+    />
     <PageFooterBar />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import PageFooterBar from './PageFooterBar.vue'
 import AppIcon from '@components/AppIcon.vue'
+import AIActionPanel from '../components/AIActionPanel.vue'
+import type { AIContext } from '@shared/aiActions'
 import { formatSmartDate } from '@utils/format'
 
 interface Note {
@@ -187,6 +210,10 @@ const currentFolderId = ref<string | null>(null)
 const emit = defineEmits<{ 'ask-ai': [text: string] }>()
 const editTitle = ref('')
 const editContent = ref('')
+const editorRef = ref<HTMLTextAreaElement | null>(null)
+const noteAiPanelOpen = ref(false)
+const noteAiContext = ref<AIContext | null>(null)
+const noteAiInitialAction = ref<string | null>(null)
 const stats = ref({ total: 0, trash: 0, pinned: 0 })
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -392,14 +419,66 @@ function handleKey(e: KeyboardEvent): boolean {
   return true
 }
 
-/** AI 总结当前笔记：经 LauncherApp 通道切到 AI 页并排队发送（不要求先保存） */
-function askAiSummarize(): void {
+/** 当前 textarea 的选中片段；未选中返回空串 */
+function selectedNoteText(): string {
+  const el = editorRef.value
+  if (!el) return ''
+  const start = Math.min(el.selectionStart, el.selectionEnd)
+  const end = Math.max(el.selectionStart, el.selectionEnd)
+  return el.value.slice(start, end).trim()
+}
+
+/**
+ * 打开笔记 AI 动作面板。
+ * - 没有选区时把整篇笔记作为上下文；
+ * - 有选区时只发送选区（隐私面最小）；
+ * - actionId 非空时打开即自动执行（“AI 总结”按钮）。
+ */
+function openNoteAIActions(actionId: string | null = null): void {
   const content = editContent.value.trim()
   if (!content) return
-  emit(
-    'ask-ai',
-    `请总结以下笔记的核心要点：\n\n标题：${editTitle.value.trim() || '（无标题）'}\n\n${content}`
-  )
+  const selected = selectedNoteText()
+  const base = {
+    kind: 'note' as const,
+    noteId: currentNoteId.value ?? '',
+    title: editTitle.value.trim(),
+    text: editContent.value
+  }
+  noteAiContext.value = selected ? { ...base, selection: selected } : base
+  noteAiInitialAction.value = actionId
+  noteAiPanelOpen.value = true
+}
+
+function closeNoteAIActions(): void {
+  noteAiPanelOpen.value = false
+  noteAiInitialAction.value = null
+}
+
+function onNoteAskAI(text: string): void {
+  closeNoteAIActions()
+  emit('ask-ai', text)
+}
+
+/** 把 AI 结果插入到当前光标/选区位置，并立即落盘 */
+function insertAiResult(text: string): void {
+  if (!text) return
+  const el = editorRef.value
+  const start = el?.selectionStart ?? editContent.value.length
+  const end = el?.selectionEnd ?? start
+  editContent.value = editContent.value.slice(0, start) + text + editContent.value.slice(end)
+  closeNoteAIActions()
+  void nextTick(() => {
+    el?.focus()
+    const pos = start + text.length
+    el?.setSelectionRange(pos, pos)
+  })
+  saveNote()
+  flushPendingSave(true)
+}
+
+/** AI 总结当前笔记：直接打开动作面板并自动执行 summarize */
+function askAiSummarize(): void {
+  openNoteAIActions('summarize')
 }
 
 defineExpose({ handleKey })
@@ -413,6 +492,7 @@ onMounted(() => {
 
 <style scoped>
 .notes-page {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;

@@ -94,15 +94,16 @@ const sections: SettingsSection[] = [
     icon: 'ri-sparkling-2-line',
     keywords: [
       '模型',
-      '模型预设',
+      'deepseek',
+      'DeepSeek',
+      '大模型',
       'api',
       'key',
       '接口',
       'baseurl',
       'token',
       '提示词',
-      'temperature',
-      '预设'
+      'temperature'
     ]
   },
   {
@@ -563,7 +564,7 @@ const canInstall = (): boolean => updateStatus.value === 'downloaded'
         <template v-else-if="activeSection === 'ai'">
           <h1 class="mb-1 text-[28px] font-semibold tracking-tight text-fg-primary">AI</h1>
           <p class="mb-8 text-[14px] text-fg-tertiary">
-            AI 助手配置。OpenAI 兼容 API，支持 DeepSeek / 通义 / Ollama 等。
+            仅保留一套 DeepSeek 模型配置，Key 只存本机。
           </p>
 
           <AISection />

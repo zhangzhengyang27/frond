@@ -6,7 +6,7 @@
         <AppIcon icon="sparkling-2-line" :size="32" />
       </div>
       <div class="ai-empty-title">AI 未配置</div>
-      <div class="ai-empty-desc">在设置中填写 API Key 后即可使用</div>
+      <div class="ai-empty-desc">在设置中填写 DeepSeek API Key 后即可使用</div>
       <button class="ai-empty-btn" @mousedown.prevent="openSettings">打开 AI 设置</button>
     </div>
 
@@ -25,30 +25,9 @@
           <AppIcon icon="edit-2-line" :size="16" />
         </button>
         <div class="ai-session-title" :title="currentTitle">{{ currentTitle }}</div>
-        <div class="ai-model-selector" @mousedown.prevent="showPresetMenu = !showPresetMenu">
+        <div class="ai-model-selector" :title="currentModel">
           <AppIcon icon="sparkling-line" :size="14" />
           <span class="ai-model-name">{{ currentModel }}</span>
-          <AppIcon icon="arrow-down-s-line" :size="14" />
-        </div>
-        <!-- 预设菜单 -->
-        <div v-if="showPresetMenu" class="ai-preset-menu" @mousedown.stop>
-          <div class="ai-preset-header">切换模型预设</div>
-          <div
-            v-for="p in presets"
-            :key="p.id"
-            class="ai-preset-item"
-            :class="{ active: p.model === currentModel }"
-            @mousedown.prevent="applyPreset(p)"
-          >
-            <span class="ai-preset-name">{{ p.name }}</span>
-            <span class="ai-preset-model">{{ p.model }}</span>
-          </div>
-          <div v-if="presets.length === 0" class="ai-preset-empty">
-            暂无预设，在设置中添加模型预设
-          </div>
-          <div class="ai-preset-footer">
-            <button class="ai-preset-manage" @mousedown.prevent="openSettings">管理预设</button>
-          </div>
         </div>
       </div>
 
@@ -104,16 +83,18 @@
 
         <!-- 消息区 -->
         <div ref="scrollRef" class="ai-messages">
-          <div v-for="(msg, i) in messages" :key="i" class="ai-msg" :class="msg.role">
-            <div class="ai-msg-role">{{ msg.role === 'user' ? '我' : 'AI' }}</div>
-            <div class="ai-msg-content">{{ msg.content }}</div>
-          </div>
-          <div v-if="streaming" class="ai-msg assistant">
-            <div class="ai-msg-role">AI</div>
-            <div class="ai-msg-content streaming">
-              {{ streamText }}<span class="cursor">▋</span>
-            </div>
-          </div>
+          <AIChatMessage
+            v-for="(msg, i) in messages"
+            :key="i"
+            :role="msg.role"
+            :content="msg.content"
+            :show-actions="!streaming"
+            :show-regenerate="i === messages.length - 1"
+            @copy="copyMessage"
+            @save-note="saveMessageAsNote"
+            @regenerate="regenerate"
+          />
+          <AIChatMessage v-if="streaming" role="assistant" :content="streamText" streaming />
         </div>
       </div>
 
@@ -133,10 +114,10 @@
           :disabled="streaming"
           @keydown="onKeydown"
         />
-        <button class="ai-send" :disabled="streaming || !input.trim()" @mousedown.prevent="send">
-          发送
-        </button>
+        <button v-if="streaming" class="ai-send ai-stop" @mousedown.prevent="stop">停止</button>
+        <button v-else class="ai-send" :disabled="!input.trim()" @mousedown.prevent="send">发送</button>
       </div>
+      <div v-if="notice" class="ai-notice">{{ notice }}</div>
     </div>
     <PageFooterBar />
   </div>
@@ -147,8 +128,10 @@ import { ref, onMounted, onBeforeUnmount, nextTick, computed } from 'vue'
 import PageFooterBar from './PageFooterBar.vue'
 import AppIcon from '@components/AppIcon.vue'
 import EmojiSuggest from '@components/EmojiSuggest.vue'
+import AIChatMessage from '../components/AIChatMessage.vue'
 import { parseEmojiTrigger } from '@shared/emoji'
 import AIContextToggle from '../components/AIContextToggle.vue'
+import { DEEPSEEK_DEFAULT_MODEL } from '@shared/ai'
 import { formatSmartDate } from '@utils/format'
 
 interface ChatMsg {
@@ -163,14 +146,6 @@ interface Session {
   updatedAt: number
   model?: string
 }
-interface Preset {
-  id: string
-  name: string
-  baseUrl: string
-  model: string
-  apiKey: string
-  provider?: string
-}
 
 const messages = ref<ChatMsg[]>([])
 const input = ref('')
@@ -179,6 +154,13 @@ const configured = ref(false)
 const pendingInitial = ref('')
 const streaming = ref(false)
 const streamText = ref('')
+/** 用户点过停止：忽略随后到达的 done/error，避免把已停止的回答再追加一次 */
+const stopRequested = ref(false)
+/** 每次发送独立的流 ID：同一会话内重发时，旧请求的迟到 chunk 不会污染新气泡 */
+const activeStreamId = ref('')
+let streamSeq = 0
+const notice = ref('')
+let noticeTimer: ReturnType<typeof setTimeout> | null = null
 const scrollRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLInputElement | null>(null)
 const emojiSuggestRef = ref<{ consumeKey: (e: KeyboardEvent) => boolean } | null>(null)
@@ -189,11 +171,9 @@ const attachContext = ref(false)
 const contextLine = ref('')
 
 const showHistory = ref(false)
-const showPresetMenu = ref(false)
 const sessions = ref<Session[]>([])
-const presets = ref<Preset[]>([])
 const currentSessionId = ref('')
-const currentModel = ref('gpt-4o-mini')
+const currentModel = ref(DEEPSEEK_DEFAULT_MODEL)
 // 会话重命名编辑态
 const renameId = ref('')
 const renameDraft = ref('')
@@ -218,9 +198,8 @@ async function checkConfig(): Promise<void> {
     configured.value = await window.api.ai.isConfigured()
     if (configured.value) {
       const cfg = (await window.api.ai.getConfig()) as { model: string }
-      currentModel.value = cfg.model || 'gpt-4o-mini'
+      currentModel.value = cfg.model || DEEPSEEK_DEFAULT_MODEL
       await loadSessions()
-      await loadPresets()
       // Quick AI 兜底：配置确认后就绪后自动发出排队的问题
       if (pendingInitial.value) {
         const text = pendingInitial.value
@@ -238,14 +217,6 @@ async function loadSessions(): Promise<void> {
     sessions.value = (await window.api.ai.listSessions()) as Session[]
   } catch {
     sessions.value = []
-  }
-}
-
-async function loadPresets(): Promise<void> {
-  try {
-    presets.value = await window.api.ai.listPresets()
-  } catch {
-    presets.value = []
   }
 }
 
@@ -274,7 +245,6 @@ async function loadSession(s: Session): Promise<void> {
   await saveCurrentSession()
   currentSessionId.value = s.id
   messages.value = s.messages.map((m) => ({ role: m.role, content: m.content }))
-  if (s.model) currentModel.value = s.model
   showHistory.value = false
   scrollToBottom()
 }
@@ -347,16 +317,6 @@ async function clearAllSessions(): Promise<void> {
   }
 }
 
-async function applyPreset(p: Preset): Promise<void> {
-  try {
-    await window.api.ai.applyPreset(p.id)
-    currentModel.value = p.model
-    showPresetMenu.value = false
-  } catch {
-    /* ignore */
-  }
-}
-
 /** 统一构造发给主进程的消息：上下文作为 system 前缀，不混进用户可见消息 */
 function buildHistory(): Array<{ role: 'user' | 'assistant' | 'system'; content: string }> {
   const history: Array<{ role: 'user' | 'assistant' | 'system'; content: string }> =
@@ -367,21 +327,91 @@ function buildHistory(): Array<{ role: 'user' | 'assistant' | 'system'; content:
   return history
 }
 
+function beginStream(): string {
+  streamSeq += 1
+  activeStreamId.value = `${sessionId.value}-${streamSeq}`
+  stopRequested.value = false
+  streaming.value = true
+  streamText.value = ''
+  return activeStreamId.value
+}
+
 async function send(): Promise<void> {
   const text = input.value.trim()
   if (!text || streaming.value) return
   input.value = ''
   messages.value.push({ role: 'user', content: text })
-  streaming.value = true
-  streamText.value = ''
+  const streamId = beginStream()
   scrollToBottom()
 
   const history = buildHistory()
   try {
-    await window.api.ai.chat(sessionId.value, history)
+    await window.api.ai.chat(streamId, history)
   } catch {
     /* 错误由 stream chunk 的 error 字段传递 */
   }
+}
+
+/** 用户点“停止”：先把已生成的部分落成消息，再通知主进程中止请求 */
+function stop(): void {
+  if (!streaming.value) return
+  stopRequested.value = true
+  const partial = streamText.value.trim()
+  streaming.value = false
+  streamText.value = ''
+  if (partial) {
+    messages.value.push({ role: 'assistant', content: `${partial}\n\n*（已停止）*` })
+  }
+  void window.api.ai.stop(activeStreamId.value)
+  void saveCurrentSession()
+}
+
+/** 重新生成最后一条回答：移除末条 assistant，再用同一段用户消息请求 */
+function regenerate(): void {
+  if (streaming.value) return
+  const last = messages.value[messages.value.length - 1]
+  if (last?.role === 'assistant') messages.value.pop()
+  if (!messages.value.some((m) => m.role === 'user')) return
+  const streamId = beginStream()
+  scrollToBottom()
+  void window.api.ai.chat(streamId, buildHistory()).catch(() => {
+    /* 错误由 stream chunk 传递 */
+  })
+}
+
+async function copyMessage(content: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(content)
+    showNotice('已复制回答')
+  } catch {
+    showNotice('复制失败，请手动选中复制')
+  }
+}
+
+async function saveMessageAsNote(content: string): Promise<void> {
+  if (!content.trim()) return
+  try {
+    await window.api.notes.create({
+      title: `AI 回答 · ${new Date().toLocaleString('zh-CN', {
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      })}`,
+      content
+    })
+    showNotice('已保存到笔记')
+  } catch (error) {
+    showNotice(`保存失败：${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+function showNotice(text: string): void {
+  notice.value = text
+  if (noticeTimer) clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(() => {
+    notice.value = ''
+  }, 2200)
 }
 
 function onKeydown(e: KeyboardEvent): void {
@@ -402,7 +432,6 @@ function applyEmojiPick(emoji: string): void {
 }
 
 function openSettings(): void {
-  showPresetMenu.value = false
   window.api.launcher.openModule('settings', '/settings')
 }
 
@@ -411,10 +440,6 @@ const formatTime = formatSmartDate
 /** 胶囊页键盘约定：返回 true 表示已消费，父级不再处理 */
 function handleKey(e: KeyboardEvent): boolean {
   if (e.key === 'Escape') {
-    if (showPresetMenu.value) {
-      showPresetMenu.value = false
-      return true
-    }
     if (showHistory.value) {
       showHistory.value = false
       return true
@@ -428,11 +453,10 @@ function handleKey(e: KeyboardEvent): boolean {
 function sendInitial(text: string): void {
   if (!text || streaming.value) return
   messages.value.push({ role: 'user', content: text })
-  streaming.value = true
-  streamText.value = ''
+  const streamId = beginStream()
   scrollToBottom()
   const history = buildHistory()
-  void window.api.ai.chat(sessionId.value, history).catch(() => {
+  void window.api.ai.chat(streamId, history).catch(() => {
     /* 错误由 stream chunk 传递 */
   })
 }
@@ -469,12 +493,11 @@ async function sendPreset(preset: 'translate' | 'summarize' | 'rewrite'): Promis
   }
   const prompt = prompts[preset] ?? ''
   messages.value.push({ role: 'user', content: prompt })
-  streaming.value = true
-  streamText.value = ''
+  const streamId = beginStream()
   scrollToBottom()
   const history = buildHistory()
   try {
-    await window.api.ai.chat(sessionId.value, history)
+    await window.api.ai.chat(streamId, history)
   } catch {
     /* 错误由 stream chunk 传递 */
   }
@@ -485,7 +508,14 @@ defineExpose({ handleKey, sendInitial, sendPreset, queueInitial })
 onMounted(() => {
   void checkConfig()
   unregisterStream = window.api.ai.onStreamChunk((payload) => {
-    if (payload.sessionId !== sessionId.value) return
+    if (payload.sessionId !== activeStreamId.value) return
+    // 用户已点停止：主进程随后送来的 done/error 都是这次被中止的请求，忽略
+    if (stopRequested.value) return
+    if (payload.stopped) {
+      streaming.value = false
+      streamText.value = ''
+      return
+    }
     if (payload.error) {
       streamText.value = `错误：${payload.error}`
       streaming.value = false
@@ -618,12 +648,7 @@ onBeforeUnmount(() => {
   background: var(--launcher-accent-soft);
   color: var(--launcher-accent);
   font-size: 12px;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.ai-model-selector:hover {
-  background: var(--launcher-accent-soft);
+  cursor: default;
 }
 
 .ai-model-name {
@@ -631,82 +656,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.ai-preset-menu {
-  position: absolute;
-  /* 输入栏在页面底部：向下弹会被 capsule-list 底边裁掉（透明窗裁剪同款坑），向上弹入消息区 */
-  bottom: calc(100% + 4px);
-  right: 12px;
-  width: 240px;
-  background: var(--launcher-popover-bg);
-  border: 1px solid var(--launcher-border);
-  border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-  z-index: 100;
-  overflow: hidden;
-}
-
-.ai-preset-header {
-  padding: 10px 14px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--launcher-text-muted);
-  border-bottom: 1px solid var(--launcher-hairline);
-}
-
-.ai-preset-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 14px;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.ai-preset-item:hover {
-  background: var(--launcher-accent-soft);
-}
-
-.ai-preset-item.active {
-  background: var(--launcher-accent-soft);
-}
-
-.ai-preset-name {
-  font-size: 13px;
-  color: var(--launcher-text);
-}
-
-.ai-preset-model {
-  font-size: 11px;
-  color: var(--launcher-text-muted);
-}
-
-.ai-preset-empty {
-  padding: 16px 14px;
-  font-size: 12px;
-  color: var(--launcher-text-muted);
-  text-align: center;
-}
-
-.ai-preset-footer {
-  padding: 8px 14px;
-  border-top: 1px solid var(--launcher-hairline);
-}
-
-.ai-preset-manage {
-  width: 100%;
-  padding: 6px;
-  border: none;
-  border-radius: 6px;
-  background: var(--launcher-bg-elevated);
-  color: var(--launcher-text-dim);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.ai-preset-manage:hover {
-  background: var(--launcher-bg-elevated);
 }
 
 .ai-body {
@@ -852,58 +801,12 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
-.ai-msg {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-width: 90%;
-}
-
-.ai-msg.user {
-  align-self: flex-end;
-  align-items: flex-end;
-}
-
-.ai-msg.assistant {
-  align-self: flex-start;
-  align-items: flex-start;
-}
-
-.ai-msg-role {
-  font-size: 10px;
-  color: var(--launcher-text-faint);
-  letter-spacing: 0.04em;
-}
-
-.ai-msg-content {
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--launcher-text);
-  background: var(--launcher-accent-soft);
-  padding: 8px 12px;
-  border-radius: 10px;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.ai-msg.user .ai-msg-content {
-  background: var(--launcher-accent);
-  color: var(--text-inverse);
-}
-
-.ai-msg-content.streaming {
-  min-height: 20px;
-}
-
-.cursor {
-  animation: blink 1s step-end infinite;
-  opacity: 0.6;
-}
-
-@keyframes blink {
-  50% {
-    opacity: 0;
-  }
+.ai-notice {
+  padding: 0 14px 8px;
+  font-size: 11px;
+  color: var(--launcher-text-muted);
+  text-align: right;
+  flex-shrink: 0;
 }
 
 .ai-input-bar {
@@ -933,7 +836,6 @@ onBeforeUnmount(() => {
 .ai-input:disabled {
   opacity: 0.5;
 }
-
 .ai-send {
   padding: 8px 16px;
   border: none;
@@ -944,9 +846,18 @@ onBeforeUnmount(() => {
   cursor: pointer;
   flex-shrink: 0;
 }
-
 .ai-send:disabled {
   opacity: 0.4;
   cursor: default;
+}
+.ai-send.ai-stop {
+  background: transparent;
+  border: 1px solid var(--launcher-border);
+  color: var(--launcher-text-muted);
+}
+
+.ai-send.ai-stop:hover {
+  border-color: var(--launcher-text-faint);
+  color: var(--launcher-text);
 }
 </style>

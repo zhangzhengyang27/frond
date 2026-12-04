@@ -57,10 +57,25 @@
               <span class="shots-meta-val">{{ fullTimeLabel(selected.capturedAt) }}</span>
             </div>
             <div v-if="selected.ocrText" class="shots-ocr">{{ selected.ocrText }}</div>
+            <button
+              v-if="selected.ocrText"
+              type="button"
+              class="shots-ai-btn"
+              @mousedown.prevent="openAIActions"
+            >
+              AI 处理这张截图
+            </button>
           </div>
         </div>
         <div v-else class="shots-empty">选择左侧截图查看预览</div>
       </div>
+      <AIActionPanel
+        :visible="aiPanelOpen"
+        :context="aiContext"
+        title="AI 处理截图"
+        @close="closeAIActions"
+        @ask-ai="onShotsAskAI"
+      />
     </div>
   </CapsulePage>
 </template>
@@ -75,6 +90,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { beginBusy, endBusy } from '../composables/useLauncherBusy'
 import CapsulePage from './CapsulePage.vue'
+import AIActionPanel from '../components/AIActionPanel.vue'
+import type { AIContext } from '@shared/aiActions'
 
 interface ShotItem {
   filePath: string
@@ -95,13 +112,15 @@ const selectedIndex = ref(0)
 const status = ref({ total: 0, pending: 0, done: 0, failed: 0, scanning: false })
 const flash = ref('')
 const all = ref<ShotItem[]>([])
+const aiPanelOpen = ref(false)
+const aiContext = ref<AIContext | null>(null)
 
 const selected = computed<ShotItem | null>(() => items.value[selectedIndex.value] ?? null)
 
 const hints = [
   { keys: '↵', label: '粘贴到前台' },
   { keys: '⌘C', label: '复制文字' },
-  { keys: '⌘A', label: '问 AI' },
+  { keys: '⌘A', label: 'AI 处理' },
   { keys: '⌘O', label: 'Finder 显示' },
   { keys: 'R', label: '重新扫描' },
   { keys: 'ESC', label: '返回' }
@@ -227,15 +246,33 @@ function reveal(): void {
   if (item) void window.api.fileSearch.reveal(item.filePath)
 }
 
+function openAIActions(): void {
+  const item = selected.value
+  if (!item) return
+  if (!item.ocrText?.trim()) {
+    showFlash('该截图暂无识别文本，无法做文字类 AI 处理')
+    return
+  }
+  aiContext.value = { kind: 'image', path: item.filePath, ocrText: item.ocrText }
+  aiPanelOpen.value = true
+}
+
+function closeAIActions(): void {
+  aiPanelOpen.value = false
+  aiContext.value = null
+}
+
+function onShotsAskAI(text: string): void {
+  closeAIActions()
+  if (text.trim()) emit('ask-ai', text)
+}
+
 /** 键盘分发（LauncherApp 集中转发）；返回 true 表示已消费 */
 function handleKey(e: KeyboardEvent): boolean {
-  // ⌘A：把图内文字交给 AI 解释/翻译（V4 批次5）
+  // ⌘A：打开截图 Quick Actions（OCR 文本作为上下文）
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
     e.preventDefault()
-    const item = selected.value
-    if (item?.ocrText) {
-      emit('ask-ai', `以下是从截图 OCR 识别的文字，请按内容判断并解释或翻译：\n\n${item.ocrText}`)
-    }
+    openAIActions()
     return true
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
@@ -450,5 +487,24 @@ onMounted(() => {
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.shots-ai-btn {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  margin-top: 8px;
+  padding: 5px 9px;
+  border: 1px solid var(--launcher-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--launcher-text-dim);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.shots-ai-btn:hover {
+  color: var(--launcher-text);
+  background: var(--launcher-bg-elevated);
 }
 </style>

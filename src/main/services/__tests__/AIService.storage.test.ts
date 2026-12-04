@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
 
 import { migrations } from '../../db/migrations'
 import { database } from '../../db/database'
-import { DEFAULT_AI_CONFIG } from '../../../shared/ai'
+import { DEFAULT_AI_CONFIG, DEEPSEEK_MAX_OUTPUT_TOKENS } from '../../../shared/ai'
 import {
   getAIConfig,
   setAIConfig,
@@ -63,6 +63,24 @@ describe('AIService（SQLite 存储）', () => {
     const cfg = getAIConfig()
     expect(cfg.enabled).toBe(DEFAULT_AI_CONFIG.enabled)
     expect(cfg.temperature).toBe(DEFAULT_AI_CONFIG.temperature)
+    expect(cfg.thinking).toBe(DEFAULT_AI_CONFIG.thinking)
+    expect(cfg.reasoningEffort).toBe(DEFAULT_AI_CONFIG.reasoningEffort)
+    expect(cfg.maxTokens).toBe(DEFAULT_AI_CONFIG.maxTokens)
+    expect(cfg.contextChars).toBe(DEFAULT_AI_CONFIG.contextChars)
+  })
+
+  it('非法思考/强度/超界输出长度会被收敛，不会把坏参数发给模型', async () => {
+    await setAIConfig({
+      maxTokens: 999_999,
+      contextChars: -50,
+      thinking: 'bogus' as never,
+      reasoningEffort: 'ultra' as never
+    })
+    const cfg = getAIConfig()
+    expect(cfg.maxTokens).toBe(DEEPSEEK_MAX_OUTPUT_TOKENS)
+    expect(cfg.contextChars).toBe(0)
+    expect(cfg.thinking).toBe('disabled')
+    expect(cfg.reasoningEffort).toBe('high')
   })
 
   it('setAIConfig → getAIConfig 往返，apiKey 加密落盘、读取解密', async () => {

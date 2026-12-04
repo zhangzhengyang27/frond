@@ -100,11 +100,12 @@
     <ShortcutsPanel :visible="showShortcuts" @close="showShortcuts = false" />
 
     <!-- B1 第二刀：划词动作选择（选中文本先停在这里，选完才发） -->
-    <SelectionActionPanel
+    <AIActionPanel
       :visible="selectionPanelOpen"
-      :text="selectionText"
-      @select="runSelectionAction"
-      @close="selectionPanelOpen = false"
+      :context="selectionContext"
+      title="Quick AI"
+      @close="closeSelectionPanel"
+      @ask-ai="onSelectionAskAI"
     />
   </div>
 </template>
@@ -159,13 +160,13 @@ import { useCapsuleKeyboard } from './composables/useCapsuleKeyboard'
 import { useCapsuleLifecycle } from './composables/useCapsuleLifecycle'
 import { useFallbackRunner } from './composables/useFallbackRunner'
 import { useQuicklinkForm } from './composables/useQuicklinkForm'
-import { buildSelectionAsk, type SelectionAiActionId } from '@shared/aiAsk'
+import type { AIContext } from '@shared/aiActions'
 import ShortcutsPanel from './components/ShortcutsPanel.vue'
 import CapsuleFooter from './components/CapsuleFooter.vue'
 import EmptyState from './components/EmptyState.vue'
 import ActionPanel from './components/ActionPanel.vue'
 import ResultsPane from './components/ResultsPane.vue'
-import SelectionActionPanel from './components/SelectionActionPanel.vue'
+import AIActionPanel from './components/AIActionPanel.vue'
 import { useArgSlots } from './composables/useArgSlots'
 import type { KindFilter } from './pages/clipboardLogic'
 import { useSearchHistoryNav } from './composables/useSearchHistoryNav'
@@ -229,6 +230,11 @@ const editingEvent = ref<{ id: string; title: string; startMs: number; endMs: nu
 // B1 第二刀：划词后先选动作（解释/翻译/总结/改写），不默认直接发送
 const selectionText = ref('')
 const selectionPanelOpen = ref(false)
+/** 划词上下文：Sprint 1 起交给统一的 AIActionPanel，不再只支持固定四动作 */
+const selectionContext = computed<AIContext | null>(() => {
+  const text = selectionText.value.trim()
+  return text ? { kind: 'text', text } : null
+})
 
 /** 内联页导航栈（M5.2） */
 const { pageStack, firstPartyPage, pageRef, pushPage, popPage, beginShowCycle, pushedSince } =
@@ -859,12 +865,16 @@ const compactIdle = computed(
  *  槽态必须收——不搜的话整窗是 64px 栏 + 456px 空白，正是紧凑模式要治的那个症状。 */
 const barOnlyMode = computed(() => compactIdle.value || argModeOn.value)
 
-/** B1 第二刀：动作选定后才构造 prompt，复用现有 AI 管线 */
-function runSelectionAction(action: SelectionAiActionId): void {
-  const ask = buildSelectionAsk(selectionText.value, action)
+/** B1 · 划词动作面板关闭：清空文本，避免下一次打开沿用旧内容 */
+function closeSelectionPanel(): void {
   selectionPanelOpen.value = false
   selectionText.value = ''
-  if (ask) askAIWithText(ask)
+}
+
+/** Quick Actions 的「继续问 AI」：把结果交给现有 AI 页，不另开一套对话 */
+function onSelectionAskAI(text: string): void {
+  closeSelectionPanel()
+  if (text.trim()) askAIWithText(text)
 }
 
 /** 主进程接线抽在 composables/useLauncherIpc.ts（C3 第三刀） */

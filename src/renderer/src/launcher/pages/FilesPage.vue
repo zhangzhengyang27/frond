@@ -70,9 +70,20 @@
       <div v-if="selected" class="files-detail">
         <div class="files-detail-name">{{ selected.name }}</div>
         <pre class="files-detail-path">{{ selected.path }}</pre>
+        <button type="button" class="files-ai-btn" @mousedown.prevent="openAIActions">
+          <AppIcon icon="sparkling-2-line" :size="13" />
+          AI 分析这个文件
+        </button>
       </div>
       <div v-else class="files-empty">选择左侧文件查看路径</div>
     </template>
+    <AIActionPanel
+      :visible="aiPanelOpen"
+      :context="aiContext"
+      title="AI 分析文件"
+      @close="closeAIActions"
+      @ask-ai="onFileAskAI"
+    />
   </CapsulePage>
 </template>
 
@@ -80,6 +91,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import AppIcon from '@components/AppIcon.vue'
 import CapsulePage from './CapsulePage.vue'
+import AIActionPanel from '../components/AIActionPanel.vue'
+import type { AIContext } from '@shared/aiActions'
 import { formatSmartDate } from '@utils/format'
 
 interface FileHit {
@@ -91,6 +104,7 @@ interface FileHit {
 }
 
 const props = defineProps<{ query: string }>()
+const emit = defineEmits<{ 'ask-ai': [text: string] }>()
 
 const items = ref<FileHit[]>([])
 const loading = ref(false)
@@ -103,9 +117,12 @@ const onlyIn = ref('')
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 
 const selected = computed(() => items.value[selectedIndex.value] ?? null)
+const aiPanelOpen = ref(false)
+const aiContext = ref<AIContext | null>(null)
 
 const hints = [
   { keys: '↵', label: '打开' },
+  { keys: '⌘I', label: 'AI 分析' },
   { keys: '⌘R', label: '在 Finder 显示' },
   { keys: '⌘C', label: '复制路径' },
   { keys: 'ESC', label: '返回' }
@@ -279,6 +296,23 @@ function copyPath(): void {
   })
 }
 
+function openAIActions(): void {
+  const item = selected.value
+  if (!item) return
+  aiContext.value = { kind: 'file', paths: [item.path], names: [item.name] }
+  aiPanelOpen.value = true
+}
+
+function closeAIActions(): void {
+  aiPanelOpen.value = false
+  aiContext.value = null
+}
+
+function onFileAskAI(text: string): void {
+  closeAIActions()
+  if (text.trim()) emit('ask-ai', text)
+}
+
 function moveSelection(delta: number): void {
   if (items.value.length === 0) return
   selectedIndex.value = (selectedIndex.value + delta + items.value.length) % items.value.length
@@ -307,6 +341,11 @@ function handleKey(e: KeyboardEvent): boolean {
   }
   if ((e.metaKey || e.ctrlKey) && (e.key === 'c' || e.key === 'C')) {
     copyPath()
+    return true
+  }
+  if ((e.metaKey || e.ctrlKey) && (e.key === 'i' || e.key === 'I')) {
+    e.preventDefault()
+    openAIActions()
     return true
   }
   return false
@@ -473,6 +512,26 @@ onMounted(() => {
   color: var(--launcher-text-dim);
   white-space: pre-wrap;
   word-break: break-all;
+}
+
+.files-ai-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 5px 9px;
+  border: 1px solid var(--launcher-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--launcher-text-dim);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.files-ai-btn:hover {
+  color: var(--launcher-text);
+  background: var(--launcher-bg-elevated);
 }
 
 .files-empty {

@@ -113,6 +113,14 @@ export interface ClipExportOptions {
 export type { SnippetImportResult } from '../wire/system'
 export type { Quicklink } from '../commands'
 export type { AIConfig, AIChatMessage, AIChatSession, AIModelPreset } from '../ai'
+export type {
+  AIActionDef,
+  AIActionPromptResult,
+  AIContext,
+  AIContextKind,
+  AIRunActionRequest,
+  AIRunActionResult
+} from '../aiActions'
 export type { ArchiveInfo } from '../wire/system'
 export type { TrashItem } from '../wire/system'
 export type { AppEntry } from '../wire/system'

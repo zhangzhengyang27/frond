@@ -25,7 +25,14 @@
         <div class="bt-browser">{{ tab.browser === 'chrome' ? 'Chrome' : 'Safari' }}</div>
       </div>
     </div>
-    <PageFooterBar />
+    <PageFooterBar :hints="hints" />
+    <AIActionPanel
+      :visible="aiPanelOpen"
+      :context="aiContext"
+      title="AI 处理网页"
+      @close="closeAIActions"
+      @ask-ai="onBrowserAskAI"
+    />
   </div>
 </template>
 
@@ -33,6 +40,8 @@
 import { ref, computed, onMounted } from 'vue'
 import PageFooterBar from './PageFooterBar.vue'
 import AppIcon from '@components/AppIcon.vue'
+import AIActionPanel from '../components/AIActionPanel.vue'
+import type { AIContext } from '@shared/aiActions'
 import type { BrowserTab } from '@preload/index.d'
 
 /** 形状就是桥上那一份，不另抄（activate 直接按它传） */
@@ -43,6 +52,15 @@ const loading = ref(true)
 const supported = ref(true)
 const selectedIndex = ref(0)
 const query = ref('')
+const aiPanelOpen = ref(false)
+const aiContext = ref<AIContext | null>(null)
+const emit = defineEmits<{ 'ask-ai': [text: string] }>()
+
+const hints = [
+  { keys: '↵', label: '切换标签' },
+  { keys: '⌘I', label: 'AI 处理' },
+  { keys: 'ESC', label: '返回' }
+]
 
 const filteredTabs = computed(() => {
   const q = query.value.toLowerCase().trim()
@@ -73,6 +91,23 @@ async function activate(tab: Tab): Promise<void> {
   }
 }
 
+function openAIActions(): void {
+  const tab = filteredTabs.value[selectedIndex.value]
+  if (!tab) return
+  aiContext.value = { kind: 'url', url: tab.url, title: tab.title }
+  aiPanelOpen.value = true
+}
+
+function closeAIActions(): void {
+  aiPanelOpen.value = false
+  aiContext.value = null
+}
+
+function onBrowserAskAI(text: string): void {
+  closeAIActions()
+  if (text.trim()) emit('ask-ai', text)
+}
+
 /** 胶囊页键盘约定 */
 function handleKey(e: KeyboardEvent): boolean {
   if (e.key === 'ArrowDown') {
@@ -86,6 +121,11 @@ function handleKey(e: KeyboardEvent): boolean {
   if (e.key === 'Enter') {
     const tab = filteredTabs.value[selectedIndex.value]
     if (tab) void activate(tab)
+    return true
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'i') {
+    e.preventDefault()
+    openAIActions()
     return true
   }
   if (e.key === 'Escape') return false

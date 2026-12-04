@@ -9,7 +9,16 @@ const queryMock = vi.hoisted(() => ({
   ensureStarted: vi.fn(),
   query: vi.fn(async () => null as unknown)
 }))
-const execFileMock = vi.hoisted(() => vi.fn())
+const execFileMock = vi.hoisted(() =>
+  vi.fn(
+    (
+      _cmd: string,
+      _args: string[],
+      _opts: Record<string, unknown>,
+      _cb: (err: Error | null, stdout: string) => void
+    ): void => {}
+  )
+)
 
 vi.mock('electron', () => ({
   shell: { openPath: vi.fn(), showItemInFolder: vi.fn() },

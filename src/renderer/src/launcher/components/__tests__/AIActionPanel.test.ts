@@ -6,6 +6,11 @@ import AIActionPanel from '../AIActionPanel.vue'
 
 const writeText = vi.fn().mockResolvedValue(undefined)
 const chat = vi.fn()
+
+function firstChatMessages(): Array<{ role: string; content: string }> {
+  const call = chat.mock.calls[0] as unknown as [string, Array<{ role: string; content: string }>]
+  return call[1]
+}
 const stop = vi.fn().mockResolvedValue(true)
 const getConfig = vi.fn()
 let streamListener: ((payload: { sessionId: string } & AIStreamChunk) => void) | null = null
@@ -162,7 +167,7 @@ describe('AIActionPanel', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
     await flushPromises()
     expect(chat).toHaveBeenCalledTimes(1)
-    expect(chat.mock.calls[0]?.[1]?.[1]?.content).toContain('翻译')
+    expect(firstChatMessages()[1]?.content).toContain('翻译')
     wrapper.unmount()
   })
 
@@ -205,7 +210,7 @@ describe('AIActionPanel', () => {
 
     expect(launcher.contextActionsAuthorize).toHaveBeenCalledWith('issue-helper', 'summarize-issue')
     expect(chat).toHaveBeenCalledTimes(1)
-    expect(chat.mock.calls[0]?.[1]?.[1]?.content).toContain('总结这个 Issue：构建失败')
+    expect(firstChatMessages()[1]?.content).toContain('总结这个 Issue：构建失败')
     wrapper.unmount()
   })
 
@@ -238,7 +243,7 @@ describe('AIActionPanel', () => {
     await flushPromises()
 
     expect(chat).toHaveBeenCalledTimes(1)
-    expect(chat.mock.calls[0]?.[1]?.[1]?.content).toContain('这是文件里的真实正文')
+    expect(firstChatMessages()[1]?.content).toContain('这是文件里的真实正文')
     expect(wrapper.find('.ai-action-result-sources').text()).toContain('a.md')
     wrapper.unmount()
   })

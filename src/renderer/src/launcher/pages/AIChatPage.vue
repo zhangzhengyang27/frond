@@ -172,6 +172,10 @@ interface Session {
   updatedAt: number
   model?: string
 }
+interface AgentPanelExposed {
+  start: (prompt: string) => Promise<boolean>
+  stop: () => void
+}
 
 const messages = ref<ChatMsg[]>([])
 const input = ref('')
@@ -182,7 +186,7 @@ const streaming = ref(false)
 /** WP4-03：任务模式开关与运行态（与聊天流式互斥） */
 const agentMode = ref(false)
 const agentRunning = ref(false)
-const agentPanelRef = ref<InstanceType<typeof AgentTaskPanel> | null>(null)
+const agentPanelRef = ref<AgentPanelExposed | null>(null)
 const streamText = ref('')
 /** 用户点过停止：忽略随后到达的 done/error，避免把已停止的回答再追加一次 */
 const stopRequested = ref(false)

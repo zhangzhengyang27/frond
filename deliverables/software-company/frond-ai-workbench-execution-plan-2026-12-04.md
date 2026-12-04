@@ -1566,7 +1566,7 @@ pnpm release:preflight -- --strict
 
 ### 2026-12-04 WP0–WP9 收口
 
-- 状态：计划内 WP0–WP9 代码与文档改动完成；**已上传 Windows beta 到公开 v0.3.0 Release**；未 commit、未 push。
+- 状态：计划内 WP0–WP9 代码与文档改动完成；**已上传 Windows beta 到公开 v0.3.0 Release**；已提交并推送到 `main@ad0c3e2`。
 - 最终门禁：
   - `pnpm typecheck`：通过（node + web）
   - `pnpm exec vitest run`：**244 文件，1678 passed / 6 skipped / 2 todo**

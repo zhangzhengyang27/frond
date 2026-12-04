@@ -140,5 +140,6 @@ test('搜「插件中心」→ 独立窗口渲染列表 → 过滤 → 启停', 
     .first()
     .click()
   await expect(base64Row.locator('.pc-badge-off')).toHaveText('已停用', { timeout: 10000 })
-  await expect(page.locator('.pc-sub')).toContainText('启用 1')
+  await expect(page.locator('.pc-stat-on')).toContainText('启用')
+  await expect(page.locator('.pc-stat-on b')).toHaveText('1')
 })

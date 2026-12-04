@@ -1,19 +1,37 @@
 <template>
   <div class="plugins-center">
     <header class="pc-head">
-      <div>
-        <h1 class="pc-title">插件中心</h1>
-        <p class="pc-sub">
-          已装 {{ stats.total }} · 启用 {{ stats.enabled }}——开关启停、卸载需确认
-        </p>
+      <div class="pc-eyebrow">
+        <span class="ray-dot"></span>
+        Extensions · 插件中心
       </div>
-      <UInput
-        v-model="query"
-        size="md"
-        placeholder="搜索插件名称 / 描述 / 版本…"
-        class="pc-search"
-        autofocus
-      />
+      <div class="pc-head-row">
+        <div class="min-w-0">
+          <h1 class="pc-title">插件中心</h1>
+          <p class="pc-sub">本地优先的扩展坞。开关即时生效，卸载需要二次确认。</p>
+        </div>
+        <div class="pc-stats">
+          <span class="pc-stat"
+            ><b>{{ stats.total }}</b> 已装</span
+          >
+          <span class="pc-stat pc-stat-on"
+            ><b>{{ stats.enabled }}</b> 启用</span
+          >
+          <span v-if="Object.keys(updates).length" class="pc-stat pc-stat-update"
+            ><b>{{ Object.keys(updates).length }}</b> 可更新</span
+          >
+        </div>
+      </div>
+      <div class="pc-search-row">
+        <UInput
+          v-model="query"
+          size="md"
+          placeholder="搜索插件名称 / 描述 / 版本…"
+          class="pc-search"
+          autofocus
+        />
+        <kbd class="keycap hidden md:inline-flex">/</kbd>
+      </div>
     </header>
 
     <div class="pc-body">
@@ -32,23 +50,31 @@
         :description="`「${query}」没有命中任何插件，换个关键词试试`"
       />
       <ul v-else class="pc-list" data-testid="plugins-center-list">
-        <li v-for="row in filtered" :key="row.id" class="pc-item">
+        <li
+          v-for="row in filtered"
+          :key="row.id"
+          class="pc-item"
+          :class="{ 'is-off': !row.enabled }"
+        >
           <div class="pc-icon">
-            <AppIcon :icon="row.icon || 'plug-2'" :size="18" />
+            <AppIcon :icon="row.icon || 'plug-2'" :size="19" />
+            <span class="pc-status" :class="row.enabled ? 'is-on' : 'is-off'" />
           </div>
           <div class="pc-info">
             <div class="pc-name">
-              {{ row.name }}
+              <span class="truncate">{{ row.name }}</span>
               <span class="pc-version">v{{ row.version }}</span>
               <span v-if="row.updateVersion" class="pc-badge-update" data-testid="pc-update-badge">
                 可更新 v{{ row.updateVersion }}
               </span>
               <span v-if="!row.enabled" class="pc-badge-off">已停用</span>
-              <span class="pc-origin">{{ originLabel(row.originKind) }}</span>
             </div>
             <div class="pc-desc">{{ row.description || row.id }}</div>
-            <div v-if="row.permissionLabels.length > 0" class="pc-perms">
-              权限：{{ row.permissionLabels.join('、') }}
+            <div class="pc-meta">
+              <span class="pc-origin">{{ originLabel(row.originKind) }}</span>
+              <span v-if="row.permissionLabels.length > 0" class="pc-perms">
+                {{ row.permissionLabels.join(' · ') }}
+              </span>
             </div>
           </div>
           <div class="pc-actions">
@@ -209,16 +235,17 @@ async function removePlugin(row: PluginRow): Promise<void> {
 </script>
 
 <style scoped>
-/* 弹窗布局（2026-10-06 用户反馈）：头部/搜索框固定，仅列表区滚动；
-   窗口尺寸由 HEAVY_MODULE_WINDOW_SIZES['plugins-center'] = 640×640 决定 */
 .plugins-center {
   height: 100vh;
-  padding: 22px 20px 20px;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
   box-sizing: border-box;
   overflow: hidden;
+  background:
+    radial-gradient(620px 260px at 88% -10%, rgba(255, 99, 99, 0.09), transparent 65%),
+    radial-gradient(620px 320px at 0% 0%, rgba(85, 179, 255, 0.055), transparent 60%),
+    var(--surface-0);
 }
 
 .pc-head {
@@ -226,39 +253,113 @@ async function removePlugin(row: PluginRow): Promise<void> {
   flex-direction: column;
   gap: 12px;
   flex-shrink: 0;
+  padding: 22px 22px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--surface-0) 72%, transparent);
+  backdrop-filter: blur(20px);
+}
+
+.pc-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.pc-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
 }
 
 .pc-title {
   margin: 0;
-  font-size: 20px;
+  font-size: 27px;
   font-weight: 600;
-  color: var(--color-text-primary, var(--text-primary, inherit));
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
 }
 
 .pc-sub {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: var(--color-text-secondary, var(--text-secondary, inherit));
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.pc-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  justify-content: flex-end;
+}
+
+.pc-stat {
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 0 8px;
+  background: var(--surface-1);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.pc-stat b {
+  color: var(--text-primary);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.pc-stat-on b {
+  color: var(--ray-green);
+}
+
+.pc-stat-update {
+  border-color: color-mix(in srgb, var(--ray-red) 30%, transparent);
+  background: var(--ray-red-soft);
+}
+
+.pc-stat-update b {
+  color: var(--ray-red-text);
+}
+
+.pc-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .pc-search {
-  width: 100%;
+  flex: 1;
 }
 
 .pc-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  padding: 14px 18px 18px;
 }
 
 .pc-loading {
-  padding: 40px 0;
+  padding: 52px 0;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: 13px;
-  color: var(--color-text-secondary, var(--text-secondary, inherit));
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .pc-spin {
@@ -277,37 +378,64 @@ async function removePlugin(row: PluginRow): Promise<void> {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .pc-item {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  border: 1px solid var(--color-border-default, var(--border-default, transparent));
-  border-radius: 12px;
-  background: var(--color-surface-1, var(--surface-1, transparent));
-  transition: border-color 0.15s ease;
+  gap: 12px;
+  padding: 12px 12px 12px 13px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--surface-1) 92%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
 }
 
 .pc-item:hover {
-  border-color: var(
-    --color-border-strong,
-    var(--border-strong, var(--color-border-default, transparent))
-  );
+  border-color: var(--border-strong);
+  background: var(--surface-1);
+}
+
+.pc-item.is-off {
+  opacity: 0.78;
 }
 
 .pc-icon {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: var(--color-surface-2, var(--surface-2, transparent));
-  color: var(--color-text-secondary, var(--text-secondary, inherit));
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.06), transparent 60%), var(--surface-2);
+  color: var(--text-secondary);
   flex-shrink: 0;
+}
+
+.pc-status {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--surface-1);
+  border-radius: 999px;
+}
+
+.pc-status.is-on {
+  background: var(--ray-green);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ray-green) 55%, transparent);
+}
+
+.pc-status.is-off {
+  background: var(--text-muted);
 }
 
 .pc-info {
@@ -318,59 +446,90 @@ async function removePlugin(row: PluginRow): Promise<void> {
 .pc-name {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 14px;
+  gap: 7px;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--color-text-primary, var(--text-primary, inherit));
+  color: var(--text-primary);
 }
 
 .pc-version {
-  font-size: 11px;
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 9px;
   font-weight: 400;
-  color: var(--color-text-tertiary, var(--text-tertiary, inherit));
+  color: var(--text-muted);
 }
 
 .pc-badge-off {
-  font-size: 10px;
-  color: var(--color-text-tertiary, var(--text-tertiary, inherit));
-  border: 1px solid var(--color-border-default, var(--border-default, transparent));
+  flex: 0 0 auto;
+  border: 1px solid var(--border-default);
   border-radius: 999px;
-  padding: 1px 8px;
+  padding: 1px 6px;
+  font-size: 9px;
+  color: var(--text-muted);
 }
 
 .pc-badge-update {
-  font-size: 10px;
-  color: var(--color-brand-500, var(--brand-500, inherit));
-  border: 1px solid var(--color-brand-500, var(--brand-500, transparent));
+  flex: 0 0 auto;
+  border: 1px solid color-mix(in srgb, var(--ray-red) 38%, transparent);
   border-radius: 999px;
-  padding: 1px 8px;
-}
-
-.pc-origin {
-  font-size: 10px;
-  color: var(--color-text-tertiary, var(--text-tertiary, inherit));
-}
-
-.pc-perms {
-  font-size: 11px;
-  color: var(--color-text-tertiary, var(--text-tertiary, inherit));
-  margin-top: 2px;
+  padding: 1px 6px;
+  background: var(--ray-red-soft);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--ray-red-text);
 }
 
 .pc-desc {
-  font-size: 12px;
-  color: var(--color-text-secondary, var(--text-secondary, inherit));
   margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-secondary);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
+.pc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.pc-origin,
+.pc-perms {
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 1px 6px;
+  background: var(--surface-0);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--text-muted);
+}
+
 .pc-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
   flex-shrink: 0;
+}
+
+@media (max-width: 560px) {
+  .pc-head-row {
+    flex-direction: column;
+  }
+
+  .pc-stats {
+    justify-content: flex-start;
+  }
+
+  .pc-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 150px;
+  }
 }
 </style>

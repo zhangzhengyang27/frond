@@ -6,6 +6,13 @@
 > **2026-12-03 复核**：IPC 契约文件已随 N6 拆到 `src/shared/ipc/core.ts`，胶囊观感档逻辑已随
 > C3 拆到 `launcher/composables/useCapsuleAppearance.ts`；相关路径与行号已更新。主题注入/
 > 校验/摘除链与 `themeFile.ts`、`useTheme.ts` 的机制未变。
+>
+> **2026-12-04 v6 增量（Raycast Atelier）**：全站视觉值换成 v6（见 `DESIGN_TOKENS.md`），
+> Dark 红色 `#ff6363` 做品牌标点、交互蓝负责动作；Light 按 `DESIGN.md` light token 用暖白
+> `#fff7f7/#f5eded/#1d1515/#d30000`，focus ring `#ff4f4f`。D5 的「单一 System Blue」被有意覆盖。
+> 组件读明暗改用 `useAppDark()`（`src/renderer/src/composables/useAppDark.ts`），不再用
+> VueUse `useDark()`——后者会按系统外观反向重设 `html.dark`，已导致 snippets 在深色下整页回亮。
+> 设置页「通用」已拆到 `views/settings/GeneralSettings.vue`，下文旧行号只作历史定位，不再保证对应。
 
 ## 本文的事实来源
 
@@ -104,7 +111,7 @@ A 与 B 是**正交**的：一套用户主题自带 `appearance`，激活时设�
 | 挂载前先跑主题 | `src/renderer/src/launcher-entry.ts:15-24`（`await useTheme().initTheme()` 后才 `createApp().mount()`） | 所以胶囊**不闪**；主窗与既有 `dark` 类生效时机一致，不比现状更差（`useTheme.ts:106-109` 注释） |
 | 明暗落到 html | `useTheme.ts:50-67` | 与主窗共享同一份持久化值 |
 | 用户主题注入 | `useTheme.ts:109` → `useUserTheme.initUserTheme()` → `applyThemeVars` | 胶囊这个渲染进程自己再校验、再注入一遍 |
-| 胶囊专属键的联动 | `themeFile.ts:275-294`（`launcherThemeVars()`，12 键，只覆盖表面与文本） | 深色档必须**保留 `--launcher-bg` 的 alpha（0.74）**，否则主题一开毛玻璃就变成死色块（`:270-272`，实测值 `rgba(20,16,24,0.74)` 由 `e2e/user-theme.spec.mjs:182-187` 钉住） |
+| 胶囊专属键的联动 | `themeFile.ts:275-294`（`launcherThemeVars()`，12 键，只覆盖表面与文本） | 用户主题深色档必须**保留 `--launcher-bg` 的 alpha（0.74）**，否则主题一开毛玻璃就变成死色块（`:270-272`，实测值 `rgba(20,16,24,0.74)` 由 `e2e/user-theme.spec.mjs:182-187` 钉住）；v6 内置默认档本身是不透明底色，玻璃档再走 `--frond-capsule-bg` 覆盖 |
 | 要么整套要么不发 | `themeFile.ts:276-278`（`core` 落不进 hex/rgb 数值形态时返回空表） | 宁可整套保持 `tokens.css` |
 | 不联动 | 强调色系与几何/阴影/模糊（`themeFile.ts:263-268`，理由在 `docs/DECISIONS.md:189-200` Decision-012；强调色独立拍板见 `DECISIONS.md:141-149` Decision-010） | `pomo-*` / `shot-*` 模块自治（`DESIGN_TOKENS.md:146-149`） |
 | 观感档同路 | `launcher/composables/useCapsuleAppearance.ts:62-128`（`applyGlass/applyDensity` + `onDensityChanged/onCapsuleGlassChanged` 订阅 + `visibilitychange` 补读） | 改档必须**广播**，只回发起方会让另一侧继续按旧值渲染（`preferences.ts` 的 `setDensity`/`setCapsuleGlass` 注释） |
@@ -212,9 +219,9 @@ A 与 B 是**正交**的：一套用户主题自带 `appearance`，激活时设�
 
 | 不做 | 出处 |
 | --- | --- |
-| 主题不改强调色（`--brand-500` 与 `--launcher-accent*` 都不随 `core.accent` 覆写） | `themeFile.ts:296-303`、`DECISIONS.md:141-149`（Decision-010 的 Raycast 红拍板）、`DESIGN_TOKENS.md:146-149` |
+| 主题不改强调色（`--brand-500` 与 `--launcher-accent*` 都不随 `core.accent` 覆写；v6 Light 红 / Dark 蓝由内置 token 固定） | `themeFile.ts:296-303`、`DECISIONS.md` Decision-010 / Decision-018 |
 | 主题不改几何/阴影/模糊 | `themeFile.ts:265-268`、`DECISIONS.md:196-198` |
-| `pomo-*` / `shot-*` 不联动（模块自治） | `themeFile.ts:301-303`、`DESIGN_TOKENS.md:146-147`；`shot-*` 是**恒定深色**面板（`DESIGN_TOKENS.md:88`） |
+| `pomo-*` / `shot-*` 不随用户主题联动（模块自治；v6 只重映射内置 Light 模式色） | `themeFile.ts:301-303`、`DESIGN_TOKENS.md:146-147`；`shot-*` 是**恒定深色**面板（`DESIGN_TOKENS.md:88`） |
 | 只吃 JSON，不支持 TOML | `DESIGN_TOKENS.md:149` |
 | 不做多语言（i18n 是 Decision-011 里唯一维持"不做"的项，UI 继续仅中文） | `POSITIONING.md:34`、`DECISIONS.md:165`（另见 `:69`） |
 | 玻璃档只覆盖胶囊框那一层，内页仍是实色 → 看到的是"透的框 + 不透的内容" | `capsuleGlass.ts:15-24`（整段是刻意的覆盖范围声明，真做整窗玻璃需另拍） |

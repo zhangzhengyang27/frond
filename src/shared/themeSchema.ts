@@ -13,7 +13,7 @@
  * - semantic 子表：surface（表面分层）/ border（hairline）/ text（文本层级）/
  *   glass（毛玻璃材质）
  * - 模块命名空间（pomo-* / shot-* / launcher-*）不在本 schema——它们是模块
- *   私有令牌，其中 launcher 的强调色是独立拍板（Raycast 品牌红，Decision-010），
+ *   私有令牌，其中 launcher 的强调色是独立拍板（v6 Raycast Atelier，交互蓝），
  *   不随 core.accent 派生
  */
 
@@ -77,79 +77,79 @@ export interface ThemeDefinition {
   glass: ThemeGlassTable
 }
 
-/** 浅色主题（值 1:1 提取自 tokens.css :root 语义层） */
+/** 浅色主题（值 1:1 提取自 tokens.css v6 · DESIGN.md 派生 light） */
 export const FROND_LIGHT_THEME: ThemeDefinition = {
   id: 'frond-light',
-  name: 'Frond Light（macOS 浅色）',
+  name: 'Frond Light（DESIGN.md 派生）',
   appearance: 'light',
-  core: { bg: '#f5f5f7', fg: '#1d1d1f', accent: '#007aff' },
+  core: { bg: '#fff7f7', fg: '#1d1515', accent: '#d30000' },
   surface: {
-    'surface-0': '#f5f5f7',
-    'surface-1': '#ffffff',
-    'surface-2': '#ffffff',
-    'surface-3': '#ffffff',
-    'surface-hover': 'rgba(0, 0, 0, 0.045)',
-    'surface-active': 'rgba(0, 0, 0, 0.085)',
-    'surface-inverse': '#1d1d1f'
+    'surface-0': '#fff7f7',
+    'surface-1': '#f5eded',
+    'surface-2': '#ede6e6',
+    'surface-3': '#fff7f7',
+    'surface-hover': 'rgba(29, 21, 21, 0.05)',
+    'surface-active': 'rgba(29, 21, 21, 0.09)',
+    'surface-inverse': '#1d1515'
   },
   border: {
-    'border-subtle': 'rgba(0, 0, 0, 0.06)',
-    'border-default': 'rgba(0, 0, 0, 0.1)',
-    'border-strong': 'rgba(0, 0, 0, 0.16)'
+    'border-subtle': 'rgba(29, 21, 21, 0.08)',
+    'border-default': 'rgba(29, 21, 21, 0.14)',
+    'border-strong': 'rgba(29, 21, 21, 0.24)'
   },
   text: {
-    'text-primary': '#1d1d1f',
-    'text-secondary': '#515154',
-    'text-tertiary': '#6e6e73',
-    'text-muted': '#86868b',
-    'text-inverse': '#f5f5f7',
-    'text-brand': '#0064d2',
-    'text-danger': '#d70015',
-    'text-success': '#248a3d'
+    'text-primary': '#1d1515',
+    'text-secondary': '#4f4444',
+    'text-tertiary': '#716a6a',
+    'text-muted': '#8c8181',
+    'text-inverse': '#fff7f7',
+    'text-brand': '#d30000',
+    'text-danger': '#b00000',
+    'text-success': '#006b4f'
   },
   glass: {
-    'glass-bg': 'rgba(255, 255, 255, 0.68)',
-    'glass-bg-strong': 'rgba(255, 255, 255, 0.82)',
-    'glass-border': 'rgba(0, 0, 0, 0.09)',
-    'glass-highlight': 'rgba(255, 255, 255, 0.6)'
+    'glass-bg': 'rgba(255, 247, 247, 0.72)',
+    'glass-bg-strong': 'rgba(255, 247, 247, 0.9)',
+    'glass-border': 'rgba(29, 21, 21, 0.12)',
+    'glass-highlight': 'rgba(255, 255, 255, 0.8)'
   }
 }
 
-/** 深色主题（值 1:1 提取自 tokens.css html.dark 语义层） */
+/** 深色主题（值 1:1 提取自 tokens.css v6 · Raycast Atelier） */
 export const FROND_DARK_THEME: ThemeDefinition = {
   id: 'frond-dark',
-  name: 'Frond Dark（macOS 深色）',
+  name: 'Frond Dark（Raycast Atelier）',
   appearance: 'dark',
-  core: { bg: '#191a1e', fg: '#f5f5f7', accent: '#0a84ff' },
+  core: { bg: '#07080a', fg: '#f9f9f9', accent: '#55b3ff' },
   surface: {
-    'surface-0': '#191a1e',
-    'surface-1': '#222329',
-    'surface-2': '#292b32',
-    'surface-3': '#30333b',
+    'surface-0': '#07080a',
+    'surface-1': '#101111',
+    'surface-2': '#1b1c1e',
+    'surface-3': '#242528',
     'surface-hover': 'rgba(255, 255, 255, 0.06)',
     'surface-active': 'rgba(255, 255, 255, 0.1)',
-    'surface-inverse': '#f5f5f7'
+    'surface-inverse': '#f9f9f9'
   },
   border: {
-    'border-subtle': 'rgba(255, 255, 255, 0.07)',
-    'border-default': 'rgba(255, 255, 255, 0.11)',
-    'border-strong': 'rgba(255, 255, 255, 0.18)'
+    'border-subtle': 'rgba(255, 255, 255, 0.06)',
+    'border-default': 'rgba(255, 255, 255, 0.1)',
+    'border-strong': 'rgba(255, 255, 255, 0.16)'
   },
   text: {
-    'text-primary': '#f5f5f7',
-    'text-secondary': '#a6abb5',
-    'text-tertiary': '#8a909c',
-    'text-muted': '#666c78',
-    'text-inverse': '#1d1d1f',
-    'text-brand': '#6fb2ff',
-    'text-danger': '#ff6961',
-    'text-success': '#30d158'
+    'text-primary': '#f9f9f9',
+    'text-secondary': '#cecece',
+    'text-tertiary': '#9c9c9d',
+    'text-muted': '#8a8b8e',
+    'text-inverse': '#18191a',
+    'text-brand': '#8dccff',
+    'text-danger': '#ff8b8b',
+    'text-success': '#5fc992'
   },
   glass: {
-    'glass-bg': 'rgba(26, 27, 31, 0.72)',
-    'glass-bg-strong': 'rgba(34, 35, 41, 0.85)',
-    'glass-border': 'rgba(255, 255, 255, 0.09)',
-    'glass-highlight': 'rgba(255, 255, 255, 0.08)'
+    'glass-bg': 'rgba(16, 17, 17, 0.74)',
+    'glass-bg-strong': 'rgba(24, 25, 27, 0.9)',
+    'glass-border': 'rgba(255, 255, 255, 0.08)',
+    'glass-highlight': 'rgba(255, 255, 255, 0.09)'
   }
 }
 

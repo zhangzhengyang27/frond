@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, watchEffect } from 'vue'
-import { useDark, useFullscreen, useMagicKeys } from '@vueuse/core'
+import { useFullscreen, useMagicKeys } from '@vueuse/core'
+import { useAppDark } from '@composables/useAppDark'
 import { marked } from 'marked'
 import sanitizeHtml from '../utils/sanitize-html-wrapper'
 import CodeMirror from 'codemirror'
@@ -29,7 +30,7 @@ const { scaleToShow, onZoom, scale } = useMarkdown()
 const { isFullscreen, toggle } = useFullscreen()
 const { left, right, escape, meta, ctrl, l } = useMagicKeys()
 
-const isDark = useDark()
+const isDark = useAppDark()
 const isLaserPointerActive = ref(false)
 const renderedContent = ref('')
 const codeEditors = ref<CodeMirror.Editor[]>([])

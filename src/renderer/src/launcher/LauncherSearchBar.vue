@@ -230,7 +230,7 @@ defineExpose({ focus, element: () => inputEl.value, barHeight })
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 16px;
+  padding: 0 18px;
   border-bottom: 1px solid var(--launcher-hairline);
   position: relative;
   /* P-6⑤：frameless 窗没有标题栏，整条搜索行当拖拽把手。
@@ -248,10 +248,11 @@ defineExpose({ focus, element: () => inputEl.value, barHeight })
 
 /* I9 统一加载态：贴搜索行底边的不确定进度条 */
 .launcher-search-icon {
-  color: var(--launcher-text-muted);
+  color: var(--launcher-selected-indicator);
   flex-shrink: 0;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
+  filter: drop-shadow(0 0 8px var(--ray-red-soft));
 }
 
 .launcher-search-back {
@@ -282,9 +283,10 @@ defineExpose({ focus, element: () => inputEl.value, barHeight })
   outline: none;
   background: transparent;
   color: var(--launcher-text);
-  font-size: 17px;
-  font-weight: 400;
-  caret-color: var(--launcher-accent);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  caret-color: var(--ray-red);
 }
 
 .launcher-search-input::placeholder {
@@ -310,12 +312,14 @@ defineExpose({ focus, element: () => inputEl.value, barHeight })
   gap: 5px;
   border: none;
   background: transparent;
-  color: var(--launcher-text-muted);
-  font-size: 12px;
+  color: var(--launcher-text-dim);
+  font-size: 11px;
   font-weight: 500;
   cursor: pointer;
   padding: 4px 8px;
-  border-radius: 6px;
+  border: 1px solid var(--launcher-border);
+  border-radius: 999px;
+  background: var(--launcher-input-bg);
   transition: background 0.1s ease;
 }
 
@@ -325,13 +329,19 @@ defineExpose({ focus, element: () => inputEl.value, barHeight })
 }
 
 .launcher-search-ai kbd {
-  font-family: inherit;
-  font-size: 10px;
-  color: var(--launcher-text-faint);
-  border: 1px solid var(--launcher-border);
+  display: inline-flex;
+  height: 18px;
+  min-width: 18px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--keycap-border);
   border-radius: 4px;
-  padding: 1px 5px;
-  background: var(--frond-capsule-bg-elevated, var(--launcher-bg-elevated));
+  background: var(--keycap-bg);
+  box-shadow: var(--shadow-key);
+  color: var(--keycap-text);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
 }
 
 .launcher-search-plugin {

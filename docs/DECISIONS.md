@@ -142,7 +142,7 @@
 
 **背景**：基于 `docs/UI_ALIGNMENT_CHECKLIST.md`（computer-use 真机 AX 测量 Raycast 2.2.0 逐页基准）实施 UI 对标时，两项存在方向选择，用户拍板：
 
-1. **强调色（V8）**：launcher 全范围强调色弃 systemBlue（#007aff/#0a84ff），改用 **Raycast 品牌红 #FF6363**（含 soft/strong/badge/accent-bg 派生档，亮暗两档成对）。主窗口套件（SettingsView / 番茄钟 / 录屏等）不属克隆面，维持系统蓝不变。
+1. **强调色（V8）**：launcher 全范围强调色弃 systemBlue（#007aff/#0a84ff），改用 **Raycast 品牌红 #FF6363**（含 soft/strong/badge/accent-bg 派生档，亮暗两档成对）。主窗口套件（SettingsView / 番茄钟 / 录屏等）不属克隆面，维持系统蓝不变。**（已被 Decision-018 覆盖：v6 全站统一 Raycast 语言）**
 2. **剪贴板列表行密度（I8）**：对齐 Raycast **单行**（标题 + 数字徽标 1-0，38px 行高）；类型/来源/时间等元数据收进右侧详情栏（此前为两行 51px）。
 
 **落点**：第一批提交 660ebac（V8 + I8 随骨架批次落地）；强调色派生 token 见 `styles/tokens.css` launcher 亮/暗两档。
@@ -297,6 +297,36 @@ B3 要碰网络与磁盘缓存，风险和回滚成本最高，放末尾。
 改完立刻 `pnpm typecheck`。`src/preload/index.ts` / `index.d.ts` 也是 web 编译面入口，必须一起
 改指 `wire/*`，否则主进程实现仍会被拖进来。基线在 `sharedLayering.test.ts`，本专项最终 51 → 0，
 `tsc --listFilesOnly` 实测 web 编译面已无 `src/main/**`；新增 IPC 通道不得再从 main 引类型。
+
+---
+
+## Decision-018 · 视觉语言切到 Raycast Atelier，覆盖 D5 单 System Blue（2026-12-04）
+
+**决策**：按用户在 <https://design.hagicode.com/zh-CN/> 的选择，全站采用 **Raycast** 设计语言，
+力度为「激进重做」，范围「全站一起改」。
+
+- 基底：`#07080a` / `#101111` / `#1b1c1e`，hairline 白 0.06–0.16，Inter + 正字距。
+- 色相分工：**Dark** 端 Raycast Red `#ff6363` 只做品牌标点（Logo、选中条、危险、品牌强调），
+  交互蓝 `#55b3ff` 负责焦点、动作、链接；**Light** 端按 `DESIGN.md` 派生 light token 取
+  `#d30000` 作为 accent，focus ring `#ff4f4f`，蓝 `#138af2` 只做 info。
+  **有意覆盖 D5（2026-09-30）** 的「全站单一 System Blue、Raycast 红退役」。
+- Light 色板（DESIGN.md 派生）：`#fff7f7` 页面底 / `#f5eded` 卡片 / `#ede6e6` 高一级表面 /
+  `#1d1515` 文本 / `#d30000` accent；不是自造近白日光版。
+- 通用主按钮改为反色胶囊（`surface-inverse` + `--shadow-key`）；Pomodoro 模式 CTA 允许 accent 实心。
+- 键帽独立材质（`--keycap-*` / `.keycap`），用于快捷键提示。
+- 信息架构：设置页 248px 导航 + sticky 面包屑 + 980px 内容；启动器结果行红色左标条；
+  插件中心改为状态点 + 统计胶囊 + 卡片列表。
+
+**Why**：用户明确选择 Raycast，且认为原 macOS/System Blue 太素。设计站 Raycast 的
+dark-first 语言在启动器场景与产品定位最匹配；Light 用同源派生色板保持品牌辨识，
+Dark 用红标点 + 蓝交互维持可读语义。
+
+**边界**：`shot-*` 恒定深色；`pomo-*` 仅模式色随 v6 Light 重映射；用户主题文件不覆盖强调色与几何（Decision-012 维持）。
+亮色是 DESIGN.md 派生 light token，不是新增第二套设计系统。
+
+**落点**：`tokens.css` v6 覆盖层、`global.css` 共享材质、`TopBar` / `SettingsView` /
+`GeneralSettings` / 启动器三件套 / `PluginsCenterView`；`themeSchema` 同步 v6 值；
+`useAppDark()` 取代组件内 `useDark()`，防止组件反向摘除 `html.dark`。
 
 ---
 

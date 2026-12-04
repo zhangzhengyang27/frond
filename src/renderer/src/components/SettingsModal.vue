@@ -7,7 +7,7 @@
       @click.self="close"
     >
       <div
-        class="flex h-[min(780px,88vh)] w-[min(960px,92vw)] flex-col overflow-hidden rounded-2xl border border-line-subtle bg-surface-0 shadow-[0_24px_64px_rgba(0,0,0,0.35)]"
+        class="flex h-[min(820px,90vh)] w-[min(1120px,94vw)] flex-col overflow-hidden rounded-xl border border-line-default bg-surface-0 shadow-[var(--shadow-float)]"
       >
         <SettingsView embedded />
       </div>

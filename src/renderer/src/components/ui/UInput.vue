@@ -66,7 +66,7 @@ const onInput = (e: Event): void => {
         :disabled="disabled"
         :aria-invalid="error ? 'true' : undefined"
         :aria-describedby="error ? `${inputId}-err` : undefined"
-        class="h-9 w-full rounded-md border border-line-default bg-surface-1 px-3 text-sm text-fg-primary transition-all duration-fast placeholder:text-fg-muted focus:outline-none focus-visible:border-brand-500/50 focus-visible:shadow-ring-focus disabled:cursor-not-allowed disabled:opacity-50"
+        class="h-9 w-full rounded-md border border-line-default bg-surface-0 px-3 text-sm text-fg-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-all duration-fast placeholder:text-fg-muted focus:outline-none focus-visible:border-brand-500/50 focus-visible:shadow-ring-focus disabled:cursor-not-allowed disabled:opacity-50"
         :class="[
           $slots.prefix ? 'pl-9' : '',
           $slots.suffix ? 'pr-9' : '',

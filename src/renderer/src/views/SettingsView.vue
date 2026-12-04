@@ -4,15 +4,13 @@ import { useRouter } from 'vue-router'
 import AppIcon from '@components/AppIcon.vue'
 import { DENSITY_VALUES, normalizeDensity, type Density } from '@shared/density'
 import { CAPSULE_GLASS_VALUES, normalizeGlass, type CapsuleGlass } from '@shared/capsuleGlass'
-import PermissionPanel from '@components/PermissionPanel.vue'
 import UBadge from '@components/ui/UBadge.vue'
 import UButton from '@components/ui/UButton.vue'
 import UProgress from '@components/ui/UProgress.vue'
 import USwitch from '@components/ui/USwitch.vue'
 import UOptionPills from '@components/ui/UOptionPills.vue'
 import { resetOnboardingState } from '../router'
-import { useTheme, type Theme } from '../composables/useTheme'
-import { useUserTheme } from '../composables/useUserTheme'
+import { useTheme } from '../composables/useTheme'
 import type { UpdateStatus, UpdateEvent } from '../types/update'
 import type { SystemInfo } from '../types/system'
 import type { TelemetryMode } from '../types/log'
@@ -22,11 +20,12 @@ import McpSection from './settings/McpSection.vue'
 import FocusSection from './settings/FocusSection.vue'
 import AutomationsSection from './settings/AutomationsSection.vue'
 import CrashReportSection from './settings/CrashReportSection.vue'
+import GeneralSettings from './settings/GeneralSettings.vue'
 
 // 设置页面标题
 document.title = '设置'
 
-const { theme, setTheme, initTheme } = useTheme()
+const { initTheme } = useTheme()
 void initTheme()
 
 // embedded：被 SettingsModal 以浮层承载——高度交给宿主、ESC 让位给模态统一处理
@@ -138,7 +137,19 @@ const sections: SettingsSection[] = [
     id: 'advanced',
     label: '高级',
     icon: 'ri-code-s-slash-line',
-    keywords: ['日志', 'log', '遥测', 'telemetry', 'debug', '开发者', '开发模式', '崩溃', 'crash', '诊断', 'issue']
+    keywords: [
+      '日志',
+      'log',
+      '遥测',
+      'telemetry',
+      'debug',
+      '开发者',
+      '开发模式',
+      '崩溃',
+      'crash',
+      '诊断',
+      'issue'
+    ]
   },
   {
     id: 'about',
@@ -177,38 +188,6 @@ const onRestartOnboarding = async (): Promise<void> => {
   }
   resetOnboardingState()
   await router.push('/onboarding')
-}
-
-const themes: Array<{ id: Theme; label: string; description: string; icon: string }> = [
-  { id: 'light', label: '浅色', description: '始终使用浅色界面', icon: 'ri-sun-line' },
-  { id: 'dark', label: '深色', description: '始终使用深色界面', icon: 'ri-moon-line' },
-  { id: 'auto', label: '跟随系统', description: '随 macOS / Windows 切换', icon: 'ri-macbook-line' }
-]
-
-const onSelectTheme = async (id: Theme): Promise<void> => {
-  await setTheme(id)
-}
-
-// ── 用户主题文件（#12 Phase 2：userData/themes/*.json）──
-const {
-  options: userThemeOptions,
-  activeId: activeUserTheme,
-  rejected: rejectedThemes,
-  setActive: setActiveUserTheme,
-  install: installUserTheme,
-  openThemesDir
-} = useUserTheme()
-
-const onSelectUserTheme = async (id: string): Promise<void> => {
-  const target = userThemeOptions.value.find((o) => o.id === id)
-  const res = await setActiveUserTheme(id)
-  if (!res.ok) return
-  // 主题自带 appearance：激活时把明暗一起切过去，否则深色主题配在亮底上会花
-  if (target?.appearance && target.appearance !== theme.value) await setTheme(target.appearance)
-}
-
-const onInstallUserTheme = async (): Promise<void> => {
-  await installUserTheme()
 }
 
 // 应用版本
@@ -396,43 +375,72 @@ const canInstall = (): boolean => updateStatus.value === 'downloaded'
 
 <template>
   <div
-    class="FrondSettings flex overflow-hidden bg-surface-2 text-fg-primary"
+    class="FrondSettings flex overflow-hidden bg-surface-0 text-fg-primary"
     :class="embedded ? 'h-full' : 'h-screen'"
   >
-    <!-- ═══ 左侧边栏（Raycast 风格）═══ -->
-    <aside class="flex w-[200px] shrink-0 flex-col border-r border-line-subtle bg-surface-2">
+    <!-- ═══ 左侧控制栏（Raycast Preferences）═══ -->
+    <aside
+      class="settings-rail flex w-[248px] shrink-0 flex-col border-r border-line-subtle bg-surface-1/70"
+    >
+      <div class="flex items-center gap-3 px-5 pt-5 pb-4">
+        <span class="settings-mark" aria-hidden="true">F</span>
+        <div class="min-w-0">
+          <div class="text-[14px] font-semibold tracking-[0.01em] text-fg-primary">Preferences</div>
+          <div class="mt-1 flex items-center gap-1.5 text-[10px] text-fg-muted">
+            <span class="ray-dot !size-1.5"></span>
+            Frond v{{ appVersion }}
+          </div>
+        </div>
+      </div>
+
       <!-- 搜索框 -->
-      <div class="p-3">
+      <div class="px-3 pb-3">
         <div
-          class="flex items-center gap-2 rounded-lg bg-surface-1/60 px-2.5 py-1.5 ring-1 ring-line-subtle"
+          class="flex items-center gap-2 rounded-md border border-line-default bg-surface-0 px-2.5 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
         >
           <AppIcon icon="ri-search-line" :size="14" class="shrink-0 text-fg-tertiary" />
           <input
             v-model="searchQuery"
             type="text"
-            class="flex-1 bg-transparent text-[13px] text-fg-primary placeholder:text-fg-tertiary focus:outline-none"
+            class="flex-1 bg-transparent text-[12px] text-fg-primary placeholder:text-fg-muted focus:outline-none"
             placeholder="搜索设置…"
             spellcheck="false"
           />
+          <kbd class="keycap">/</kbd>
         </div>
       </div>
 
       <!-- 分类列表 -->
       <nav class="flex-1 overflow-y-auto px-2 pb-3">
+        <div class="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-fg-muted">
+          Settings
+        </div>
         <button
           v-for="section in filteredSections"
           :key="section.id"
           type="button"
-          class="mb-0.5 flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors"
+          class="settings-nav-item group relative mb-0.5 flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[12px] transition-all"
           :class="
             activeSection === section.id
-              ? 'bg-brand-500/15 text-brand-500 font-medium'
-              : 'text-fg-primary hover:bg-surface-hover'
+              ? 'is-active bg-surface-hover text-fg-primary'
+              : 'text-fg-secondary hover:bg-surface-hover hover:text-fg-primary'
           "
           @click="activeSection = section.id"
         >
-          <AppIcon :icon="section.icon" :size="16" class="shrink-0" />
-          <span class="flex-1 truncate">{{ section.label }}</span>
+          <span class="settings-nav-bar" aria-hidden="true" />
+          <AppIcon
+            :icon="section.icon"
+            :size="16"
+            class="shrink-0"
+            :class="activeSection === section.id ? 'text-[var(--ray-red)]' : 'text-fg-tertiary'"
+          />
+          <span class="flex-1 truncate font-medium">{{ section.label }}</span>
+          <AppIcon
+            v-if="activeSection === section.id"
+            icon="arrow-right-s-line"
+            :size="14"
+            class="shrink-0 text-fg-muted"
+          />
         </button>
         <div v-if="filteredSections.length === 0" class="px-3 py-8 text-center">
           <div class="text-[13px] text-fg-tertiary">没有匹配的设置</div>
@@ -440,144 +448,36 @@ const canInstall = (): boolean => updateStatus.value === 'downloaded'
         </div>
       </nav>
 
-      <!-- 底部版本信息 -->
-      <div class="border-t border-line-subtle px-4 py-3">
-        <div class="text-[11px] text-fg-tertiary">Frond v{{ appVersion }}</div>
+      <!-- 底部状态 -->
+      <div class="border-t border-line-subtle px-5 py-3">
+        <div class="flex items-center justify-between text-[10px] text-fg-muted">
+          <span class="flex items-center gap-1.5">
+            <span class="size-1.5 rounded-full bg-[var(--ray-green)]"></span>
+            Local
+          </span>
+          <span class="font-mono">v{{ appVersion }}</span>
+        </div>
       </div>
     </aside>
 
     <!-- ═══ 右侧内容区 ═══ -->
-    <main class="flex-1 overflow-y-auto">
-      <div class="mx-auto w-full max-w-[720px] px-6 py-8">
+    <main class="settings-main relative flex-1 overflow-y-auto">
+      <div class="settings-topline">
+        <span class="text-fg-muted">Frond</span>
+        <span class="text-fg-muted">/</span>
+        <span class="text-fg-secondary">Preferences</span>
+        <span class="text-fg-muted">/</span>
+        <span class="text-fg-primary">{{
+          sections.find((s) => s.id === activeSection)?.label ?? '通用'
+        }}</span>
+        <span class="ml-auto hidden items-center gap-1.5 text-[10px] text-fg-muted md:flex">
+          <kbd class="keycap">esc</kbd>
+          <span>关闭</span>
+        </span>
+      </div>
+      <div class="settings-content mx-auto w-full max-w-[980px] px-8 pt-7 pb-12">
         <!-- ═══ 通用 ═══ -->
-        <template v-if="activeSection === 'general'">
-          <h1 class="mb-1 text-[28px] font-semibold tracking-tight text-fg-primary">通用</h1>
-          <p class="mb-8 text-[14px] text-fg-tertiary">外观、界面偏好与系统权限。</p>
-
-          <!-- 外观 -->
-          <section class="mb-8">
-            <h2 class="mb-3 text-[12px] font-medium uppercase tracking-wider text-fg-tertiary">
-              外观
-            </h2>
-            <div class="overflow-hidden rounded-xl bg-surface-1 ring-1 ring-line-subtle">
-              <div class="divide-y divide-line-subtle">
-                <button
-                  v-for="t in themes"
-                  :key="t.id"
-                  type="button"
-                  class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
-                  @click="onSelectTheme(t.id)"
-                >
-                  <div
-                    class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-tertiary"
-                  >
-                    <AppIcon :icon="t.icon" :size="16" />
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <div class="text-[14px] font-medium text-fg-primary">{{ t.label }}</div>
-                    <div class="mt-0.5 text-[12px] text-fg-tertiary">{{ t.description }}</div>
-                  </div>
-                  <div
-                    v-if="theme === t.id"
-                    class="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-500"
-                  >
-                    <AppIcon icon="ri-check-line" :size="12" class="text-white" />
-                  </div>
-                </button>
-              </div>
-            </div>
-          </section>
-
-          <!-- 系统权限（批 4 上移自「高级」，P-产品-38：权限受众是普通用户，不该藏在开发者选项里） -->
-          <section class="mb-8">
-            <h2 class="mb-3 text-[12px] font-medium uppercase tracking-wider text-fg-tertiary">
-              系统权限
-            </h2>
-            <PermissionPanel />
-          </section>
-
-          <!-- 主题文件（#12 Phase 2）：userData/themes/*.json，可放多个 -->
-          <section class="mb-8">
-            <h2 class="mb-3 text-[12px] font-medium uppercase tracking-wider text-fg-tertiary">
-              主题文件
-            </h2>
-            <div class="overflow-hidden rounded-xl bg-surface-1 ring-1 ring-line-subtle">
-              <div class="divide-y divide-line-subtle">
-                <button
-                  v-for="t in userThemeOptions"
-                  :key="t.id || 'builtin'"
-                  type="button"
-                  class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
-                  @click="onSelectUserTheme(t.id)"
-                >
-                  <div
-                    class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-tertiary"
-                  >
-                    <AppIcon :icon="t.id ? 'ri-palette-line' : 'ri-brush-line'" :size="16" />
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <div class="text-[14px] font-medium text-fg-primary">{{ t.name }}</div>
-                    <div class="mt-0.5 text-[12px] text-fg-tertiary">
-                      {{
-                        t.appearance
-                          ? `${t.appearance === 'dark' ? '深色' : '浅色'} · 激活时一并切换明暗`
-                          : '不注入自定义变量（tokens.css 现状）'
-                      }}
-                    </div>
-                  </div>
-                  <div
-                    v-if="activeUserTheme === t.id"
-                    class="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-500"
-                  >
-                    <AppIcon icon="ri-check-line" :size="12" class="text-white" />
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
-                  @click="onInstallUserTheme"
-                >
-                  <div
-                    class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-tertiary"
-                  >
-                    <AppIcon icon="ri-download-line" :size="16" />
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <div class="text-[14px] font-medium text-fg-primary">导入主题文件…</div>
-                    <div class="mt-0.5 text-[12px] text-fg-tertiary">
-                      校验通过才安装；未通过的字段会直接指出
-                    </div>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
-                  @click="openThemesDir"
-                >
-                  <div
-                    class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-tertiary"
-                  >
-                    <AppIcon icon="ri-folder-open-line" :size="16" />
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <div class="text-[14px] font-medium text-fg-primary">打开主题目录</div>
-                    <div class="mt-0.5 text-[12px] text-fg-tertiary">
-                      放入 JSON 后重新打开本页即可列出
-                    </div>
-                  </div>
-                </button>
-              </div>
-            </div>
-            <p
-              v-if="rejectedThemes.length"
-              class="mt-2 text-[12px] leading-relaxed text-[var(--text-danger)]"
-            >
-              {{ rejectedThemes.length }} 份未通过校验：{{
-                rejectedThemes.map((r) => `${r.file}（${r.error}）`).join('；')
-              }}
-            </p>
-          </section>
-        </template>
+        <GeneralSettings v-if="activeSection === 'general'" :app-version="appVersion" />
 
         <!-- ═══ 启动器 ═══ -->
         <template v-else-if="activeSection === 'launcher'">
@@ -954,3 +854,5 @@ const canInstall = (): boolean => updateStatus.value === 'downloaded'
     </main>
   </div>
 </template>
+
+<style scoped src="./settings-view.css"></style>

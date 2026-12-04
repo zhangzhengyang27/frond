@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, h, type VNode } from 'vue'
-import { useDark } from '@vueuse/core'
+import { useAppDark } from '@composables/useAppDark'
 import type { SnippetContent } from '../../../preload/index.d'
 import domToImage from 'dom-to-image'
 import AppIcon from './AppIcon.vue'
@@ -16,8 +16,8 @@ interface Emits {
 const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
 
-// useDark() 调用本身承担 dark class 全局同步副作用（样式依赖 html.dark），变量在本组件未使用
-const _isDark = useDark()
+// 只读应用主题的明暗值；写入统一走 useTheme，避免组件反向改 html.dark（样式仍依赖 html.dark）
+const _isDark = useAppDark()
 const jsonData = ref<unknown>(null)
 const error = ref<string | null>(null)
 const expandedKeys = ref<Set<string>>(new Set())

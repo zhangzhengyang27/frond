@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue'
-import { useDark } from '@vueuse/core'
+import { useAppDark } from '@composables/useAppDark'
 import { marked } from 'marked'
 import sanitizeHtml from '../utils/sanitize-html-wrapper'
 import CodeMirror from 'codemirror'
@@ -21,7 +21,7 @@ interface Emits {
 const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
 
-const isDark = useDark()
+const isDark = useAppDark()
 const renderedContent = ref('')
 const codeEditors = ref<CodeMirror.Editor[]>([])
 const codeBlocksData = ref<{ id: string; value: string; language?: string | undefined }[]>([])

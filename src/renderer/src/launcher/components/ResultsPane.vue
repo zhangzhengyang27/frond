@@ -24,10 +24,7 @@
             @mouseenter="$emit('update:selectedIndex', slotItem.index)"
             @mousedown.prevent="$emit('run', slotItem.item.entry)"
           >
-            <div
-              class="launcher-result-icon"
-              :style="{ background: iconBg(slotItem.item.entry) }"
-            >
+            <div class="launcher-result-icon" :style="{ background: iconBg(slotItem.item.entry) }">
               <img
                 v-if="faviconOf(slotItem.item.entry)"
                 class="launcher-result-favicon"
@@ -59,12 +56,9 @@
                 slotItem.item.entry.badge
               }}</span>
               <!-- 数字徽标只发前 10 条（V3：Raycast 语义，1-9 + 0）；纯键盘提示，不进朗读 -->
-              <span
-                v-if="slotItem.index < 10"
-                class="launcher-result-quick"
-                aria-hidden="true"
-                >{{ slotItem.index < 9 ? slotItem.index + 1 : 0 }}</span
-              >
+              <span v-if="slotItem.index < 10" class="launcher-result-quick" aria-hidden="true">{{
+                slotItem.index < 9 ? slotItem.index + 1 : 0
+              }}</span>
             </div>
           </div>
         </div>
@@ -170,10 +164,13 @@ const announcement = computed(() => {
 }
 
 .launcher-section-label {
-  padding: var(--frond-section-gap, 6px) 16px 4px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--launcher-text-muted);
+  padding: var(--frond-section-gap, 8px) 16px 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--launcher-text-faint);
 }
 
 /* 只给读屏看的结果数播报；不做 display:none —— 那样连朗读一起没了 */
@@ -193,28 +190,58 @@ const announcement = computed(() => {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
+  margin: 1px 6px;
   /* 密度档（P-6 Compact Mode）由根元素上的 CSS 变量给；这里的兜底值就是 comfortable */
-  padding: var(--frond-row-pad-y, 8px) 16px;
+  padding: var(--frond-row-pad-y, 7px) 10px;
   min-height: var(--frond-row-min-h, 38px);
   box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 8px;
   cursor: pointer;
-  transition: background 0.1s ease;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.launcher-result::before {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 3px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--launcher-selected-indicator);
+  box-shadow: 0 0 10px var(--launcher-selected-indicator);
+  content: '';
+  opacity: 0;
+}
+
+.launcher-result:hover {
+  background: var(--launcher-result-hover);
 }
 
 .launcher-result.selected {
+  border-color: color-mix(in srgb, var(--launcher-selected-indicator) 28%, transparent);
   background: var(--launcher-selected-bg);
+}
+
+.launcher-result.selected::before {
+  opacity: 1;
 }
 
 .launcher-result-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
-  border-radius: 5px;
-  color: var(--text-inverse);
+  border-radius: 6px;
+  color: rgb(255 255 255);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 1px 2px rgba(0, 0, 0, 0.18);
 }
 
 .launcher-result-icon-svg {
@@ -270,21 +297,31 @@ const announcement = computed(() => {
 }
 
 .launcher-result-badge {
-  font-size: 11px;
-  color: var(--launcher-accent);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 1px 6px;
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 9px;
   font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
 }
 
 .launcher-result-quick {
-  font-size: 10px;
-  color: var(--launcher-text-muted);
-  font-family: inherit;
-  font-weight: 500;
-  min-width: 18px;
-  text-align: center;
-  padding: 1px 0;
-  border-radius: 4px;
-  background: var(--frond-capsule-bg-elevated, var(--launcher-bg-elevated));
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--keycap-border);
+  border-radius: 5px;
+  background: var(--keycap-bg);
+  box-shadow: var(--shadow-key);
+  color: var(--keycap-text);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
 }
 
 .launcher-result.selected .launcher-result-quick {

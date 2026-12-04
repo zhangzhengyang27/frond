@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { useDark, useCssVar } from '@vueuse/core'
+import { useCssVar } from '@vueuse/core'
+import { useAppDark } from '@composables/useAppDark'
 import CodeMirror from 'codemirror'
 import domToImage from 'dom-to-image'
 import interact from 'interactjs'
@@ -23,8 +24,8 @@ const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
 
 const { settings } = useEditor()
-// useDark() 调用本身承担 dark class 全局同步副作用，变量在本组件未使用
-const _isDark = useDark()
+// 只读应用主题的明暗值；写入统一走 useTheme，组件不再反向改 html.dark
+const _isDark = useAppDark()
 const isDarkPreview = ref(true)
 const isBackground = ref(true)
 const activeBackground = ref<'disco' | 'salad' | 'cucumber' | 'aqua' | 'lovely'>('disco')

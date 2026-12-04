@@ -38,7 +38,7 @@ const getMainWindow = async () => {
 
 const readTokens = (page) =>
   page.evaluate(() => {
-    const card = document.querySelector('main .bg-surface-1')
+    const card = document.querySelector('main [data-testid="settings-card"]')
     const head = document.querySelector('main h1.text-fg-primary')
 
     const cs = (el) => (el ? getComputedStyle(el).backgroundColor : 'none')

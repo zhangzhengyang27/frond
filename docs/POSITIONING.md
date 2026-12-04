@@ -35,7 +35,7 @@
 - ❌ **跑未改动的 Raycast 商店扩展**——不引入 Node worker 运行时；生态走自建远程索引分发（见 `RAYCAST_PARITY_PLAN_V5.md` P-3）
 - ✅ **AI 平台化（2026-09-20 立项，Decision-011 推翻原「不做」）**：BYOM 多 provider（Ollama/OpenRouter/自定义兼容端点）、MCP client 最小面、Automations、Screen Awareness。原「AI 深化融入模块」四候选已全部落地（OCR 识字问 AI / 笔记摘要 / 番茄钟日报 / 剪贴板加工），本期在其之上继续
 - ✅ **账号与双向云同步（2026-09-20 立项，Decision-011）**：本地优先重述为「本地优先 + **可选**端到端加密同步」——默认关闭、显式开启、密钥不出本机、不得要求先登录
-- ✅ **自定义主题（已联动启动器）**：用户主题文件 `userData/themes/*.json` 已可用（`main/modules/userThemes.ts`），主题派生的 12 个 `--launcher-*` 表面/文本键会进胶囊窗（`launcherThemeVars()`）；**强调色与几何不联动**，那条 Decision-010 的拍板维持原样，边界见 Decision-012
+- ✅ **自定义主题（已联动启动器）**：用户主题文件 `userData/themes/*.json` 已可用（`main/modules/userThemes.ts`），主题派生的 12 个 `--launcher-*` 表面/文本键会进胶囊窗（`launcherThemeVars()`）；**强调色与几何不联动**，边界见 Decision-012；2026-12-04 v6 Raycast Atelier 起，内置视觉的红色只做品牌标点、交互色为蓝（覆盖 D5 单 System Blue）
 - ✅ **Calendar 集成（2026-09-17 立项，完整对齐）**：原「不做」决策推翻。分期落地：系统日历只读（根搜索下一个会议）→ My Schedule → Create Event 写回 → 入会链接识别/自动入会。原本地假数据日历页由真实 EventKit 数据替代
 
 ## 商业化声明（2026-10-08）
@@ -68,3 +68,4 @@
 | 2026-09-23 | **项目改名 Leaf → Frond**（包名 / productName / appId / `frond://` 深链 / 插件命名空间 `com.frond.*` / `--frond-*` 全量跟着改，盘上旧数据由 `brandMigration` + migration 031 搬迁） | 旧名被占：npm `leaf` 是活跃的 WebGPU 3D 库、Mac App Store 有《Leaf - RSS 新闻阅读器》，公开后搜不到；Frond = 羽状复叶，一根叶轴排一列小叶 = 一条胶囊排一列命令，原有「叶/生长」叙事不用重写。查重实况见 8ba2116 与 HANDOFF §12 |
 | 2026-10-08 | 新增「商业化声明」（免费开源核心 + 仅可选托管服务可能收费 + 生态不抽成）；修正三处与代码不符的自述（屏幕录制已于 2026-10-05 整体移除、内联页 21→25、热唤起数字对齐 PERF_BASELINE 口径） | 差距分析报告 3.5 拍板（docs/GAP_ANALYSIS_2026-10-07.md）+ README 现实对齐的延续 |
 | 2026-12-03 | 截图能力从「捕捉已下线」改回「electron-screenshots 采集/标注在役」；文件搜索补 FTS5 索引事实；插件市场 UI 改述为插件中心；移除已下线的屏幕录制条目 | N7 文档逐篇复核（对照 `modules/screenshot.ts`、`modules/fileSearch.ts`、`PluginsCenterView.vue`） |
+| 2026-12-04 | 视觉语言切到 Raycast Atelier（v6）：近黑蓝底、红色标点、Inter、键帽；设置页/启动器/插件中心激进重排；修复 `useDark()` 反向摘除 `html.dark` 导致 snippets 深色回亮 | 用户选定 Raycast + 全站重做（Decision-018） |

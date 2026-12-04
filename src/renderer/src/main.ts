@@ -4,6 +4,7 @@
 // legacy-preflight.css —— TW3 基线重置逐字保留（@layer base，血统与退役计划见文件头）；
 // global.css —— splash/玻璃/滚动条/Markdown 排版等全局自定义段（@layer global）。
 import './styles/tailwind.css'
+import '@fontsource-variable/inter'
 import './styles/tokens.css'
 import './styles/legacy-preflight.css'
 import './styles/global.css'

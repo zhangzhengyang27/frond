@@ -5,88 +5,90 @@
 
 ---
 
-## 0. v4 设计原则（2026-08 重设计 · macOS Native）
+## 0. v6 设计原则（2026-12-04 · Raycast Atelier）
 
-| 原则         | 描述                                                                 |
-| ------------ | -------------------------------------------------------------------- |
-| **原生质感** | 对齐 Apple HIG：SF 系统字体栈、hairline 描边、大而柔的阴影、blur+saturate 毛玻璃材质 |
-| **科技蓝**   | Brand = macOS System Blue（浅 `#007AFF` / 深 `#0A84FF`），全站单一品牌色相 |
-| **克制色**   | 主色 1 个，语义色 4 个（success/warning/danger/info = HIG System Colors）；旧 Sunset Orange CTA 退役，`--accent-*` 收敛为 brand 别名 |
-| **冷调中性** | 中性灰带轻微蓝灰偏移（macOS 窗口材质感），亮暗两套都是第一主题        |
-| **三层架构** | primitive（brand/gray/语义原色）→ semantic（surface/line/fg/glass）→ module namespace（pomo-\* / shot-\* / legacy） |
-| **零破坏**   | v1/v2/v3 变量名全部保留，值层整体换血                                 |
+用户从 <https://design.hagicode.com/zh-CN/> 选定 **Raycast**，覆盖全站、允许激进重排。
+v6 用一段追加覆盖层替换 v1–v5 的视觉值，所有旧变量名保留。
+
+| 原则 | 描述 |
+| --- | --- |
+| **近黑蓝底** | 页面底 `#07080a`（不是纯黑），卡片 `#101111`，高一级表面 `#1b1c1e` |
+| **红色做品牌标点** | Dark Raycast Red `#ff6363` 只用于 Logo、选中条、危险；Light 用 accent `#d30000` 驱动环形进度与模式 CTA |
+| **红蓝分工** | Light 按 DESIGN.md 用 red accent `#d30000`；Dark 红 `#ff6363` 做标点、蓝 `#55b3ff` 做交互；Light 的蓝只保留 info `#138af2` |
+| **Inter 基线** | Inter Variable；正文 weight 500 为基线，正字距 `+0.012em` |
+| **物理深度** | 多层内外阴影（`--shadow-panel/float/key`）+ 白色低透明度 hairline |
+| **键帽材质** | `--keycap-*` 独立渐变 + 多层阴影，只用于键盘提示，不滥用 |
+| **亮色是 DESIGN.md 派生 light** | 亮色用 `#fff7f7/#f5eded/#1d1515/#d30000` 的同源派生暖白，不再自造近白蓝调 |
 
 **对比度基线（WCAG）**：正文/次级文本 ≥ 4.5:1（AA）；muted 仅限提示性内容 ≥ 3:1；
-按钮文字对品牌底按 UI 组件 3:1 标准（与 HIG 同款取舍）。
+按钮文字对品牌底按 UI 组件 3:1 标准。
 
 ---
 
-## 1. Brand 色（Tech Blue）
+## 1. 品牌色（v6）
 
-浅色以 `#007AFF`（HIG systemBlue light）为锚，深色以 `#0A84FF`（HIG dark）为锚。
+| Token | 亮色 | 暗色 | 用途 |
+| --- | --- | --- | --- |
+| `--brand-500` | `#d30000` | `#55b3ff` | Light 用 DESIGN.md accent 红；Dark 用交互蓝 |
+| `--brand-600` | `#b00000` | `#7cc5ff` | Light hover / 品牌文本 |
+| `--brand-700` | `#8f0000` | `#9bd4ff` | active |
+| `--text-brand` | `#d30000`（暖白底 AA） | `#8dccff`（深底 AA） | 品牌文本 / 链接 |
+| `--ray-red` | `#d30000` | `#ff6363` | 品牌标点 |
+| `--ray-red-strong` | `#b00000` | `#e5484d` | 危险 / 强调 |
+| `--ray-red-text` | `#b00000` | `#ff8b8b` | 红底上的可读文本 |
+| `--ray-blue` | `#138af2` | `#55b3ff` | 固定信息蓝（不随红 accent 偏色） |
+| `--ray-green` | `#006b4f` | `#5fc992` | 成功 / 在线 |
+| `--ray-yellow` | `#b45309` | `#ffbc33` | 警告 |
 
-| Token         | 亮色       | 暗色       | 用途                       |
-| ------------- | ---------- | ---------- | -------------------------- |
-| `--brand-50`  | `#F0F6FF`  | `#14202E`  | 高亮背景 / tint 底色       |
-| `--brand-100` | `#DCEBFF`  | `#182739`  | 次级背景                   |
-| `--brand-200` | `#B4D6FF`  | `#1E3250`  | 边框（弱）                 |
-| `--brand-300` | `#85BDFA`  | `#6FB2FF`  | active / 渐变终点          |
-| `--brand-400` | `#4CA3F7`  | `#459DFF`  | hover 主色                 |
-| `--brand-500` | `#007AFF`  | `#0A84FF`  | **Brand Default** 主按钮/强调 |
-| `--brand-600` | `#0064D2`  | `#3D9BFF`  | 主按钮 hover（深色端向提亮，HIG 行为） |
-| `--brand-700` | `#0053AE`  | `#63AEFF`  | active                     |
-| `--brand-900` | `#002E5F`  | `#082238`  | 深色文字 / Logo            |
-| `--brand-glow`| `rgba(0,122,255,.3)` | `rgba(10,132,255,.4)` | 焦点/辉光氛围 |
-| `--text-brand`| `#0064D2`（白底 5.6:1 AA）| `#6FB2FF`（深底 8:1 AA） | 品牌文本/链接 |
+## 2. 语义层（Surface / Line / FG / Glass）
 
-## 2. 中性色（冷调蓝灰）
+| 语义 | 亮色 | 暗色 | 用途 |
+| --- | --- | --- | --- |
+| `--surface-0` | `#fff7f7` | `#07080a` | 应用画布 / 页面底 |
+| `--surface-1` | `#f5eded` | `#101111` | 面板 / 卡片 |
+| `--surface-2` | `#ede6e6` | `#1b1c1e` | 浮起卡片 / 输入底 |
+| `--surface-3` | `#fff7f7` | `#242528` | 模态 / Popover（同底靠描边浮起） |
+| `--surface-hover/active` | `rgba(29,21,21,.05/.09)` | 白 6% / 10% | 悬停 / 按压 |
+| `--surface-inverse` | `#1d1515` | `#f9f9f9` | 反色面（主 CTA / HUD） |
+| `--border-subtle/default/strong` | `rgba(29,21,21,.08/.14/.24)` | 白 6% / 10% / 16% | hairline 描边 |
+| `--text-primary` | `#1d1515` | `#f9f9f9` | 标题 / 正文 |
+| `--text-secondary` | `#4f4444` | `#cecece` | 次级 |
+| `--text-tertiary` | `#716a6a` | `#9c9c9d` | 辅助 |
+| `--text-muted` | `#8c8181` | `#8a8b8e` | 仅提示性内容 |
+| `--text-danger/success` | `#b00000` / `#006b4f` | `#ff8b8b` / `#5fc992` | 语义文本 |
+| `--glass-bg / -bg-strong` | `rgba(255,247,247,.72/.9)` | `rgba(16,17,17,.74)` / `rgba(24,25,27,.9)` | 毛玻璃材质 |
 
-| Token       | 亮色       | 暗色       | | Token       | 亮色       | 暗色       |
-| ----------- | ---------- | ---------- |-| ----------- | ---------- | ---------- |
-| `--gray-50` | `#F7F8FA`  | `#1E2127`  | | `--gray-500`| `#7D8590`  | `#6A7383`  |
-| `--gray-100`| `#EFF1F4`  | `#242830`  | | `--gray-600`| `#626B78`  | `#909AA9`  |
-| `--gray-200`| `#E3E6EB`  | `#2D323C`  | | `--gray-700`| `#4A525E`  | `#B2BAC6`  |
-| `--gray-300`| `#D2D6DD`  | `#3B414E`  | | `--gray-800`| `#343A44`  | `#D5DAE1`  |
-| `--gray-400`| `#A9B0BA`  | `#505867`  | | `--gray-900`| `#21262E`  | `#EAEFF3`  |
-| | | | | `--gray-950`| `#14181E`  | `#111419`  |
+## 3. 形状、字体与动效
 
-> 暗色端 `--gray-*` 反转：50 最深、900 最浅（沿用 v1 约定，组件无需感知）。
-
-## 3. 语义层（Surface / Line / FG / Glass）
-
-| 语义        | 亮色 | 暗色 | 用途 |
-| ----------- | ---- | ---- | ---- |
-| `--surface-0` | `#F5F5F7` | `#14151A` | 应用画布（= 主进程窗口启动底色） |
-| `--surface-1` | `#FFFFFF` | `#1D1F25` | 面板 / 卡片 |
-| `--surface-2` | `#FFFFFF` | `#252830` | 浮起卡片 |
-| `--surface-3` | `#FFFFFF` | `#2C2F38` | 模态 / Popover |
-| `--surface-hover/active` | 黑 4.5% / 8.5% | 白 6% / 10% | 悬停 / 按压态 |
-| `--surface-inverse` | `#1D1D1F` | `#F5F5F7` | 反色面（深色按钮 / HUD 徽标） |
-| `--border-subtle/default/strong` | 黑 6% / 10% / 16% | 白 7% / 11% / 18% | hairline 描边（划界主力） |
-| `--text-primary` | `#1D1D1F`（15.8:1）| `#F5F5F7`（15.9:1） | 标题/正文 |
-| `--text-secondary` | `#515154`（7.9:1）| `#A6ABB5`（7.5:1） | 次级 |
-| `--text-tertiary` | `#6E6E73`（5.1:1）| `#8A909C` | 辅助 |
-| `--text-muted` | `#86868B`（3.6:1）| `#8A92A0`（v5 提亮，暗色面板 ≥4.5:1） | 仅提示性内容 |
-| `--text-danger/success` | `#D70015` / `#248A3D` | `#FF6961` / `#30D158` | 语义文本（Apple accessible 变体） |
-| `--color-success/warning/danger/info` | HIG light（`#34C759/#FF9500/#FF3B30/#007AFF`） | HIG dark（`#30D158/#FF9F0A/#FF453A/#0A84FF`） | 徽标/填充/图表 |
-| `--glass-bg / -bg-strong` | 白 68% / 82% | `rgba(26,27,31,.72)` / `.85` | 毛玻璃材质（侧栏/顶栏/浮层） |
-| `--glass-filter` | `blur(20px) saturate(1.8)` | `blur(24px) saturate(1.8)` | vibrancy 观感；用 `.glass-material` 类消费 |
-| `--overlay-bg` | 黑 28% | 黑 52% | 模态遮罩 |
-
-## 4. 形状与动效
-
-- **字体**：`-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', …`（SF 优先，原生根基）；mono `'SF Mono', ui-monospace, …`
-- **圆角**：`--radius-sm 5px`（按钮/输入）、`md 9px`（卡片）、`lg 14px`（模态/Popover）、`xl 20px`（Hero）
-- **阴影**：macOS 式大模糊低透明度；`xs/sm/md/lg` + `glow`（品牌辉光）+ `ring-focus`（3px 品牌焦点环）/ `ring-danger`
+- **字体**：`'Inter Variable', Inter, -apple-system, …`；mono `'GeistMono', 'SF Mono', ui-monospace, …`
+- **字距**：`html { letter-spacing: 0.012em }`；标题用负字距 `-0.02em` 压紧
+- **圆角**：`--radius-sm 6px`（按钮/键帽）、`md 10px`（输入/小卡）、`lg 14px`（卡片/面板）、`xl 20px`（大浮层）
+- **阴影**：`--shadow-panel`（卡片）、`--shadow-float`（模态/浮层）、`--shadow-key`（键帽/主 CTA）
+- **键帽**：`--keycap-bg / border / text` + `--shadow-key`，共享类 `.keycap`
 - **动效**：`instant 40ms / fast 80ms / normal 160ms / slow 280ms / spring 360ms cubic-bezier(0.16,1,0.3,1)`
+- **hover 语义**：优先透明度 / 边框变化，不做简单换色；主 CTA hover 用透明度而非换品牌色
+
+## 4. 组件约定（v6）
+
+| 组件 | 约定 |
+| --- | --- |
+| 主按钮 | 通用页用反色胶囊：`bg-surface-inverse` + `text-inverse` + `--shadow-key`；模块模式 CTA（Pomodoro）可直接用 accent 实心 |
+| 次按钮 | hairline 描边 + `surface-1`，hover 提亮边框 |
+| 输入 | `surface-0` 底 + 内高光；焦点 `--shadow-ring-focus`（Light 红 / Dark 蓝） |
+| 卡片 | `surface-1` 半透明 + hairline + `--shadow-panel` |
+| 模态 | `surface-1` + `--shadow-float` + `lg/xl` 圆角 |
+| 选中项 | 红色 2px 左标条 + 极淡红底 + 红色 28% 描边；不用整行高饱和红 |
+| 徽标 | 默认中性 hairline 胶囊；只有状态/品牌含义才用彩色 |
+| 设置导航 | 248px 左栏；选中项红色左标条，图标同步转红 |
 
 ## 5. 模块命名空间
 
 | 命名空间 | 范围 | 约定 |
-| -------- | ---- | ---- |
-| `--pomo-*` | 番茄钟 | Material-3 风格局部体系；work 模式已并入品牌蓝家族，short/long 保持青/紫区分 |
-| `--shot-*` | 截图覆盖层 | **恒定深色**（悬浮在任意截图内容之上，同 macOS 截图 UI），不随主题切换 |
-| `--bg-* / --primary-* / --gradient-primary` | 录屏（legacy） | 已按主题定义；`--gradient-primary` = 品牌蓝主操作渐变，承载 `text-white` 主按钮 |
+| --- | --- | --- |
+| `--pomo-*` | 番茄钟 | Light 模式色收进暖色域（work=红 `#d30000` / short=绿 / long=琥珀），Dark 仍走提亮蓝；局部表面跟随 v6 |
+| `--shot-*` | 截图覆盖层 | **恒定深色**（悬浮在任意截图内容之上），不随主题切换 |
+| `--launcher-*` | 启动器胶囊 | v6 表面/文本/选中底；`--launcher-bg` 默认不透明，玻璃档由 `--frond-capsule-bg` 覆盖 |
+| `--keycap-*` | 键帽 | 只用于 `kbd` / 快捷键提示，不用于普通按钮 |
 
 **保留字面量的唯一合法场景**：画布绘制（`ctx.fillStyle`）、导出到图片的内容（macOS 红绿灯、
 CodeScreenshot 渐变背景、标注调色板、语法高亮主题）、纯数据色（项目色、标记色）、
@@ -96,68 +98,54 @@ CodeScreenshot 渐变背景、标注调色板、语法高亮主题）、纯数�
 
 - `light / dark / auto`，持久化在主进程 `PreferencesDataStore`（默认 **auto** = 跟随系统）
 - 生效方式：`html.dark` 类 + `data-theme`；Tailwind `darkMode: 'class'`
-- 切换动画：`useTheme` 在切换瞬间给 `html` 加 `.theme-anim`（240ms 全局色彩过渡，320ms 后移除；尊重 `prefers-reduced-motion`），初始化时不动画
-- 多窗口一致：主进程广播 `onThemeChanged`；窗口启动底色 `resolveWindowBackground()` 解析三态并与 `--surface-0` 对齐（防首帧跳色/黑闪）
+- 组件读明暗统一用 `useAppDark()`（`src/renderer/src/composables/useAppDark.ts`）：
+  只读 `useTheme` + `usePreferredDark`，**不再用 VueUse `useDark()`**——后者会按系统外观反向重设
+  `html.dark`，用户显式选深色时会把深色摘掉（snippets 编辑器曾整页回亮）
+- 切换动画：`useTheme` 在切换瞬间给 `html` 加 `.theme-anim`（320ms 后移除；尊重 `prefers-reduced-motion`），初始化时不动画
+- 多窗口一致：主进程广播 `onThemeChanged`；窗口启动底色 `resolveWindowBackground()` 解析三态并与 `--surface-0` 对齐
 - 语义色全部走 var → **禁止新增 `dark:` 前缀的硬编码色对**，配对亮暗值写在 tokens.css
 
 ## 7. 强制规则
 
 1. 新代码颜色一律用 token（Tailwind 语义类 `surface-*/line-*/fg-*/brand-*` 或 `var(--*)`）
-2. 禁止在组件中写死主题颜色（stylelint `color-no-hex` 会警告；内容色按第 5 节豁免）
+2. 禁止在组件中写死主题颜色（stylelint `color-no-hex` 会拦；内容色按第 5 节豁免）
 3. 文本对比度必须达标（见基线）；`--text-muted` 不用于正文
-4. 主按钮 = `bg-brand-500` + `text-white`，hover = `brand-600`；禁止再引入第二品牌色相
+4. Dark 红色 `#ff6363` 只做标点；Light accent 用 `#d30000`；通用主按钮 = 反色胶囊
+5. 新增/修改语义 token 必须同步 `src/shared/themeSchema.ts` 与 `themeSchema.test.ts`
 
 ## 8. 历史
 
 - v1：Indigo `#4F46E5` + Sunset Orange，zinc 灰
 - v2：Raycast/Linear 风（深色优先、描边划界、玻璃拟态）
 - v2.5/v3：浅色画布压暗 + 多层柔影（对「线条感」的修补）
-- **v4（当前）**：macOS Native 全面重设计 —— 科技蓝、冷调中性、SF 字体栈、hairline + 柔影双轨、blur+saturate 材质、跟随系统为默认主题
-
+- v4：macOS Native 全面重设计 —— 科技蓝、冷调中性、SF 字体栈、hairline + 柔影双轨
+- v5：玻璃阶梯 + 暗色 muted 对比度修补；D5（2026-09-30）曾让 Raycast 红退役、收敛为单一 System Blue
+- **v6（当前，2026-12-04）**：Raycast Atelier 全站重做 —— 深色近黑蓝底；亮色取 DESIGN.md 派生 light 暖白（`#fff7f7/#d30000`）；Inter、键帽与多层阴影；
+  **有意覆盖 D5**：Light 用 red accent，Dark 红做品牌标点、蓝继续负责交互
 
 ## 主题 Schema（#12，2026-09-19）
 
 对标 Vicinae 主题文件（`extra/themes/*.toml`）的 core/accent/语义子表结构，Phase 1 已落地 `src/shared/themeSchema.ts`：
 
-- **ThemeDefinition**：`core`（bg/fg/accent 三元组）+ 四张语义子表（surface / border / text / glass），值 1:1 提取自 tokens.css 语义层（由 `themeSchema.test.ts` 不变量测试守护同步，手改 CSS 漏改 schema 会红）
+- **ThemeDefinition**：`core`（bg/fg/accent 三元组）+ 四张语义子表（surface / border / text / glass），值 1:1 提取自 tokens.css 语义层（由 `themeSchema.test.ts` 不变量测试守护同步）
 - **运行时视觉仍由 tokens.css 承载**（静态 CSS 无 FOUC）；schema 是数据层，不注入样式
-- **模块命名空间（pomo-\* / shot-\* / launcher-\*）不在 schema**：模块私有令牌；launcher 强调色是独立拍板（Raycast 红，Decision-010），不随 core.accent 派生
+- **模块命名空间（pomo-* / shot-* / launcher-*）不在 schema**：模块私有令牌；v6 起 Light 启动器交互色随 accent 转红，Dark 保持蓝色
 
 ### 用户主题文件（Phase 2，已落地 2026-09-19）
 
-演进路径 1-3 已实现，第 4 步按拍板维持模块自治。
+- **放哪**：`userData/themes/*.json`（设置页 →「主题文件」→「打开主题目录」）
+- **格式**：`{ name, appearance: 'light'|'dark', core: { bg, fg, accent } }`，可选 `id` 与四张语义子表逐键覆盖
+- **派生**：未显式给出的语义键由 core 三元组算出；`text-brand` 按 WCAG 对比度把 accent 往 fg 方向拉；
+  `text-danger` / `text-success` 这类不可派生项继承同 appearance 的内置主题
+- **生效方式**：注入 `:root,:root.dark,html.dark{…}` 覆盖样式；选「内置」即摘除节点
+- **fail-closed**：任何字段非法整份拒绝并在设置页指名报出；颜色值走白名单正则
 
-- **放哪**：`userData/themes/*.json`（设置页 →「主题文件」→「打开主题目录」可直接跳过去），
-  一个文件一套主题，可放多份；改完文件重开设置页即重新解析
-- **格式**：`{ name, appearance: 'light'|'dark', core: { bg, fg, accent } }`，
-  可选 `id` 与四张语义子表（`surface` / `border` / `text` / `glass`）逐键覆盖
-- **派生**：未显式给出的语义键由 core 三元组算出（文本层级 = fg 向 bg 收敛三档；
-  描边/悬浮 = fg 叠加透明度；`text-brand` 按 WCAG 对比度把 accent 往 fg 方向拉）；
-  `text-danger` / `text-success` 这类不可派生项继承同 appearance 的内置主题。
-  `core` 写成非 hex/rgb 形态（hsl、颜色名）时**不做派生**，只吃显式覆盖 + 内置基座
-- **生效方式**：注入一段 `:root,:root.dark,html.dark{…}` 覆盖样式（特异性必须与
-  tokens.css 的深色块同档，只写 `:root` 会在深色下被压过而静默失效）；
-  选「内置」即摘除该节点，回到 tokens.css 现状。默认不注入，视觉与升级前完全一致
-- **FOUC**：胶囊窗在 mount 前 await（不闪）；主窗与既有 dark 类生效时机一致，
-  不比现状更差
-- **fail-closed**：任何字段非法整份拒绝并在设置页指名报出（`core.bg: 不是允许的 CSS
-  颜色形态`）；颜色值走白名单正则，`;` `}` `<` `url(` 一律进不来（渲染端在 IPC 边界
-  再校验一次）。文件名由 id 派生，导入来源路径的名字不参与拼路径
-- **不做什么**：`pomo-*` / `shot-*` 不随主题联动（模块自治）；launcher 只联动**表面与文本**
-  那一组（12 个键，见下条与 Decision-012），强调色的两处消费者
-  （`--brand-500` 与 `--launcher-accent*`）都保持 Decision-010 的拍板，不由 `core.accent` 覆写；
-  TOML 未支持（只吃 JSON，避免为配置文件引一个解析依赖）
-
-### 胶囊联动（Phase 2.1，已落地 2026-09-20 · Decision-012）
+### 胶囊联动（Phase 2.1，2026-09-20 · Decision-012）
 
 `src/shared/themeFile.ts` 的 `launcherThemeVars()` 由 `core.bg` / `core.fg` 派生 12 个
-`--launcher-*` 键（底色 / 悬浮层 / 弹层 / 描边 / hairline / 四级文本 / 选中底 / hover / input 底），
-在 `themeToCssVars()` 里与语义子表合并后一并注入——注入器与胶囊入口都不用改。
+`--launcher-*` 键（底色 / 悬浮层 / 弹层 / 描边 / hairline / 四级文本 / 选中底 / hover / input 底）。
 
-- **深浅看亮度不看 `appearance` 字符串**：与 `deriveFromCore` 同口径；深色档必须保留底色 alpha
-  （0.74），否则主题一开就把 Raycast 式毛玻璃变成死色块
-- **只发一整套或干脆不发**：`core` 是 hsl / 颜色名等无法数值化的形态时返回空表，
-  胶囊整套继续走 tokens.css——宁可不动，也不要半个面板换了色
-- **不联动**：强调色系与几何/阴影/模糊（理由逐条写在 Decision-012）
-- **判据是键集合**：`themeFile.test.ts` 把 12 个键逐一点名，并断言每个键在 tokens.css 里真存在
-  （不发没人读的变量）以及没有任何 accent/几何键混进来
+- **深浅看亮度不看 `appearance` 字符串**
+- **只发一整套或干脆不发**：`core` 无法数值化时返回空表，胶囊整套继续走 tokens.css
+- **不联动**：强调色系、几何、阴影、模糊
+- **判据是键集合**：`themeFile.test.ts` 逐键点名，并断言每个键在 tokens.css 真存在

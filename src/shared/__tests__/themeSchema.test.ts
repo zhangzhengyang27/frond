@@ -68,23 +68,22 @@ describe('themeSchema 结构不变量', () => {
       expect(tokensCss).toContain(`--${name}: ${light}`)
     }
 
-    expectVarPair('surface-0', '#f5f5f7', '#191a1e')
-    expectVarPair('surface-1', '#ffffff', '#222329')
-    expectVarPair('border-default', 'rgba(0, 0, 0, 0.1)', 'rgba(255, 255, 255, 0.11)')
-    expectVarPair('text-primary', '#1d1d1f', '#f5f5f7')
-    expectVarPair('text-brand', '#0064d2', '#6fb2ff')
-    expectVarPair('glass-bg', 'rgba(255, 255, 255, 0.68)', 'rgba(26, 27, 31, 0.72)')
+    expectVarPair('surface-0', '#fff7f7', '#07080a')
+    expectVarPair('surface-1', '#f5eded', '#101111')
+    expectVarPair('border-default', 'rgba(29, 21, 21, 0.14)', 'rgba(255, 255, 255, 0.1)')
+    expectVarPair('text-primary', '#1d1515', '#f9f9f9')
+    expectVarPair('text-brand', '#d30000', '#8dccff')
+    expectVarPair('glass-bg', 'rgba(255, 247, 247, 0.72)', 'rgba(16, 17, 17, 0.74)')
   })
 
-  it('core.accent 与品牌默认一致（launch 胶囊强调色已随 D5 收敛为同一 brand 蓝）', () => {
-    // 浅色端 accent = brand-500；深色端 = systemBlue dark
-    expect(FROND_LIGHT_THEME.core.accent).toBe('#007aff')
-    expect(FROND_DARK_THEME.core.accent).toBe('#0a84ff')
-    // D5 单 accent（2026-09-30，取代 Decision-010 的双色相）：胶囊强调色 = brand 派生蓝，
-    // Raycast 红 #ff6363 退役——钉住「全站不再出现第二品牌色相」（注释中的退役记录除外）
-    expect(tokensCss).not.toContain('--launcher-accent: #ff6363')
-    expect(tokensCss).not.toContain('--launcher-selected-indicator: #ff6363')
-    expect(tokensCss).toContain('--launcher-accent: #007aff')
-    expect(tokensCss).toContain('--launcher-accent: #0a84ff')
+  it('core.accent 随主题：Light 用 DESIGN.md 红，Dark 用交互蓝', () => {
+    expect(FROND_LIGHT_THEME.core.accent).toBe('#d30000')
+    expect(FROND_DARK_THEME.core.accent).toBe('#55b3ff')
+    // v6（2026-12-04，覆盖 D5 单 accent）：Light accent 红接管品牌/焦点；
+    // Dark 红 #ff6363 只做品牌标点，交互仍由蓝承担。
+    expect(tokensCss).toContain('--ray-red: #ff6363')
+    expect(tokensCss).toContain('--launcher-selected-indicator: #ff6363')
+    expect(tokensCss).toContain('--launcher-accent: #d30000')
+    expect(tokensCss).toContain('--launcher-accent: #55b3ff')
   })
 })

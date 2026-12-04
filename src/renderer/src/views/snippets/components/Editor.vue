@@ -2,7 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Snippet, SnippetContent } from '@preload/index.d'
 import CodeMirror from 'codemirror'
-import { useDark, useCssVar } from '@vueuse/core'
+import { useCssVar } from '@vueuse/core'
+import { useAppDark } from '@composables/useAppDark'
 import { useEditor } from '@composables/useEditor'
 import { confirm } from '@composables/useConfirm'
 import { useSnippetMeta } from '../composables/useSnippetMeta'
@@ -69,7 +70,6 @@ const emit = defineEmits<Emits>()
 const { cursorPosition, settings } = useEditor()
 const { addToUpdateContentQueue } = useSnippetUpdate()
 
-
 // B56-1 编辑真相回流：flush/结构写落库后把 DB 返回的新对象同步回父级 props——
 // 此前 props 永远陈旧（切 tab 旧值回填丢输入、结构操作 payload 携带旧值回滚已落库编辑）
 const offSnippetSynced = onSnippetSynced((synced) => {
@@ -104,7 +104,7 @@ onBeforeUnmount(() => {
   flushCurrent()
 })
 
-const isDark = useDark()
+const isDark = useAppDark()
 const fontSize = useCssVar('--editor-font-size', document.body, {
   initialValue: `${settings.fontSize}px`
 })

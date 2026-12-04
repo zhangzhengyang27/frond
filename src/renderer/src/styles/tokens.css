@@ -625,3 +625,415 @@ html.dark {
   --shot-glass-strong: rgba(24, 24, 27, 0.94);
   --shot-hairline: rgba(255, 255, 255, 0.12);
 }
+
+/* ════════════════════════════════════════════════════════════════
+ * v6 · Raycast Atelier（2026-12-04）
+ *
+ * 基底改为 design.hagicode.com 的 Raycast DESIGN.md：
+ * - 近黑蓝底 #07080a，表面 #101111 / #1b1c1e，白描边 0.06–0.16
+ * - Raycast Red #ff6363 只做品牌标点（Logo / 选中条 / 危险），交互蓝 #55b3ff
+ * - Inter Variable，正文 +0.012em 字距，weight 500 为基线
+ * - 多层内外阴影模拟 macOS 物理深度；胶囊与键帽独立材质
+ * 亮色采用 DESIGN.md 派生 light token（#FFF7F7/#F5EDED/#1D1515/#D30000）；
+ * 官方 DESIGN.md 仅统一定义 dark，light 为同源派生，不是另一套 Apple HIG。
+ * 保留全部 v1–v5 变量名；模块命名空间按需覆盖。
+ * ════════════════════════════════════════════════════════════════ */
+
+:root,
+html:not(.dark) {
+  /* A · DESIGN.md 派生 light token（2026-12-04） */
+  --brand-50: #fff2f2;
+  --brand-100: #ffe0e0;
+  --brand-200: #ffc2c2;
+  --brand-300: #ff9a9a;
+  --brand-400: #ff4f4f;
+  --brand-500: #d30000;
+  --brand-600: #b00000;
+  --brand-700: #8f0000;
+  --brand-900: #4a0000;
+  --brand-glow: rgba(211, 0, 0, 0.2);
+  --accent-500: #d30000;
+  --accent-600: #b00000;
+
+  --gray-50: #fff7f7;
+  --gray-100: #f9efef;
+  --gray-200: #ede6e6;
+  --gray-300: #dbd4d4;
+  --gray-400: #b8adad;
+  --gray-500: #8c8181;
+  --gray-600: #716a6a;
+  --gray-700: #554b4b;
+  --gray-800: #3a3131;
+  --gray-900: #1d1515;
+  --gray-950: #120d0d;
+
+  --surface-0: #fff7f7;
+  --surface-1: #f5eded;
+  --surface-2: #ede6e6;
+  --surface-3: #fff7f7;
+  --surface-hover: rgba(29, 21, 21, 0.05);
+  --surface-active: rgba(29, 21, 21, 0.09);
+  --surface-inverse: #1d1515;
+
+  --border-subtle: rgba(29, 21, 21, 0.08);
+  --border-default: rgba(29, 21, 21, 0.14);
+  --border-strong: rgba(29, 21, 21, 0.24);
+
+  --text-primary: #1d1515;
+  --text-secondary: #4f4444;
+  --text-tertiary: #716a6a;
+  --text-muted: #8c8181;
+  --text-inverse: #fff7f7;
+  --text-brand: #d30000;
+  --text-danger: #b00000;
+  --text-success: #006b4f;
+
+  --color-success: #006b4f;
+  --color-warning: #b45309;
+  --color-danger: #d30000;
+  --color-info: #138af2;
+
+  --glass-bg: rgba(255, 247, 247, 0.72);
+  --glass-bg-strong: rgba(255, 247, 247, 0.9);
+  --glass-border: rgba(29, 21, 21, 0.12);
+  --glass-highlight: rgba(255, 255, 255, 0.8);
+  --glass-blur: 24px;
+  --glass-filter: blur(24px) saturate(1.7);
+
+  --font-sans:
+    'Inter Variable', Inter, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI',
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --font-mono:
+    'GeistMono', 'SF Mono', ui-monospace, 'JetBrains Mono', 'Fira Code', Menlo, Consolas,
+    monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+
+  --shadow-xs: 0 1px 2px rgba(29, 21, 21, 0.06);
+  --shadow-sm: 0 1px 2px rgba(29, 21, 21, 0.05), 0 2px 8px rgba(29, 21, 21, 0.06);
+  --shadow-md: 0 0 0 1px rgba(29, 21, 21, 0.04), 0 6px 18px rgba(29, 21, 21, 0.08);
+  --shadow-lg: 0 0 0 1px rgba(29, 21, 21, 0.05), 0 18px 48px rgba(29, 21, 21, 0.14);
+  --shadow-glow: 0 0 0 1px rgba(255, 79, 79, 0.24), 0 8px 28px -6px rgba(211, 0, 0, 0.22);
+  --shadow-ring-focus: 0 0 0 3px rgba(255, 79, 79, 0.26);
+  --shadow-ring-danger: 0 0 0 3px rgba(211, 0, 0, 0.2);
+
+  /* DESIGN.md light：accent #D30000；红做品牌，蓝仍留给 info */
+  --ray-red: #d30000;
+  --ray-red-strong: #b00000;
+  --ray-red-text: #b00000;
+  --ray-red-soft: rgba(211, 0, 0, 0.09);
+  --ray-blue: #138af2;
+  --ray-green: #006b4f;
+  --ray-yellow: #b45309;
+
+  /* macOS 物理深度：外层 containment + 内层高光/暗边 */
+  --shadow-panel:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 0 0 1px rgba(29, 21, 21, 0.08),
+    0 12px 32px rgba(29, 21, 21, 0.1);
+  --shadow-float:
+    0 0 0 1px rgba(29, 21, 21, 0.12), 0 24px 80px rgba(29, 21, 21, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --shadow-key:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 rgba(29, 21, 21, 0.08),
+    0 1px 1px rgba(29, 21, 21, 0.08);
+  --keycap-bg: linear-gradient(180deg, #ffffff 0%, #f7efef 100%);
+  --keycap-border: rgba(29, 21, 21, 0.14);
+  --keycap-text: #716a6a;
+
+  --motion-fast: 90ms ease-out;
+  --motion-normal: 170ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-spring: 380ms cubic-bezier(0.16, 1, 0.3, 1);
+
+  --shell-topbar-h: 3.25rem;
+  --shell-sidebar-w: 72px;
+  --shell-sidebar-w-expanded: 248px;
+
+  --scrollbar-thumb: rgba(29, 21, 21, 0.18);
+  --scrollbar-thumb-hover: rgba(29, 21, 21, 0.28);
+  --scrollbar-thumb-active: rgba(29, 21, 21, 0.4);
+
+  --app-route-loading-bg-start: #fff7f7;
+  --app-route-loading-bg-end: #f5eded;
+  --app-route-loading-skeleton-a: #ede6e6;
+  --app-route-loading-skeleton-b: #f9efef;
+  --app-route-loading-skeleton-c: #ede6e6;
+  --splash-bg:
+    radial-gradient(900px 520px at 50% -10%, rgba(211, 0, 0, 0.08), transparent 60%),
+    #fff7f7;
+  --splash-fg: #1d1515;
+  --splash-glow: rgba(211, 0, 0, 0.18);
+
+  /* 启动器：DESIGN.md light */
+  --launcher-bg: #fff7f7;
+  --launcher-bg-elevated: rgba(245, 237, 237, 0.94);
+  --launcher-border: rgba(29, 21, 21, 0.12);
+  --launcher-hairline: rgba(29, 21, 21, 0.08);
+  --launcher-text: #1d1515;
+  --launcher-text-dim: #4f4444;
+  --launcher-text-muted: #716a6a;
+  --launcher-text-faint: #9a8e8e;
+  --launcher-accent: #d30000;
+  --launcher-accent-soft: rgba(211, 0, 0, 0.09);
+  --launcher-accent-strong: rgba(211, 0, 0, 0.16);
+  --launcher-selected-bg: rgba(211, 0, 0, 0.06);
+  --launcher-selected-indicator: #d30000;
+  --launcher-shadow:
+    0 0 0 1px rgba(29, 21, 21, 0.12), 0 24px 80px rgba(29, 21, 21, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --launcher-blur: blur(0);
+  --launcher-radius: 16px;
+  --launcher-search-height: 68px;
+  --launcher-footer-height: 46px;
+  --launcher-detail-width: 340px;
+  --launcher-result-hover: rgba(29, 21, 21, 0.045);
+  --launcher-input-bg: rgba(29, 21, 21, 0.045);
+  --launcher-badge-bg: rgba(211, 0, 0, 0.08);
+  --launcher-accent-bg: rgba(211, 0, 0, 0.07);
+  --launcher-danger: #b00000;
+  --launcher-popover-bg: #fff7f7;
+
+  /* Pomodoro：模式色收进 DESIGN.md light 暖色域 */
+  --pomo-work: #d30000;
+  --pomo-work-soft: rgba(211, 0, 0, 0.08);
+  --pomo-work-glow: rgba(211, 0, 0, 0.28);
+  --pomo-short: #006b4f;
+  --pomo-short-soft: rgba(0, 107, 79, 0.09);
+  --pomo-short-glow: rgba(0, 107, 79, 0.26);
+  --pomo-long: #b45309;
+  --pomo-long-soft: rgba(180, 83, 9, 0.09);
+  --pomo-long-glow: rgba(180, 83, 9, 0.26);
+  --pomo-paused: #8c8181;
+  --pomo-paused-soft: rgba(140, 129, 129, 0.12);
+  --pomo-idle: #8c8181;
+  --pomo-idle-soft: rgba(140, 129, 129, 0.1);
+
+  --pomo-surface: #f5eded;
+  --pomo-surface-alt: #fff7f7;
+  --pomo-surface-border: rgba(29, 21, 21, 0.12);
+  --pomo-glass-bg: rgba(255, 247, 247, 0.76);
+  --pomo-glass-bg-elevated: rgba(255, 247, 247, 0.92);
+  --pomo-glass-border: rgba(29, 21, 21, 0.1);
+  --pomo-glass-border-elevated: rgba(29, 21, 21, 0.14);
+  --pomo-text-strong: #1d1515;
+  --pomo-text-soft: #4f4444;
+  --pomo-text-muted: #716a6a;
+  --pomo-text-faint: #9a8e8e;
+  --pomo-outline: #8c8181;
+  --pomo-outline-variant: rgba(29, 21, 21, 0.14);
+  --pomo-surface-container: #ede6e6;
+  --pomo-surface-container-low: #fff7f7;
+  --pomo-surface-variant: #e2d7d7;
+  --pomo-ring-track: rgba(29, 21, 21, 0.08);
+
+  --pomo-priority-high: #d30000;
+  --pomo-priority-med: #b45309;
+  --pomo-priority-low: #138af2;
+  --pomo-bg-base: #fff7f7;
+  --pomo-bg-gradient-1: rgba(211, 0, 0, 0.055);
+  --pomo-bg-gradient-2: rgba(180, 83, 9, 0.04);
+  --pomo-shadow-card:
+    0 1px 2px rgba(29, 21, 21, 0.04), 0 8px 24px -12px rgba(29, 21, 21, 0.12);
+  --pomo-shadow-elevated:
+    0 2px 6px rgba(29, 21, 21, 0.05), 0 20px 44px -16px rgba(29, 21, 21, 0.2);
+  --pomo-shadow-sidebar: -1px 0 0 rgba(29, 21, 21, 0.07);
+
+  --pomo-dialog-bg: #fff7f7;
+  --pomo-dialog-border: rgba(29, 21, 21, 0.12);
+  --pomo-dialog-text: #1d1515;
+  --pomo-dialog-muted: #716a6a;
+  --pomo-input-bg: #f5eded;
+  --pomo-input-border: rgba(29, 21, 21, 0.14);
+  --pomodoro-drawer-bg: #fff7f7;
+  --pomodoro-drawer-border: rgba(29, 21, 21, 0.1);
+  --pomodoro-drawer-card: rgba(211, 0, 0, 0.05);
+  --pomodoro-drawer-text: #1d1515;
+  --pomo-accent: #d30000;
+  --pomo-accent-soft: #ff4f4f;
+  --pomo-on-accent: #ffffff;
+  --pomo-panel: #1d1515;
+  --pomo-panel-soft: #2a2222;
+  --pomo-panel-inverse: #fff7f7;
+  --pomo-tooltip-bg: #1d1515;
+  --pomo-tooltip-text: #fff7f7;
+  --pomo-success-bright: #006b4f;
+  --pomo-danger-bright: #d30000;
+
+  /* 录屏模块沿用同一 accent */
+  --bg-primary: #fff7f7;
+  --bg-secondary: #f5eded;
+  --bg-hover: #ede6e6;
+  --border-color: #dbd4d4;
+  --primary-color: #d30000;
+  --primary-hover: #b00000;
+  --gradient-primary: linear-gradient(135deg, #d30000 0%, #8f0000 100%);
+}
+
+html.dark {
+  --brand-50: #0b1826;
+  --brand-100: #0d2134;
+  --brand-200: #123350;
+  --brand-300: #2f7fba;
+  --brand-400: #55b3ff;
+  --brand-500: #55b3ff;
+  --brand-600: #7cc5ff;
+  --brand-700: #9bd4ff;
+  --brand-900: #071521;
+  --brand-glow: rgba(85, 179, 255, 0.32);
+  --accent-500: #55b3ff;
+  --accent-600: #7cc5ff;
+
+  --gray-50: #101111;
+  --gray-100: #161719;
+  --gray-200: #1b1c1e;
+  --gray-300: #25272a;
+  --gray-400: #3a3c40;
+  --gray-500: #6a6b6e;
+  --gray-600: #8a8b8e;
+  --gray-700: #9c9c9d;
+  --gray-800: #cecece;
+  --gray-900: #ececee;
+  --gray-950: #f9f9f9;
+
+  --surface-0: #07080a;
+  --surface-1: #101111;
+  --surface-2: #1b1c1e;
+  --surface-3: #242528;
+  --surface-hover: rgba(255, 255, 255, 0.06);
+  --surface-active: rgba(255, 255, 255, 0.1);
+  --surface-inverse: #f9f9f9;
+
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-default: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  --text-primary: #f9f9f9;
+  --text-secondary: #cecece;
+  --text-tertiary: #9c9c9d;
+  --text-muted: #8a8b8e;
+  --text-inverse: #18191a;
+  --text-brand: #8dccff;
+  --text-danger: #ff8b8b;
+  --text-success: #5fc992;
+
+  --color-success: #5fc992;
+  --color-warning: #ffbc33;
+  --color-danger: #ff6363;
+  --color-info: #55b3ff;
+
+  --glass-bg: rgba(16, 17, 17, 0.74);
+  --glass-bg-strong: rgba(24, 25, 27, 0.9);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-highlight: rgba(255, 255, 255, 0.09);
+  --glass-blur: 28px;
+  --glass-filter: blur(28px) saturate(1.7);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.26);
+  --shadow-md:
+    0 0 0 1px rgba(255, 255, 255, 0.04), 0 6px 20px rgba(0, 0, 0, 0.38);
+  --shadow-lg:
+    0 0 0 1px rgba(255, 255, 255, 0.06), 0 18px 56px rgba(0, 0, 0, 0.55);
+  --shadow-glow:
+    0 0 0 1px rgba(85, 179, 255, 0.28), 0 8px 30px -6px rgba(85, 179, 255, 0.36);
+  --shadow-ring-focus: 0 0 0 3px rgba(85, 179, 255, 0.3);
+  --shadow-ring-danger: 0 0 0 3px rgba(255, 99, 99, 0.28);
+
+  --ray-red: #ff6363;
+  --ray-red-strong: #ff4d4d;
+  --ray-red-text: #ff8b8b;
+  --ray-red-soft: rgba(255, 99, 99, 0.12);
+  --ray-blue: #55b3ff;
+  --ray-green: #5fc992;
+  --ray-yellow: #ffbc33;
+
+  --shadow-panel:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 12px 36px rgba(0, 0, 0, 0.36);
+  --shadow-float:
+    0 0 0 1px rgba(255, 255, 255, 0.1), 0 32px 90px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-key:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 1.5px 0.5px 2.5px rgba(0, 0, 0, 0.4);
+  --keycap-bg: linear-gradient(180deg, #1a1b1d 0%, #0d0d0e 100%);
+  --keycap-border: rgba(255, 255, 255, 0.1);
+  --keycap-text: #cecece;
+
+  --scrollbar-thumb: rgba(255, 255, 255, 0.2);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.32);
+  --scrollbar-thumb-active: rgba(255, 255, 255, 0.45);
+
+  --app-route-loading-bg-start: #090a0c;
+  --app-route-loading-bg-end: #0d0e10;
+  --app-route-loading-skeleton-a: #1b1c1e;
+  --app-route-loading-skeleton-b: #141517;
+  --app-route-loading-skeleton-c: #1b1c1e;
+  --splash-bg:
+    radial-gradient(900px 520px at 50% -10%, rgba(255, 99, 99, 0.1), transparent 60%),
+    #07080a;
+  --splash-fg: #f9f9f9;
+  --splash-glow: rgba(255, 99, 99, 0.22);
+
+  /* 启动器：Raycast 原生深色 */
+  --launcher-bg: #0a0b0d;
+  --launcher-bg-elevated: rgba(255, 255, 255, 0.055);
+  --launcher-border: rgba(255, 255, 255, 0.1);
+  --launcher-hairline: rgba(255, 255, 255, 0.07);
+  --launcher-text: #f9f9f9;
+  --launcher-text-dim: #cecece;
+  --launcher-text-muted: #9c9c9d;
+  --launcher-text-faint: #6f7073;
+  --launcher-accent: #55b3ff;
+  --launcher-accent-soft: rgba(85, 179, 255, 0.13);
+  --launcher-accent-strong: rgba(85, 179, 255, 0.22);
+  --launcher-selected-bg: rgba(255, 99, 99, 0.075);
+  --launcher-selected-indicator: #ff6363;
+  --launcher-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.1), 0 32px 90px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --launcher-blur: blur(0);
+  --launcher-radius: 16px;
+  --launcher-search-height: 68px;
+  --launcher-footer-height: 46px;
+  --launcher-detail-width: 340px;
+  --launcher-result-hover: rgba(255, 255, 255, 0.055);
+  --launcher-input-bg: rgba(255, 255, 255, 0.06);
+  --launcher-badge-bg: rgba(85, 179, 255, 0.18);
+  --launcher-accent-bg: rgba(85, 179, 255, 0.13);
+  --launcher-danger: #ff6363;
+  --launcher-popover-bg: rgba(27, 28, 30, 0.97);
+
+  /* Pomodoro 暗色随主表面 */
+  --pomo-surface: #101111;
+  --pomo-surface-alt: #0b0c0d;
+  --pomo-surface-border: rgba(255, 255, 255, 0.07);
+  --pomo-text-strong: #f9f9f9;
+  --pomo-surface-container: #17181a;
+  --pomo-surface-container-low: #111214;
+  --pomo-surface-variant: #222326;
+  --pomo-ring-track: rgba(255, 255, 255, 0.07);
+  --pomo-panel: #17181a;
+  --pomo-panel-soft: #101111;
+  --pomo-dialog-bg: #17181a;
+  --pomodoro-drawer-bg: #101111;
+}
+
+/* 全局字距/字形：Raycast 在深色底上刻意用正字距 */
+html {
+  font-feature-settings:
+    'calt' 1,
+    'kern' 1,
+    'liga' 1,
+    'ss03' 1;
+  letter-spacing: 0.012em;
+  text-rendering: optimizeLegibility;
+}
+
+/* 键帽：给需要“物理键盘”质感的 kbd 统一材质 */
+kbd {
+  font-family: var(--font-mono);
+  font-feature-settings: normal;
+}

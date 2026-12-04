@@ -28,8 +28,8 @@ const props = withDefaults(defineProps<Props>(), {
 defineEmits<{ click: [e: MouseEvent] }>()
 
 const sizeCls = computed(() => {
-  if (props.size === 'sm') return 'h-7 px-2.5 text-xs gap-1.5 rounded-sm'
-  if (props.size === 'lg') return 'h-11 px-5 text-sm gap-2 rounded-md'
+  if (props.size === 'sm') return 'h-7 px-3 text-xs gap-1.5 rounded-sm'
+  if (props.size === 'lg') return 'h-10 px-5 text-sm gap-2 rounded-full'
   return 'h-9 px-4 text-sm gap-2 rounded-md'
 })
 
@@ -39,13 +39,14 @@ const variantCls = computed(() => {
   }
   switch (props.variant) {
     case 'primary':
-      return 'bg-brand-500 text-white shadow-xs hover:bg-brand-400 active:bg-brand-600 focus-visible:shadow-ring-focus'
+      // Raycast 式主操作：反色胶囊 + 键帽深度，红色只做标点
+      return 'bg-surface-inverse text-fg-inverse shadow-[var(--shadow-key)] hover:opacity-80 active:opacity-70 focus-visible:shadow-ring-focus'
     case 'ghost':
       return 'text-fg-secondary hover:bg-surface-hover hover:text-fg-primary active:bg-surface-active focus-visible:shadow-ring-focus'
     case 'danger':
       return 'bg-transparent text-danger border border-line-default hover:border-danger/40 hover:bg-danger/5 focus-visible:shadow-ring-danger'
     default:
-      return 'bg-surface-1 text-fg-primary border border-line-default hover:border-line-strong hover:bg-surface-2 active:bg-surface-hover focus-visible:shadow-ring-focus'
+      return 'bg-surface-1 text-fg-primary border border-line-default shadow-xs hover:border-line-strong hover:bg-surface-2 active:bg-surface-hover focus-visible:shadow-ring-focus'
   }
 })
 </script>

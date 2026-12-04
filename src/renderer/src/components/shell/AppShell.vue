@@ -5,9 +5,9 @@ import TopBar from './TopBar.vue'
 </script>
 
 <template>
-  <div class="FrondAppShell h-screen flex flex-col bg-surface-0">
+  <div class="FrondAppShell ray-canvas h-screen flex flex-col">
     <TopBar />
-    <!-- Raycast 化：移除左侧菜单栏，内容区全屏 -->
+    <!-- Raycast 化：无左侧菜单栏，命令栏 + 全屏画布 -->
     <main class="app-scroll flex-1 min-w-0 overflow-auto">
       <slot />
     </main>

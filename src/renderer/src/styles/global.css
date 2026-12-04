@@ -395,3 +395,50 @@ html.theme-anim *::after {
   }
 }
 }
+
+/* ════════════════════════════════════════════════════════════════
+ * v6 · Raycast 键帽 / 面板纹理 / 选中标点
+ * 供 Settings、TopBar、Launcher、插件中心共用，避免各页重复造。
+ * ════════════════════════════════════════════════════════════════ */
+.keycap {
+  display: inline-flex;
+  height: 20px;
+  min-width: 20px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  border: 1px solid var(--keycap-border);
+  border-radius: 5px;
+  background: var(--keycap-bg);
+  box-shadow: var(--shadow-key);
+  color: var(--keycap-text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.ray-panel {
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-panel);
+}
+
+.ray-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--ray-red);
+  box-shadow: 0 0 10px var(--ray-red-soft);
+}
+
+/* 主内容区的极轻噪点/网格，让暗色不是一块死黑 */
+.ray-canvas {
+  background:
+    radial-gradient(900px 420px at 12% -8%, rgba(255, 99, 99, 0.05), transparent 60%),
+    radial-gradient(1000px 500px at 90% 0%, rgba(85, 179, 255, 0.04), transparent 65%),
+    var(--surface-0);
+}

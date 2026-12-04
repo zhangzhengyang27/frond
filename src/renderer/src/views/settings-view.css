@@ -1,0 +1,160 @@
+.settings-rail {
+  background:
+    linear-gradient(180deg, rgba(255, 99, 99, 0.035), transparent 38%),
+    color-mix(in srgb, var(--surface-1) 82%, transparent);
+}
+
+.settings-mark {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.24), transparent 55%), var(--ray-red);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 6px 18px rgba(255, 99, 99, 0.3);
+  color: rgb(255 255 255);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.settings-nav-bar {
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: 0;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--ray-red);
+  opacity: 0;
+  box-shadow: 0 0 10px var(--ray-red-soft);
+}
+
+.settings-nav-item.is-active .settings-nav-bar {
+  opacity: 1;
+}
+
+.settings-main {
+  background:
+    radial-gradient(760px 320px at 88% -8%, rgba(85, 179, 255, 0.045), transparent 65%),
+    var(--surface-0);
+}
+
+.settings-topline {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  height: 40px;
+  align-items: center;
+  gap: 7px;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0 24px;
+  background: color-mix(in srgb, var(--surface-0) 82%, transparent);
+  backdrop-filter: blur(18px);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+
+.settings-page-head {
+  margin-bottom: 26px;
+}
+
+.settings-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.settings-page-head h1 {
+  margin: 0;
+  font-size: 31px;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+
+.settings-page-head p {
+  margin: 8px 0 0;
+  max-width: 620px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--text-muted);
+}
+
+.settings-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.settings-meta-pill {
+  display: inline-flex;
+  height: 23px;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 0 8px;
+  background: color-mix(in srgb, var(--surface-1) 70%, transparent);
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+/* 其它分区的旧标题统一进新层级 */
+.settings-content > template + h1,
+.settings-content h1.text-\[28px\] {
+  margin-bottom: 4px;
+  font-size: 31px;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+
+.settings-content h1.text-\[28px\] + p {
+  margin-bottom: 24px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.settings-content section > h2 {
+  margin-bottom: 10px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+}
+
+.settings-content section > div.overflow-hidden {
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--surface-1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 10px 26px rgba(0, 0, 0, 0.08);
+}
+
+@media (max-width: 900px) {
+  .settings-rail {
+    width: 212px;
+  }
+
+  .settings-content {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+}

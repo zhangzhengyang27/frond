@@ -118,7 +118,7 @@ const sizeCls: Record<string, string> = {
           role="dialog"
           aria-modal="true"
           tabindex="-1"
-          class="relative w-full overflow-hidden rounded-lg border border-line-default bg-surface-3 shadow-lg focus:outline-none"
+          class="relative w-full overflow-hidden rounded-xl border border-line-default bg-surface-3 shadow-[var(--shadow-float)] focus:outline-none"
           :class="sizeCls[size]"
         >
           <!-- 顶部 1px 内高光 -->

@@ -11,7 +11,7 @@
 | 版本 | v0.3.0（tag，2026-10-08） |
 | Node / pnpm | 22.23.2 / 9.12.3（`packageManager` 已锁） |
 | registry | `https://registry.npmmirror.com`（用户级 `.npmrc`）；Electron 二进制 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/` |
-| 单测 | **226 文件 / 1535 通过 + 6 skipped + 2 todo**（2026-12-03，Windows 实测） |
+| 单测 | **229 文件 / 1564 通过 + 6 skipped + 2 todo**（2026-12-04，Windows 实测，`pnpm exec vitest run`） |
 | 类型 / 构建 / 静态检查 | `pnpm typecheck`、`pnpm build`、`pnpm lint`（0 error）通过 |
 | e2e | smoke 12/12（B3 批后复跑）；`launcher` 3/3 + `a11y` 3/3（B3 批复跑）；`ai-action` 2/2；**全量 126：118 passed / 0 failed / 8 skipped**（Windows 收口，见 `docs/E2E_WINDOWS.md`） |
 | 覆盖率 | Windows：Statements 55.61% / Branches 49.86% / Functions 51.85% / Lines 56.65%（macOS 主基线待真机复跑） |

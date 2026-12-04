@@ -167,8 +167,19 @@ async function getBrowserUrl(appName: string): Promise<string | null> {
   }
 }
 
-/** 从 URL 中提取域名（用于匹配网站屏蔽清单） */
-function extractDomain(url: string): string {
+/**
+ * 当前前台浏览器标签 URL（WP2-02）。
+ * 仅 macOS 支持；前台不是支持的浏览器时返回 null，不拉起浏览器。
+ */
+export async function frontmostBrowserUrl(): Promise<{ app: string; url: string } | null> {
+  if (!isMac()) return null
+  const name = await frontmostAppName()
+  if (!name) return null
+  const url = await getBrowserUrl(name)
+  return url ? { app: name, url } : null
+}
+
+/** 从 URL 中提取域名（用于匹配网站屏蔽清单） */function extractDomain(url: string): string {
   try {
     const u = new URL(url.startsWith('http') ? url : `https://${url}`)
     return u.hostname.toLowerCase()

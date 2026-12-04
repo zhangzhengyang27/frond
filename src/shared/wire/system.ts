@@ -113,6 +113,12 @@ export interface AppEntry {
 export interface FileSearchOptions {
   mode?: 'name' | 'content'
   onlyIn?: string | undefined
+  /**
+   * 只查文件索引，Windows 上不起 PowerShell 递归兜底。
+   * 启动器每次击键都用它：兜底一次要几百毫秒到数秒，会把键入 p95 拖出预算；
+   * 索引没命中时宁可少几行文件，也不让整个结果面板等 PowerShell。
+   */
+  indexOnly?: boolean
 }
 
 export interface ArchiveInfo {

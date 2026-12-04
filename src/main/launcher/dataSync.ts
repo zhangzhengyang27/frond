@@ -138,6 +138,7 @@ export const SYNC_EXCLUDED_TABLES: Record<string, string> = {
   geo_cache: 'IP 归属地缓存',
   launcher_link_previews: '链接预览缓存：抓取结果 + 本机缩略图路径，均可按 URL 重抓',
   log_entries: '本机日志',
+  metrics_events: '本机使用指标：按设备统计，不应跨设备合并',
   wall_collections: '壁纸库：文件路径型',
   wall_files: '壁纸库：文件路径型',
   music_playlists: '第三方音乐库的镜像（网易云），不是 Frond 的数据',

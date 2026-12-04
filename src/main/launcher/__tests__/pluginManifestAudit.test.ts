@@ -39,7 +39,8 @@ const KNOWN_PERMISSIONS = new Set([
   'clipboard.write',
   'fs.open',
   'net',
-  'schedule'
+  'schedule',
+  'ai.run'
 ])
 const KNOWN_ARG_TYPES = new Set(['text', 'password', 'dropdown'])
 

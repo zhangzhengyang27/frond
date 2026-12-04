@@ -1,8 +1,27 @@
 # Frond AI 功能规划与 Context Actions PRD（2026-12）
 
 > 目标：把 AI 从“一个聊天页”变成“嵌在 Frond 每个动作里的能力”。
-> 代码基线：`v0.3.0`；已核查 `AIService.ts`、`aiAsk.ts`、`SelectionActionPanel.vue`、`selectionCapture.ts`、`mcp/store.ts`、`automation/store.ts`、`AIChatPage.vue`。
+> 代码基线：`v0.3.0` + `main@3571404`；已核查 `AIService.ts`、`AIActionPanel.vue`、`selectionCapture.ts`、`mcp/store.ts`、`automation/store.ts`、`AIChatPage.vue`。**本文第 1 节部分口径已被 `3571404` 推翻，以 §0.0 为准。**
 > 关联调研：`docs/COMPETITIVE_LANDSCAPE_2026-12.md`
+
+---
+
+## 0.0 实现状态（2026-12-04 基线核验）
+
+**已实现**
+
+- 6 类上下文（text / file / image / url / clipboard / note）+ 10 个内置动作（解释 / 翻译 / 总结 / 改写 / 润色 / 缩短 / 提取待办 / 代码解释 / 标题 / 文件分析）；
+- 统一 `AIActionPanel.vue`：键盘导航、请求预览（模型 / 本地远程 / 约 N 字 / 截断）、Markdown、停止生成，结果可复制 / 存笔记 / 建提醒 / 插入笔记（仅笔记页）/ 继续问；
+- Windows 划词 SendKeys 兜底、前台应用上下文、自定义动作、模型预设与会话持久化。
+
+**未实现（真实缺口）**
+
+- Agent 工具环（无 `tools` / `tool_calls` / 审批 / trace）；
+- 文件正文与网页正文提取（只带路径 / 标题 + URL）；
+- 图片原图视觉路由（只走 OCR）；
+- 插件 `contextActions` / `ai.run`；
+- MCP 非 stdio 传输、annotations、per-tool 策略；
+- 跨应用替换 / 插入（仅笔记页可插入）。
 
 ---
 
@@ -29,9 +48,9 @@
 
 | 能力 | 当前实现 | 真实缺口 |
 | --- | --- | --- |
-| AI 对话 | `AIService.ts` 支持 OpenAI 兼容流式/非流式、BYOM、模型预设、会话持久化 | 只有 `system/user/assistant` 文本消息；没有 `tools`、没有工具调用、没有 Agent 状态机 |
-| 划词 Quick AI | `selectionCapture.ts` 模拟 ⌘C 捕获选中文本；`SelectionActionPanel.vue` 提供解释/翻译/总结/改写 4 个固定动作；`aiAsk.ts` 限 3000 字 | 只有 macOS；只有文本；动作固定；结果只打开 AI 页，不能替换/插入/存笔记/建提醒 |
-| AI 对话页 | `AIChatPage.vue` 流式输出、历史会话、模型切换、前台应用/窗口上下文开关 | 纯文本渲染；没有 Markdown/代码块；没有停止生成/重新生成；没有引用、记忆、Agent 步骤 |
+| AI 对话 | `AIService.ts` 支持 OpenAI 兼容流式/非流式、BYOM（DeepSeek 默认 + OpenAI / Ollama / LM Studio / OpenRouter / 通义 / 自定义）、模型预设、会话持久化 | 只有 `system/user/assistant` 文本消息；没有 `tools`、没有工具调用、没有 Agent 状态机 |
+| 划词 Quick AI | `selectionCapture.ts` 模拟复制捕获选中文本（macOS osascript / Windows SendKeys）；`AIActionPanel.vue` 提供 10 个动作、6 类上下文 | 系统级捕获只有文本；文件 / 网页只带路径 / 标题；无跨应用替换 / 插入 |
+| AI 对话页 | `AIChatPage.vue` 流式输出、历史会话、模型切换、前台上下文开关；Markdown、停止、重新生成已落地 | 没有引用、记忆、Agent 步骤、审批 |
 | MCP | `mcp/store.ts` 连接 stdio 服务器、缓存工具、工具进根搜索、手动填参数执行 | 没有把 MCP 工具暴露给 AI 做 tool calling；没有 `readOnly/destructive` 风险标注；没有审批流 |
 | 自动化 | `automation/store.ts` 支持 cron + `{type:'ai', prompt}` | AI 动作拿不到日历/提醒/笔记/专注上下文；没有多步 Agent；没有事件触发 |
 | 数据基础 | 笔记 FTS5、片段 FTS、剪贴板历史、文件索引、截图 OCR | 没有 embedding、没有跨库语义检索、没有统一引用格式 |
@@ -588,7 +607,7 @@ type AutomationAction =
 | IPC | `src/shared/ipc/ai.ts` | 增加 actions/runAction/context/intent/agent/memory/index 通道 |
 | AI 服务 | `src/main/services/AIService.ts` | 拆出 `src/main/ai/`：`chat.ts`、`actions.ts`、`context.ts`、`tools.ts`、`agent.ts`、`memory.ts`、`retrieval.ts`、`router.ts` |
 | 上下文 | `src/main/utils/selectionCapture.ts` | 扩展为多上下文捕获；Windows 适配；剪贴板快照保持 |
-| 动作面板 | `SelectionActionPanel.vue` → `ContextActionPanel.vue` | 支持 text/file/image/url/clipboard/note；分组、搜索、自定义动作 |
+| 动作面板 | `AIActionPanel.vue`（已落地；原计划名 `ContextActionPanel.vue` 未采用） | 支持 text/file/image/url/clipboard/note；分组、搜索、自定义动作 |
 | 对话页 | `AIChatPage.vue` | Markdown、停止/重生成、Agent 步骤、审批、来源 |
 | 笔记 | `src/renderer/src/views/notes/*` | 选区 AI 工具条、插入/替换/撤销 |
 | 剪贴板 | `ClipboardPage.vue` | AI 动作、摘要按钮、图片 OCR/视觉 |

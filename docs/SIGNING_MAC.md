@@ -92,7 +92,7 @@
 | 4 | 公证：走 §6 手工链（**先手工跑通**，再依赖 CI 自动） | `electron-builder.yml:97` `notarize: true` 让 CI 在构建内自动提交 | 【未跑】 |
 | 5 | 验签与钉票校验：§7 | `gatekeeperAssess: false`（`:99`）→ 构建不会自己评估 | 【未跑】 |
 | 6 | 打 tag 走 CI 出签名产物 | `RELEASE.md:65-79`（tag 与 `package.json` 版本必须一致，守卫在 `release.yml:60-67`） | 【未跑】 |
-| 7 | 与签名无关但同属「能发」：核对 `package.json` 的 homepage 与 `dev-app-update.yml` / `AutoUpdateService.ts` 头注释是否仍指旧占位仓库 | `electron-builder.yml` 的 `publish` 已是 `zhangzhengyang27/frond`；`package.json:9` 仍写 `frond-app/frond-desktop` | 【码】 |
+| 7 | 与签名无关但同属「能发」：核对 `package.json` 的 homepage 与 `dev-app-update.yml` / `AutoUpdateService.ts` 头注释是否仍指旧占位仓库 | 已统一为 `zhangzhengyang27/frond`（2026-12-04 修复 `package.json` homepage；`dev-app-update` / `AutoUpdateService` 早已是真实仓库） | 【已完成】 |
 
 ---
 

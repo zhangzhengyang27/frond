@@ -7,6 +7,20 @@
 
 export type PluginActionType = 'copy' | 'open' | 'callback'
 
+/**
+ * plugin.json `contextActions[]` 声明（WP2-03）。
+ * 插件只声明 prompt，宿主负责执行；原始上下文与 AI Key 不会进入插件进程。
+ * 需要同时在 manifest.permissions 声明 `ai.run`。
+ */
+export interface ContextActionDeclaration {
+  id: string
+  title: string
+  contexts: Array<'text' | 'file' | 'image' | 'url' | 'clipboard' | 'note'>
+  /** 支持 `{{selection}}` 占位；没有占位时宿主把正文附在末尾 */
+  prompt: string
+  output?: 'preview' | 'chat'
+}
+
 export interface ViewAction {
   /** 动作标签（ActionPanel / 提示文案展示） */
   label: string

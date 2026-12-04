@@ -9,6 +9,7 @@ import type {
   AppEntry,
   ArchiveInfo,
   AutomationTaskView,
+  DigestRunSummary,
   BrowserTab,
   DictionaryDefinition,
   FileSearchOptions,
@@ -27,6 +28,13 @@ import type {
   WindowInfo
 } from './contract-types'
 import type { AIRunActionRequest, AIRunActionResult } from '../aiActions'
+import type { ExtractedContext, ExtractContextRequest } from '../aiContext'
+import type {
+  AIAgentApprovalDecision,
+  AIAgentRunRequest,
+  AIAgentTrace
+} from '../aiAgent'
+import type { MetricEvent, MetricProps, MetricRow } from '../metrics'
 
 export interface AiIpc {
   // ─────────── AI 助手（ai:*）───────────
@@ -39,6 +47,8 @@ export interface AiIpc {
   'ai:frontmostContext': { req: void; res: FrontmostContext }
   /** AI Quick Actions：按动作 + 上下文执行一次非流式请求（Sprint 1） */
   'ai:runAction': { req: AIRunActionRequest; res: AIRunActionResult }
+  /** WP3-01：把文件/URL/图片读成正文（主进程负责体积、超时、SSRF） */
+  'ai:extractContext': { req: ExtractContextRequest; res: ExtractedContext }
   /** 停止指定会话的流式生成（用户点“停止”时调用） */
   'ai:stop': { req: { sessionId: string }; res: boolean }
   /** BYOM：拉当前端点的模型列表（P-4①），顺带回连接的是哪个地址 */
@@ -77,7 +87,11 @@ export interface AiIpc {
       rejected: Array<{ index: number; reason: string }>
     }
   }
-  'automation:runNow': { req: { id: string }; res: { ok: boolean; error?: string | undefined } }
+  'automation:runNow': {
+    req: { id: string }
+    res: { ok: boolean; error?: string | undefined; digest?: DigestRunSummary }
+  }
+  'automation:lastDigest': { req: void; res: DigestRunSummary | null }
   'automation:setEnabled': { req: { id: string; enabled: boolean }; res: AutomationTaskView[] }
   'ai:listSessions': { req: void; res: AIChatSession[] }
   'ai:getSession': { req: { id: string }; res: AIChatSession | null }
@@ -92,6 +106,16 @@ export interface AiIpc {
     req: { sessionId: string; messages: AIChatMessage[] }
     res: { ok: boolean; text?: string; error?: string }
   }
+  // ── WP4：Agent 任务模式（ai:agent:*）──
+  'ai:agent:run': { req: AIAgentRunRequest; res: { ok: boolean; taskId?: string; error?: string } }
+  'ai:agent:stop': { req: { taskId: string }; res: boolean }
+  'ai:agent:approve': {
+    req: { taskId: string; callId: string; decision: AIAgentApprovalDecision }
+    res: boolean
+  }
+  'ai:agent:traceList': { req: void; res: AIAgentTrace[] }
+  'ai:agent:traceGet': { req: { id: string }; res: AIAgentTrace | null }
+  'ai:agent:traceDelete': { req: { id: string }; res: boolean }
 
   // ─────────── 迁移 / 备份 / 同步（migration:* / cloudBackup:* / syncdata:*）───────────
   'migration:listArchives': { req: void; res: ArchiveInfo[] }
@@ -346,4 +370,11 @@ export interface AiIpc {
     req: { action: 'toggle' | 'skip' | 'reset' }
     res: boolean
   }
+
+  // ─────────── 本地使用指标（WP8-01，只存本机、不自动上传）───────────
+  'metrics:record': { req: { event: MetricEvent; props?: MetricProps }; res: void }
+  'metrics:list': { req: { limit?: number }; res: MetricRow[] }
+  'metrics:stats': { req: void; res: Array<{ event: MetricEvent; count: number }> }
+  'metrics:exportJson': { req: void; res: string }
+  'metrics:clear': { req: void; res: number }
 }

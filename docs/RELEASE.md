@@ -1,13 +1,21 @@
 # Frond · 发布清单（Release Checklist）
 
-发布链路：`.github/workflows/release.yml`（tag `v*` 触发，mac 构建 + GitHub Release 上传；
-跨平台决策见 workflow 内 matrix 注释）。
+发布链路：`.github/workflows/release.yml`（tag `v*` 触发，macOS + Windows 构建 + GitHub Release 上传；
+跨平台决策 DG-2=B/DG-6=B，见 workflow 内 matrix 注释）。
 CI 门禁：`.github/workflows/ci.yml`（lint / typecheck / 三平台单测 / e2e smoke）。
 
-> **一句话现状（2026-09-24）**：发布目标已落地 `zhangzhengyang27/frond`（publish 三处换真仓库，
-> 首个 tag `v0.1.0` 已推、release.yml 已真实跑通）；**签名/公证这一格仍等 Apple 开发者账号**
-> （决策 D2 见 `docs/DECISIONS.md`）——现阶段就是发未签名产物。
-> 这条线不用靠记性守：`pnpm run release:preflight` 会把「哪一格还没到位」直接判出来。
+> **一句话现状（2026-12-04）**：发布目标 `zhangzhengyang27/frond`；DG-6=B 未签名 beta——
+> macOS dmg/zip 双架构 + Windows x64 NSIS 安装包，均不签名、关闭应用内自动更新，
+> Release 附带 `SHA256SUMS`。签名/公证等 Apple 开发者账号到位后再切回。
+>
+> **已发布资产（v0.3.0）**：
+> `frond-desktop-0.3.0-arm64.dmg`、`frond-desktop-0.3.0-x64.dmg`、
+> `Frond-0.3.0-arm64-mac.zip`、`Frond-0.3.0-mac.zip`、
+> `frond-desktop-0.3.0-setup.exe`（Windows x64，131,170,499 bytes）、
+> `latest-mac.yml`、`latest.yml`、`SHA256SUMS`。
+> Windows 安装包已于 2026-12-04 在空目录 + 空 userData 下安装启动验证；
+> 干净机器可复跑 `pwsh -File scripts/verify-windows-install.ps1 -Installer <setup.exe>`。
+> 无第二台干净 Windows，SmartScreen 实际弹窗仍需外部机器复核。
 
 ## 发布前自检（P-3.6）
 
@@ -22,17 +30,17 @@ pnpm run release:preflight -- --target-only  # 只印生效的发布目标
 
 | 档 | 项 | 为什么 |
 | --- | --- | --- |
-| blocking | `electron-builder.yml` 的 publish 变回占位 `frond-app/frond-desktop`（回归绊网） | 自动更新会去查一个不存在的仓库，而 `electron-builder` 本身是绿的 |
+| blocking | `electron-builder.yml` 的 publish 变回旧占位仓库（回归绊网） | 自动更新会去查一个不存在的仓库，而 `electron-builder` 本身是绿的 |
 | blocking | `package.json` 版本不是 `x.y.z` / 与触发 tag 不一致 | 更新通道按版本号比大小，方向猜错就是永久卡在旧版 |
 | blocking | 没有 `GH_TOKEN` / `GITHUB_TOKEN` | 产物只能躺在 CI 缓存里 |
 | warning | 未签名（无 `CSC_LINK`） | 现阶段刻意如此（D2），但必须写进发布说明 |
 | warning | 已签名但未公证 | 差 `APPLE_ID` / `APPLE_TEAM_ID` / `APPLE_APP_SPECIFIC_PASSWORD` |
 
 未签名产物在用户侧的真实表现：首次打开报「已损坏 / 无法验证开发者」，要右键 → 打开；
-Gatekeeper 更严的版本连右键都不给。**未签名期间应用内自动更新走手动兜底（2026-09-28 落地）**：
-mac 打包产物 codesign 探测失败即切 manual 模式——检查 = GitHub releases/latest 比版本，
-「打开下载页」引导手动安装（`AutoUpdateService` + `autoUpdateManual.ts`，照 MelodyAir 方案）；
-electron-updater 正道在真签名后自动恢复，无需改码。
+Gatekeeper 更严的版本连右键都不给。DG-6=B 期间**应用内自动更新一律走手动兜底**：
+macOS 打包产物 codesign 探测失败、Windows 打包产物直接判定 manual 模式——检查 =
+GitHub releases/latest 比版本，「打开下载页」引导手动安装（`AutoUpdateService` +
+`autoUpdateManual.ts`）。macOS 真签名后自动恢复 electron-updater 正道。
 
 ## 一次性配置（首次发布前）
 
@@ -84,15 +92,14 @@ git push && git push --tags
 - **tag 必须与 package.json 版本一致**——release.yml 有守卫步骤 + preflight 双道，不一致直接失败。
 - 首个版本 `v0.1.0`；1.0.0 留给正式发布。
 - builder 用 `--publish=never`：产物由 publish job 统一上传，避免 electron-builder 与本 workflow 双份上传。
-- publish job 会展平产物并生成 `SHA256SUMS`，与 `latest-mac.yml` 一起随 Release 发出
+- publish job 会展平产物并生成 `SHA256SUMS`，与 `latest-mac.yml` / `latest.yml` 一起随 Release 发出
   （未签名阶段唯一的完整性凭据；`shasum -a 256` 与 `sha256sum` 输出格式兼容）。
 
 ## 发布后核对
 
-- GitHub Release 页面出现产物（当前只发 mac：dmg / zip / latest-mac.yml / SHA256SUMS）
-- 校验和对得上：`shasum -a 256 -c SHA256SUMS`（在下载到的同目录下跑）
-- 已装版本内「设置 → 更新」能检测到新版本（electron-updater 拉 Releases latest.yml）——
-  **这条只有配上签名+公证后才算真通过**，未签名产物即使检测到也装不上干净的更新
+- GitHub Release 页面出现产物：macOS `dmg` / `zip` / `latest-mac.yml`，Windows `Frond-*-setup.exe` / `latest.yml`，以及 `SHA256SUMS`
+- 校验和对得上：macOS `shasum -a 256 -c SHA256SUMS`；Windows `Get-FileHash .\Frond-*-setup.exe -Algorithm SHA256`
+- 设置 → 更新只做手动检查（DG-6=B）：能检测到新版本并打开下载页即可，不在应用内安装
 - e2e 冒烟在本机跑一遍安装包（首启 Onboarding → 胶囊唤起 → 截图一次）
   - 注意首启现在多了「系统权限」那一步（P-3.5），引导页共 5 屏
   - 录屏模块 2026-10-05 已移除，名单里不该再出现「录屏」
@@ -105,14 +112,14 @@ git push && git push --tags
   右键点 App →「打开」→ 再点「打开」；或终端 `xattr -d com.apple.quarantine /Applications/Frond.app`。
   本机构建（`pnpm build:unpack`）不携带 quarantine 标记，直接双击即可。
 - **Windows**：SmartScreen 报「未知发布者」→「更多信息」→「仍要运行」。
-- **自动更新**：没有签名就没有可信的更新身份，**未签名产物即使检测到新版本也可能装不上**；
-  发出去的包请写清「请手动覆盖安装」。这条在 1.0 前必须解决，别把它当已知小毛病。
+- **自动更新**：DG-6=B 期间已关闭应用内自动安装；Windows 与未签名 macOS 一律 manual 模式，
+  只提示新版本并打开下载页，用户手动覆盖安装。这条在正式签名后必须重新验收。
+- **Windows beta**：只发 x64 NSIS，未签名；已在空目录 + 空 userData 下安装启动，但没有第二台干净 Windows 做完整签名链/SmartScreen 验证。
 
 ## 已知注意事项
 
 - Linux snap 目标需要 runner 有 snapcraft；如失败可先从 matrix 去掉 snap。
-- 非 mac 平台只跑 CI 单测矩阵、不出真机验证过的安装包（决策 D5：无 Windows 真机）；
-  `release.yml` 的 matrix 里 win/linux 项已注释，恢复时记得未签名 Windows 产物同样有来源告警。
+- Windows 为 DG-6=B 未签名 beta（x64），不冒充正式版；Linux 仍只跑 CI 单测矩阵、不发安装包。
 - e2e 在 CI 需 xvfb（ci.yml 已配置）；本地直接 `pnpm build && pnpm test:e2e:smoke`。
 - 插件市场的完整性是另一条线：索引条目可声明 `sha256`，安装时在解压前校验、声明了就必须命中
   （见 `docs/PLUGIN_DEVELOPMENT.md`「sha256 校验和」）。两边口径一致：**声明了就当真，没声明就明说。**

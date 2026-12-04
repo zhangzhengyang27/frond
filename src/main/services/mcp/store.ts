@@ -28,7 +28,7 @@ const ID_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/
 export type { McpServerConfig } from './types'
 import type { McpServerConfig } from './types'
 import { log } from '../LogService'
-import type { McpOverview, McpServerPublic } from '../../../shared/wire/mcp'
+import type { McpOverview, McpServerPublic, McpToolPolicy, McpToolPolicyConfig } from '../../../shared/wire/mcp'
 export type { McpOverview, McpServerPublic, McpToolSummary } from '../../../shared/wire/mcp'
 
 /** 返回给渲染端的配置形态 */
@@ -71,6 +71,39 @@ function isExistingCommandFile(command: string): boolean {
   }
 }
 
+function sanitizeMcpToolPolicy(raw: unknown): McpToolPolicyConfig | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const r = raw as { default?: unknown; tools?: unknown }
+  const out: McpToolPolicyConfig = {}
+  if (r.default === 'allow' || r.default === 'ask' || r.default === 'disable') {
+    out.default = r.default
+  }
+  if (r.tools && typeof r.tools === 'object' && !Array.isArray(r.tools)) {
+    const tools: Record<string, McpToolPolicy> = {}
+    for (const [k, v] of Object.entries(r.tools as Record<string, unknown>)) {
+      if (Object.keys(tools).length >= 200) break
+      if (!k || k.length > 100) continue
+      if (v === 'allow' || v === 'ask' || v === 'disable') tools[k] = v
+    }
+    if (Object.keys(tools).length > 0) out.tools = tools
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+/** HTTP 头清洗：只留合法名/值，禁 CRLF，挡住 Host/Content-Length 这类由 fetch 自己管的头 */
+function sanitizeMcpHeaders(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (Object.keys(out).length >= 16) break
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(k)) continue
+    if (typeof v !== 'string' || /[\r\n]/.test(v) || v.length > 4000) continue
+    if (/^(host|content-length|connection)$/i.test(k)) continue
+    out[k] = v
+  }
+  return out
+}
+
 /**
  * 清洗外部输入的配置数组（纯函数）：非法条目逐条剔除，不整体失败。
  * 剔除原因不静默：返回值里带上，界面直接显示「第 N 条被拒：原因」。
@@ -102,17 +135,39 @@ export function sanitizeMcpServers(raw: unknown): {
       rejected.push({ index, reason: `id 重复：${id}` })
       return
     }
+    const transport = e.transport === 'http' ? 'http' : 'stdio'
     const command = str(e.command, 400)
-    if (!command) {
-      rejected.push({ index, reason: 'command 为空' })
-      return
-    }
-    if (/[\n\r]/.test(command) || (command.includes(' ') && !isExistingCommandFile(command))) {
-      // 带空格的 command 既可能是 Windows 下合法的可执行文件路径，也可能是把
-      // 「命令 + 参数」整串塞进 command。我们不开 shell，后者只会变成一个找不到
-      // 的可执行文件名；用文件存在性区分，存在即放行，否则拒收并说明。
-      rejected.push({ index, reason: 'command 只能是可执行文件本身，参数放 args' })
-      return
+    let url = ''
+    let headers: Record<string, string> = {}
+    if (transport === 'http') {
+      url = str(e.url, 2000)
+      let parsed: URL | null = null
+      try {
+        parsed = new URL(url)
+      } catch {
+        parsed = null
+      }
+      if (!parsed || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')) {
+        rejected.push({ index, reason: 'HTTP 传输需要合法的 http(s) URL' })
+        return
+      }
+      if (parsed.username || parsed.password) {
+        rejected.push({ index, reason: 'URL 不允许内嵌凭据，请用 headers' })
+        return
+      }
+      headers = sanitizeMcpHeaders(e.headers)
+    } else {
+      if (!command) {
+        rejected.push({ index, reason: 'command 为空' })
+        return
+      }
+      if (/[\n\r]/.test(command) || (command.includes(' ') && !isExistingCommandFile(command))) {
+        // 带空格的 command 既可能是 Windows 下合法的可执行文件路径，也可能是把
+        // 「命令 + 参数」整串塞进 command。我们不开 shell，后者只会变成一个找不到
+        // 的可执行文件名；用文件存在性区分，存在即放行，否则拒收并说明。
+        rejected.push({ index, reason: 'command 只能是可执行文件本身，参数放 args' })
+        return
+      }
     }
     const args = (Array.isArray(e.args) ? e.args : [])
       .map((a) => (typeof a === 'string' ? a.slice(0, 400) : ''))
@@ -127,13 +182,17 @@ export function sanitizeMcpServers(raw: unknown): {
       }
     }
     seen.add(id)
+    const toolPolicy = sanitizeMcpToolPolicy(e.toolPolicy)
     servers.push({
       id,
       label: str(e.label, 60) || id,
       command,
       args,
       env,
-      enabled: e.enabled !== false
+      enabled: e.enabled !== false,
+      transport,
+      ...(transport === 'http' ? { url, headers } : {}),
+      ...(toolPolicy ? { toolPolicy } : {})
     })
   })
   return { servers, rejected }
@@ -171,15 +230,15 @@ export function writeConfirmedMcpServers(list: McpServerConfig[]): void {
 }
 
 export function toPublic(cfg: McpServerConfig): McpServerPublic {
-  const { env, ...rest } = cfg
-  return { ...rest, envKeys: Object.keys(env) }
+  const { env, headers, ...rest } = cfg
+  return { ...rest, envKeys: Object.keys(env), headerKeys: Object.keys(headers ?? {}) }
 }
 
 /** 会话视图 + 配置（可缺省：残留会话没有配置）→ 渲染端一行 */
 function summarize(view: McpServerView, cfg?: McpServerConfig): McpOverview['servers'][number] {
   const base: McpServerPublic = cfg
     ? toPublic(cfg)
-    : { id: view.id, label: view.label, command: '', args: [], enabled: false, envKeys: [] }
+    : { id: view.id, label: view.label, command: '', args: [], enabled: false, envKeys: [], headerKeys: [] }
   return {
     ...base,
     status: view.status,
@@ -190,6 +249,7 @@ function summarize(view: McpServerView, cfg?: McpServerConfig): McpOverview['ser
     })),
     skipped: view.skipped,
     error: view.error,
+    ...(view.errors ? { errors: view.errors } : {}),
     serverName: view.serverName
   }
 }
@@ -287,7 +347,10 @@ export async function connectById(id: string): Promise<McpServerView> {
     id: cfg.id,
     command: cfg.command,
     args: cfg.args,
-    env: cfg.env
+    env: cfg.env,
+    ...(cfg.transport ? { transport: cfg.transport } : {}),
+    ...(cfg.url ? { url: cfg.url } : {}),
+    ...(cfg.headers ? { headers: cfg.headers } : {})
   })
   if (view.status === 'ready') {
     cacheTools(cfg, view.tools)
@@ -461,7 +524,15 @@ export async function runMcpTool(
   if (!view || view.status !== 'ready') return fail(view?.error ?? '连接失败')
   const live = view.tools.find((t) => t.name === tool)
   if (!live) return fail(`服务器上没有工具「${tool}」（可能已改名），去 MCP 设置页重连一次`)
-  return callToolOnServer(id, tool, coerceToolArgs(toolArgSpecs(live.inputSchema).args, args ?? {}))
+  const result = await callToolOnServer(
+    id,
+    tool,
+    coerceToolArgs(toolArgSpecs(live.inputSchema).args, args ?? {})
+  )
+  void import('../MetricsService').then(({ metricsService }) =>
+    metricsService.record('mcp_tool_called', { server: id, tool, ok: result.ok })
+  )
+  return result
 }
 
 // 连接成功 / 服务器清单变化都要广播命令表变更（source='mcp'），渲染端据此只重拉

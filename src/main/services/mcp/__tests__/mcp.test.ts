@@ -293,4 +293,24 @@ describe('sanitizeMcpServers：这是本机执行命令的清单，清洗从严'
       rejected: [{ index: -1, reason: '不是数组' }]
     })
   })
+
+  it('HTTP：URL 合法才收；内嵌凭据/非 http/坏 header 被清洗；toolPolicy 收敛', () => {
+    const { servers, rejected } = sanitizeMcpServers([
+      {
+        id: 'remote',
+        transport: 'http',
+        url: 'https://mcp.example/sse',
+        headers: { Authorization: 'Bearer t', 'X-Bad': 'a\r\nHost: x', Host: 'evil' },
+        toolPolicy: { default: 'allow', tools: { danger: 'disable', weird: 'nope' } }
+      },
+      { id: 'creds', transport: 'http', url: 'https://u:p@mcp.example/sse' },
+      { id: 'ftp', transport: 'http', url: 'ftp://mcp.example/sse' }
+    ])
+    expect(rejected).toHaveLength(2)
+    expect(servers).toHaveLength(1)
+    expect(servers[0]).toMatchObject({ id: 'remote', transport: 'http', command: '' })
+    expect(servers[0]!.headers).toEqual({ Authorization: 'Bearer t' })
+    expect(servers[0]!.toolPolicy).toEqual({ default: 'allow', tools: { danger: 'disable' } })
+    expect(rejected.map((r) => r.reason).join(' ')).toMatch(/凭据/)
+  })
 })

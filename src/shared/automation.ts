@@ -12,9 +12,25 @@
  * 让任何人冒充某个插件去触发它的命令。反过来，插件也只能给自己登记。
  */
 
+export type DigestTemplate = 'morning' | 'evening' | 'weekly' | 'custom'
+export type DigestSource = 'calendar' | 'reminders' | 'focus' | 'notes'
+export type DigestOutput = 'notification' | 'note'
+
+/** 本地汇总数据；默认不调用模型，`useAI` 是该任务的显式远程授权 */
+export interface AIDigestAction {
+  type: 'aiDigest'
+  template: DigestTemplate
+  sources: DigestSource[]
+  prompt?: string
+  output: DigestOutput
+  /** 缺省 false：完全本地渲染；true 才把上下文交给当前 Provider */
+  useAI?: boolean
+}
+
 /** 定时要做的一件事（纯数据，可 JSON 持久化） */
 export type AutomationAction =
   | { type: 'ai'; prompt: string }
+  | AIDigestAction
   /**
    * 跑**本插件自己**的一条命令（`cmd` = plugin.json 里 commands[].code）。
    * 执行侧还有两道闸：只能是指明 `mode: 'action'` 的命令（视图命令会在无人时弹出界面），
@@ -29,12 +45,63 @@ export type AutomationAction =
 
 export const AUTOMATION_ACTION_TYPES = [
   'ai',
+  'aiDigest',
   'copyText',
   'openUrl',
   'app',
   'system',
   'plugin'
 ] as const
+
+export const DIGEST_TEMPLATES: DigestTemplate[] = ['morning', 'evening', 'weekly', 'custom']
+export const DIGEST_SOURCES: DigestSource[] = ['calendar', 'reminders', 'focus', 'notes']
+
+export interface DigestEvent {
+  title: string
+  startMs: number
+  endMs: number
+  allDay: boolean
+}
+export interface DigestReminder {
+  title: string
+  dueAt?: number | null
+  remindAt?: number | null
+  completed: boolean
+}
+export interface DigestFocus {
+  today?: number
+  week?: number
+  month?: number
+}
+export interface DigestNote {
+  id: string
+  title: string
+  updatedAt: number
+}
+/** 简报来源在 UI 上的摘要（WP6 来源可点击：按 source 打开对应第一方页面） */
+export interface DigestRunSource {
+  source: DigestSource
+  count: number
+}
+
+/** 一次简报执行的可追溯摘要；正文仍落通知/笔记，这里只留“从哪来” */
+export interface DigestRunSummary {
+  title: string
+  generatedAt: number
+  output: DigestOutput
+  sources: DigestRunSource[]
+  noteId?: string
+}
+
+export interface DigestContext {
+  generatedAt: number
+  range: { from: number; to: number }
+  calendar: DigestEvent[]
+  reminders: DigestReminder[]
+  focus: DigestFocus | null
+  notes: DigestNote[]
+  warnings: string[]
+}
 
 /** 任务归属：缺省 = 用户在设置页手工建的；`plugin:<id>` = 由该插件登记的（只有它能改） */
 export type AutomationOwner = string

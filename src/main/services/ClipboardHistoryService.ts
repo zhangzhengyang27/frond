@@ -74,6 +74,8 @@ export class ClipboardHistoryService {
   private blockedAppsCache: string[] | null = null
   /** persist 合并写定时器（每次复制全量重加密+写盘是主进程周期性停顿源，B41） */
   private persistTimer: ReturnType<typeof setTimeout> | null = null
+  /** WP2-02：系统捕获期间暂停入账，读完后 resync 把还原内容记为已见 */
+  private suppressUntil = 0
 
   start(): void {
     this.dir = join(app.getPath('userData'), 'clipboard-history')
@@ -199,6 +201,19 @@ export class ClipboardHistoryService {
     } catch {
       return true
     }
+  }
+
+  /** WP2-02：系统捕获期间暂停入账（默认 4s，覆盖模拟复制 + 还原窗口） */
+  suppressHistory(ms = 4000): void {
+    this.suppressUntil = Math.max(this.suppressUntil, Date.now() + ms)
+  }
+
+  /** 捕获/还原结束后把当前剪贴板记为已见，不产生历史条目 */
+  resyncFingerprints(): void {
+    const files = this.readFilesFromClipboard()
+    this.lastFilesFingerprint = files ? this.fingerprintFiles(files) : ''
+    this.lastTextFingerprint = this.fingerprintText(clipboard.readText())
+    this.suppressUntil = 0
   }
 
   list(): ClipboardHistoryItem[] {
@@ -527,6 +542,8 @@ export class ClipboardHistoryService {
 
   private async poll(): Promise<void> {
     if (this.pollBusy) return
+    // 系统级划词会短暂改写剪贴板；这段时间轮询直接跳过，避免把选区写进历史
+    if (Date.now() < this.suppressUntil) return
     this.pollBusy = true
     try {
       // B53-2 重排：指纹先行——内容没变就 return，**不 spawn** 前台应用查询

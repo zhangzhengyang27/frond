@@ -69,6 +69,17 @@ export function registerSystemInfoIpcHandlers(): void {
     return true
   })
 
+  // WP2-01：在文件管理器里定位（与 openPath 同一路径守卫）
+  typedHandle('system:showItemInFolder', (_e, req): boolean => {
+    const target = safeOpenablePath(req.p)
+    if (!target) {
+      log.warn('systemInfo', `showItemInFolder refused: ${String(req.p).slice(0, 200)}`)
+      return false
+    }
+    shell.showItemInFolder(target)
+    return true
+  })
+
   // 六期：书签打开原链接（仅放行 http/https，防恶意协议）
   // 走 quicklinkOpen：开关开启时优先复用浏览器已有标签页，未命中/关闭时严格等价 shell.openExternal
   // ⚠ 同上：此前 url 拿到的是 `{ url }` 对象，正则 test 直接 false → 所有外链打不开。

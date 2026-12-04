@@ -34,7 +34,8 @@ describe('buildAIActionPrompt', () => {
     expect(result.ok).toBe(true)
     expect(result.prompt).toContain('解释以下内容')
     expect(result.prompt).toContain('HTTP 是超文本传输协议')
-    expect(result.chars).toBe('HTTP 是超文本传输协议'.length)
+    expect(result.chars).toBe(result.prompt.length)
+    expect(result.chars).toBeGreaterThan('HTTP 是超文本传输协议'.length)
     expect(result.truncated).toBe(false)
   })
 
@@ -44,7 +45,8 @@ describe('buildAIActionPrompt', () => {
     expect(result.ok).toBe(true)
     expect(result.truncated).toBe(true)
     expect(result.prompt).toContain('…（已截断）')
-    expect(result.chars).toBeLessThan(AI_ACTION_MAX_INPUT + 20)
+    expect(result.chars).toBe(result.prompt.length)
+    expect(result.chars).toBeLessThan(AI_ACTION_MAX_INPUT + 200)
   })
 
   it('未知动作、空上下文、动作不适用都返回可读错误', () => {
@@ -104,8 +106,10 @@ describe('availableActionsForContext', () => {
     expect(fileActions.some((a) => a.id === 'file-analyze')).toBe(true)
   })
 
-  it('图片没有 OCR 文本时不给出动作', () => {
-    expect(availableActionsForContext({ kind: 'image', path: '/tmp/a.png' })).toEqual([])
+  it('图片没有 OCR 文本时不给出 AI 动作，但仍可打开/定位/复制路径', () => {
+    const actions = availableActionsForContext({ kind: 'image', path: '/tmp/a.png' })
+    expect(actions.filter((a) => a.kind !== 'system')).toEqual([])
+    expect(actions.map((a) => a.id)).toEqual(['system-open', 'system-reveal', 'system-copy-path'])
   })
 
   it('动作目录 id 唯一', () => {

@@ -27,6 +27,11 @@ export function stableServersKey(servers: McpServerConfig[]): string {
       command: s.command,
       args: [...s.args],
       enabled: s.enabled,
+      transport: s.transport ?? 'stdio',
+      url: s.url ?? '',
+      // 只进键名，不进值：确认弹窗不该把凭据打到屏幕上
+      headerKeys: Object.keys(s.headers ?? {}).sort(),
+      toolPolicy: s.toolPolicy ?? null,
       env: Object.fromEntries(Object.entries(s.env ?? {}).sort(([a], [b]) => a.localeCompare(b)))
     }))
   return JSON.stringify(normalized)
@@ -56,7 +61,9 @@ export function diffServers(current: McpServerConfig[], confirmed: McpServerConf
 }
 
 const describeServer = (s: McpServerConfig): string =>
-  `${s.label || s.id}（${s.id}）→ ${s.command} ${s.args.join(' ')}`.trim()
+  s.transport === 'http'
+    ? `${s.label || s.id}（${s.id}）→ HTTP ${s.url ?? ''}`
+    : `${s.label || s.id}（${s.id}）→ ${s.command} ${s.args.join(' ')}`.trim()
 
 /** 确认弹窗内容（dialog.showMessageBox 选项；按钮 0 = 取消，1 = 允许连接） */
 export function buildConfirmAsk(diff: ServerDiff): {

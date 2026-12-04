@@ -25,9 +25,9 @@ async function loadMcp(): Promise<void> {
       view.servers.map((x) => ({
         id: x.id,
         label: x.label,
-        command: x.command,
-        args: x.args,
-        enabled: x.enabled
+        ...(x.transport === 'http' ? { transport: 'http', url: x.url ?? '' } : { command: x.command, args: x.args }),
+        enabled: x.enabled,
+        ...(x.toolPolicy ? { toolPolicy: x.toolPolicy } : {})
       })),
       null,
       2
@@ -147,7 +147,7 @@ onMounted(() => {
                   </span>
                   <span v-if="!srv.enabled" class="text-[11px] text-fg-tertiary">（已停用）</span>
                   <span class="min-w-0 flex-1 truncate font-mono text-[11px] text-fg-tertiary">
-                    {{ [srv.command, ...srv.args].join(' ') }}
+                    {{ srv.transport === 'http' ? srv.url : [srv.command, ...srv.args].join(' ') }}
                   </span>
                   <UButton
                     v-if="srv.status === 'ready'"
@@ -171,11 +171,27 @@ onMounted(() => {
                 <div v-if="srv.error" class="mt-1 text-[12px] text-fg-danger">
                   {{ srv.error }}
                 </div>
+                <div v-if="srv.errors && srv.errors.length > 1" class="mt-1 space-y-0.5">
+                  <div
+                    v-for="(err, i) in srv.errors.slice(1)"
+                    :key="i"
+                    class="font-mono text-[11px] text-fg-tertiary"
+                  >
+                    · {{ err }}
+                  </div>
+                </div>
                 <div v-if="srv.skipped > 0" class="mt-1 text-[12px] text-fg-tertiary">
                   {{ srv.skipped }} 个非法工具条目已忽略
                 </div>
                 <div v-if="srv.envKeys.length > 0" class="mt-1 text-[11px] text-fg-tertiary">
                   env：{{ srv.envKeys.join(', ') }}（值不回显，保存时按 id 沿用本机原值）
+                </div>
+                <div v-if="srv.headerKeys.length > 0" class="mt-1 text-[11px] text-fg-tertiary">
+                  headers：{{ srv.headerKeys.join(', ') }}（值不回显，保存时按 id 沿用本机原值）
+                </div>
+                <div v-if="srv.toolPolicy" class="mt-1 text-[11px] text-fg-tertiary">
+                  工具策略：默认 {{ srv.toolPolicy.default ?? '按标注' }}，
+                  {{ Object.keys(srv.toolPolicy.tools ?? {}).length }} 个单独设置
                 </div>
                 <div v-if="srv.tools.length > 0" class="mt-2 space-y-1.5">
                   <div

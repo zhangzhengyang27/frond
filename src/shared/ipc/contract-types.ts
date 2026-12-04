@@ -64,7 +64,7 @@ export type {
 } from '../pomodoroIntegration'
 export type { DevPluginInfo, InstalledPlugin, MarketItem } from '../wire/plugins'
 export type { PermissionId, PermissionState, PermissionStatus } from '../wire/plugins'
-export type { AutomationTaskView } from '../automation'
+export type { AutomationTaskView, DigestRunSummary } from '../automation'
 export type { McpCallResult, McpServerView } from '../wire/mcp'
 export type { McpToolCommand } from '../mcp'
 export type { McpOverview, McpServerPublic } from '../wire/mcp'

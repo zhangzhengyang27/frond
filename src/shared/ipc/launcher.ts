@@ -20,6 +20,8 @@ import type {
   SyncRunResult
 } from './contract-types'
 import type { LinkPreview } from '../linkPreview'
+import type { ContextCaptureConfig } from '../contextCapture'
+import type { PluginContextActionDef } from '../plugin-protocol'
 import type { ActionResult } from '../wire/plugins'
 
 export interface LauncherIpc {
@@ -155,6 +157,21 @@ export interface LauncherIpc {
   }
   'launcher:hotkeys:getConfig': { req: void; res: HotkeyConfig }
   'launcher:hotkeys:getConflicts': { req: void; res: HotkeyConflicts }
+  /** WP2-02：系统级上下文捕获配置（开关 + 敏感应用黑名单） */
+  'launcher:contextCapture:getConfig': { req: void; res: ContextCaptureConfig }
+  'launcher:contextCapture:setConfig': {
+    req: Partial<ContextCaptureConfig>
+    res: { ok: boolean; config: ContextCaptureConfig }
+  }
+  /** WP2-03：插件声明的上下文动作（已按启用状态 + ai.run 权限过滤） */
+  'launcher:contextActions:list': { req: void; res: PluginContextActionDef[] }
+  'launcher:contextActions:authorize': {
+    req: { pluginId: string; actionId: string }
+    res: {
+      ok: boolean
+      error?: 'unknown' | 'disabled' | 'permission' | 'rate-limit'
+    }
+  }
   'launcher:hotkeys:setMain': {
     req: { accelerator: string }
     res: { ok: boolean; error?: string; config?: HotkeyConfig }

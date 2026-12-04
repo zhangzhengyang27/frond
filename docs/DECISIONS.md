@@ -330,6 +330,18 @@ Dark 用红标点 + 蓝交互维持可读语义。
 
 ---
 
+## Decision-019 · 恢复多 Provider，推翻 3571404 的单配置收敛（2026-12-04，DG-1）
+
+**背景**：`3571404` 把 `AI_PROVIDERS` 收敛为 DeepSeek 单配置，设置页把其他 provider 强制迁回 DeepSeek，但没有留下决策记录，与 Decision-011（BYOM 多 provider）正面冲突。执行计划 DG-1 由用户拍板选 A。
+
+**决策**：恢复 DeepSeek 默认 + `openai` / `ollama` / `lmstudio` / `openrouter` / `qwen` / `custom` 六个可选项；`modelsPath` 按 provider 解析（Ollama 走 `/api/tags`）；DeepSeek 专属 `thinking` / `reasoning_effort` 只对 DeepSeek 发送；本地 provider 不发 Authorization；旧配置按 baseUrl 推断 provider，不再强制回 DeepSeek。
+
+**代价**：设置页与测试矩阵变大；每个 provider 的能力默认值保守，用户可在设置页覆盖（WP1-02），不做自动探测。
+
+**落点**：`src/shared/ai.ts`、`src/main/services/AIService.ts`、`src/renderer/src/views/settings/AISection.vue`、`src/shared/__tests__/aiProviders.test.ts`、`e2e/ai-byom.spec.mjs`。
+
+---
+
 ## 候选池（未排期，随时取用）
 
 - 云同步（roadmap 候选）

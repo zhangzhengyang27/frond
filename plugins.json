@@ -176,6 +176,14 @@
       "description": "保存常用文件夹路径，从启动器直接搜索并打开；支持从剪贴板添加目录",
       "author": "Frond",
       "download": "./plugins/com.frond.quickfolders"
+    },
+    {
+      "id": "com.frond.contextdemo",
+      "name": "上下文动作示例",
+      "version": "1.0.0",
+      "description": "声明式 contextActions 示例：选中文本后总结/解释，由宿主执行，插件拿不到原文与 Key",
+      "author": "Frond",
+      "download": "./plugins/com.frond.contextdemo"
     }
   ]
 }

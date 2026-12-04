@@ -6,6 +6,8 @@
  * - 主进程执行时复用同一份 builder，保证预览字符数与真实发送一致；
  * - 所有上下文先截断再发送，避免把整篇文档/整个剪贴板寄给模型。
  */
+import type { PluginContextActionDef } from './plugin-protocol'
+import type { ExtractedContext } from './aiContext'
 
 export type AIContextKind = 'text' | 'file' | 'image' | 'url' | 'clipboard' | 'note'
 
@@ -52,7 +54,26 @@ export type AIContext =
     }
 
 export type AIActionOutput = 'preview' | 'copy' | 'note' | 'reminder' | 'chat'
-export type AIActionGroup = 'ai' | 'write' | 'organize' | 'custom'
+export type AIActionGroup = 'ai' | 'write' | 'organize' | 'system' | 'plugin' | 'custom'
+
+/** 动作分组标题（面板分组展示；数组顺序即展示顺序） */
+export const AI_ACTION_GROUP_LABELS: Record<AIActionGroup, string> = {
+  ai: '理解',
+  write: '改写',
+  organize: '整理',
+  system: '文件',
+  plugin: '插件',
+  custom: '自定义'
+}
+
+export const AI_ACTION_GROUP_ORDER: AIActionGroup[] = [
+  'ai',
+  'write',
+  'organize',
+  'system',
+  'plugin',
+  'custom'
+]
 
 export interface AIActionDef {
   id: string
@@ -65,6 +86,16 @@ export interface AIActionDef {
   group: AIActionGroup
   /** 用户自定义动作：设置页可编辑/删除 */
   custom?: boolean
+  /** WP2-03：来源；插件动作由宿主执行，插件进程拿不到上下文/Key */
+  source?: 'builtin' | 'custom' | 'plugin'
+  pluginId?: string
+  /** 插件内原始动作 id（授权/限流用；对外 id 带 plugin: 前缀） */
+  pluginActionId?: string
+  /** 插件动作的原始模板（`{{selection}}` 占位） */
+  promptTemplate?: string
+  /** WP2-01：系统动作不经过模型，直接调用宿主能力 */
+  kind?: 'ai' | 'system'
+  systemAction?: 'open' | 'reveal' | 'copy-path'
 }
 
 /** 用户自定义动作：与内置动作走同一个执行器，只是 prompt 由用户填写 */
@@ -232,6 +263,46 @@ export const AI_ACTIONS: AIActionDef[] = [
   }
 ]
 
+/** WP2-01：文件/图片的系统动作（不调用模型；只对真实路径出现） */
+export const SYSTEM_ACTIONS: AIActionDef[] = [
+  {
+    id: 'system-open',
+    label: '打开',
+    hint: '用默认应用打开',
+    icon: 'external-link-line',
+    contexts: ['file', 'image', 'clipboard'],
+    instruction: '',
+    output: 'preview',
+    group: 'system',
+    kind: 'system',
+    systemAction: 'open'
+  },
+  {
+    id: 'system-reveal',
+    label: '在文件夹中显示',
+    hint: 'Finder / Explorer 定位',
+    icon: 'folder-open-line',
+    contexts: ['file', 'image', 'clipboard'],
+    instruction: '',
+    output: 'preview',
+    group: 'system',
+    kind: 'system',
+    systemAction: 'reveal'
+  },
+  {
+    id: 'system-copy-path',
+    label: '复制路径',
+    hint: '把完整路径放进剪贴板',
+    icon: 'file-copy-line',
+    contexts: ['file', 'image', 'clipboard'],
+    instruction: '',
+    output: 'preview',
+    group: 'system',
+    kind: 'system',
+    systemAction: 'copy-path'
+  }
+]
+
 /** 上下文是否有可发送的文本；没有文本时不该显示一个按了必失败的动作 */
 export function hasUsableContent(context: AIContext | null): boolean {
   if (!context) return false
@@ -268,18 +339,45 @@ export function customActionToDef(action: AICustomAction): AIActionDef {
   }
 }
 
-/** 按上下文类型过滤动作；内置与自定义同一套过滤规则 */
+/** 插件声明的上下文动作 → 宿主 AIActionDef（id 带插件前缀，避免与内置动作撞名） */
+export function pluginActionToDef(action: PluginContextActionDef): AIActionDef {
+  return {
+    id: `plugin:${action.pluginId}:${action.id}`,
+    label: action.title,
+    hint: `插件 · ${action.pluginName}`,
+    icon: 'plug-2-line',
+    contexts: action.contexts,
+    instruction: action.prompt,
+    output: action.output,
+    group: 'plugin',
+    source: 'plugin',
+    pluginId: action.pluginId,
+    pluginActionId: action.id,
+    promptTemplate: action.prompt
+  }
+}
+
+/** 按上下文类型过滤动作；内置、自定义、插件同一套过滤规则 */
 export function availableActionsForContext(
   context: AIContext | null,
-  customActions: AICustomAction[] = []
+  customActions: AICustomAction[] = [],
+  pluginActions: PluginContextActionDef[] = []
 ): AIActionDef[] {
-  if (!context || !hasUsableContent(context)) return []
+  if (!context) return []
+  const hasText = hasUsableContent(context)
   const all = [
     ...AI_ACTIONS,
-    ...customActions.filter((item) => item.enabled !== false).map(customActionToDef)
+    ...SYSTEM_ACTIONS,
+    ...customActions.filter((item) => item.enabled !== false).map(customActionToDef),
+    ...pluginActions
+      .filter((action) => action.contexts.includes(context.kind))
+      .map(pluginActionToDef)
   ]
   return all.filter((action) => {
     if (!action.contexts.includes(context.kind)) return false
+    // 图片没有 OCR 时仍可打开/定位/复制路径；AI 动作没文本就必须隐藏
+    if (action.kind !== 'system' && !hasText) return false
+    if (action.kind === 'system' && !contextPrimaryPath(context)) return false
     // “分析文件”只对文件路径有意义；剪贴板里的文本/图片不该出现这个动作
     if (action.id === 'file-analyze' && context.kind === 'clipboard') {
       return context.contentType === 'file'
@@ -304,6 +402,21 @@ export function contextLabel(context: AIContext | null): string {
       return '图片 · OCR 文本'
     case 'url':
       return `网页 · ${context.title || context.url}`
+  }
+}
+
+/** 当前上下文的首个真实路径（系统动作只对路径可用） */
+export function contextPrimaryPath(context: AIContext | null): string | null {
+  if (!context) return null
+  switch (context.kind) {
+    case 'file':
+      return context.paths[0] ?? null
+    case 'image':
+      return context.path || null
+    case 'clipboard':
+      return context.paths?.[0] ?? context.imagePath ?? null
+    default:
+      return null
   }
 }
 
@@ -350,7 +463,9 @@ export interface AIRunActionResult {
 export function buildAIActionPrompt(
   actionId: string,
   context: AIContext | null,
-  customActions: AICustomAction[] = []
+  customActions: AICustomAction[] = [],
+  extracted?: ExtractedContext,
+  maxInput = AI_ACTION_MAX_INPUT
 ): AIActionPromptResult {
   const custom = customActions.find((item) => item.id === actionId && item.enabled !== false)
   const action = custom ? customActionToDef(custom) : AI_ACTIONS.find((item) => item.id === actionId)
@@ -361,44 +476,105 @@ export function buildAIActionPrompt(
     return { ok: false, prompt: '', chars: 0, truncated: false, error: '这个动作不适用于当前内容' }
   }
 
-  const raw = contextText(context).trim()
+  const raw = (extracted?.text ?? contextText(context)).trim()
   if (!raw)
     return { ok: false, prompt: '', chars: 0, truncated: false, error: '当前内容没有可发送的文本' }
 
-  const fullRaw = context.kind === 'note' ? context.text.trim() : raw
-  const truncated = raw.length > AI_ACTION_MAX_INPUT || fullRaw.length > AI_ACTION_MAX_INPUT
-  const body = truncateForAI(raw)
+  const fullRaw = extracted
+    ? extracted.text
+    : context.kind === 'note'
+      ? context.text.trim()
+      : raw
+  const truncated =
+    !!extracted?.truncated ||
+    raw.length > maxInput ||
+    fullRaw.length > maxInput
+  const body = truncateForAI(raw, maxInput)
   const scope = contextScopeLabel(context)
 
   if (custom) {
-    const prompt = buildCustomPrompt(custom, context, body, truncateForAI(fullRaw), scope)
+    const prompt = buildCustomPrompt(custom, context, body, truncateForAI(fullRaw, maxInput), scope)
     if (!prompt.ok) return { ...prompt, chars: 0, truncated: false }
+    const finalPrompt = `${prompt.prompt}${urlOnlyNote(context, extracted)}${extractedNote(extracted)}`
     return {
       ok: true,
-      prompt: `${prompt.prompt}${urlOnlyNote(context)}`,
-      chars: body.length,
+      prompt: finalPrompt,
+      // chars 必须等于真实发送的 prompt 长度：动作指令、来源和提取说明都算
+      chars: finalPrompt.length,
       truncated
     }
   }
 
+  const finalPrompt = `${action.instruction}\n\n【${scope}】\n${body}${urlOnlyNote(context, extracted)}${extractedNote(extracted)}`
   return {
     ok: true,
-    prompt: `${action.instruction}\n\n【${scope}】\n${body}${urlOnlyNote(context)}`,
-    chars: body.length,
+    prompt: finalPrompt,
+    chars: finalPrompt.length,
     truncated
   }
 }
 
-/** URL 入口目前只拿得到标题/地址，不能假装已经读过正文 */
-function urlOnlyNote(context: AIContext): string {
-  return context.kind === 'url'
-    ? '\n\n（当前只有网页标题和 URL，未抓取正文；无法确认的内容请直接说明，不要编造。）'
-    : ''
+/**
+ * WP2-03：按具体动作构造 prompt（插件动作与内置动作共用同一套截断/预览口径）。
+ * 面板同时有 action 对象，直接传进来，避免「插件动作 id 不在内置目录里」被判未知。
+ */
+export function buildAIActionPromptFor(
+  action: AIActionDef,
+  context: AIContext | null,
+  customActions: AICustomAction[] = [],
+  extracted?: ExtractedContext,
+  maxInput = AI_ACTION_MAX_INPUT
+): AIActionPromptResult {
+  if (action.source !== 'plugin') {
+    return buildAIActionPrompt(action.id, context, customActions, extracted, maxInput)
+  }
+  if (!context)
+    return { ok: false, prompt: '', chars: 0, truncated: false, error: '没有可处理的上下文' }
+  if (!action.contexts.includes(context.kind)) {
+    return { ok: false, prompt: '', chars: 0, truncated: false, error: '这个动作不适用于当前内容' }
+  }
+  const raw = (extracted?.text ?? contextText(context)).trim()
+  if (!raw)
+    return { ok: false, prompt: '', chars: 0, truncated: false, error: '当前内容没有可发送的文本' }
+
+  const truncated = !!extracted?.truncated || raw.length > maxInput
+  const body = truncateForAI(raw, maxInput)
+  const template = (action.promptTemplate ?? action.instruction).trim()
+  const prompt = template.includes('{{selection}}')
+    ? template.replaceAll('{{selection}}', body)
+    : `${template}\n\n【上下文】\n${body}`
+  const finalPrompt = `${prompt}${urlOnlyNote(context, extracted)}${extractedNote(extracted)}`
+  return {
+    ok: true,
+    prompt: finalPrompt,
+    chars: finalPrompt.length,
+    truncated
+  }
 }
 
-function truncateForAI(text: string): string {
-  return text.length > AI_ACTION_MAX_INPUT
-    ? `${text.slice(0, AI_ACTION_MAX_INPUT)}…（已截断）`
+/** URL 入口没读到正文时才标注；读到了就不再自我否定 */
+function urlOnlyNote(context: AIContext, extracted?: ExtractedContext): string {
+  if (context.kind !== 'url') return ''
+  if (extracted?.hasBody) return ''
+  return '\n\n（当前只有网页标题和 URL，未抓取正文；无法确认的内容请直接说明，不要编造。）'
+}
+
+/** 把提取来源与降级原因附在 prompt 末尾，模型和用户都能追溯 */
+function extractedNote(extracted?: ExtractedContext): string {
+  if (!extracted) return ''
+  const lines: string[] = []
+  if (extracted.sources.length > 0) {
+    lines.push(
+      `【来源】${extracted.sources.map((source) => source.detail || source.label).join('；')}`
+    )
+  }
+  if (extracted.note) lines.push(`（${extracted.note}）`)
+  return lines.length > 0 ? `\n\n${lines.join('\n')}` : ''
+}
+
+function truncateForAI(text: string, maxInput = AI_ACTION_MAX_INPUT): string {
+  return text.length > maxInput
+    ? `${text.slice(0, maxInput)}…（已截断）`
     : text
 }
 

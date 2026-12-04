@@ -6,7 +6,7 @@ import UBadge from '@components/ui/UBadge.vue'
 const appName = 'Frond'
 const tagline = 'Tools that breathe with your day.'
 const description =
-  'Frond 是一款常驻 macOS 与 Windows 工作流的轻量桌面工具集，让创作、专注与娱乐在同一片"叶"上自然生长。'
+  'Frond 是一款常驻 macOS 与 Windows 工作流的本地优先桌面工具集，让创作、专注与娱乐在同一片"叶"上自然生长。'
 
 const modules = [
   { icon: 'camera', label: '截图' },

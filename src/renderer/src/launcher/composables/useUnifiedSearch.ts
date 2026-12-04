@@ -40,7 +40,10 @@ export const RESULT_CAP = 50
 /** 文件搜索 → CommandEntry（最多 5 条，避免淹没命令结果） */
 async function searchFilesAsEntries(q: string, boost: UsageBoost): Promise<ScoredEntry[]> {
   try {
-    const resp = (await window.api.fileSearch.query(q, FILE_ROW_CAP, { mode: 'name' })) as {
+    const resp = (await window.api.fileSearch.query(q, FILE_ROW_CAP, {
+      mode: 'name',
+      indexOnly: true
+    })) as {
       ok?: boolean
       items?: Array<{ path: string; name: string; dir?: string }>
     }

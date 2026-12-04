@@ -21,7 +21,7 @@ import { fileIndexClient } from '../fileIndex/client'
 import { nativePath } from './fileIndex/paths'
 import { typedHandle } from '../ipc/typedIpc'
 
-interface FileHit {
+export interface FileHit {
   path: string
   name: string
   dir: string
@@ -151,73 +151,77 @@ function windowsSearch(
   })
 }
 
+export interface FileSearchResult {
+  ok: boolean
+  supported: boolean
+  items: FileHit[]
+  source?: 'index' | 'mdfind' | 'powershell'
+  error?: string
+}
+
+/**
+ * 文件搜索的可复用入口：IPC 与 AI 工具共用。
+ * 平台/索引/回退逻辑只在这里维护一份。
+ */
+export async function searchFiles(
+  query: string,
+  limit = 30,
+  opts: FileSearchOptions = {}
+): Promise<FileSearchResult> {
+  if (!isMac() && !isWin()) {
+    return { ok: false, supported: false, items: [], error: '文件搜索当前仅支持 macOS 和 Windows' }
+  }
+  const mode = opts.mode === 'content' ? 'content' : 'name'
+  const onlyIn = typeof opts.onlyIn === 'string' ? opts.onlyIn : undefined
+  const searchOpts: FileSearchOptions = {
+    mode,
+    ...(onlyIn ? { onlyIn } : {}),
+    ...(opts.indexOnly ? { indexOnly: true } : {})
+  }
+  const trimmed = String(query ?? '').trim()
+  const noFallback = process.env.FROND_FILE_SEARCH_NO_FALLBACK === '1'
+  const onMac = isMac()
+  // 启动器键入路径只要索引：Windows 的 PowerShell 递归兜底是秒级操作，
+  // 每击键都等它会把「列表落定」拖到 1s 以上（WP9 实测 e=1.5s）。
+  const skipSystemFallback = noFallback || (opts.indexOnly === true && !onMac)
+  const systemPromise: Promise<FileHit[]> | null = skipSystemFallback
+    ? null
+    : onMac
+      ? mdfind(trimmed, Number(limit) || 30, searchOpts)
+      : windowsSearch(trimmed, Number(limit) || 30, searchOpts)
+  if (!onlyIn) {
+    void fileIndexClient.ensureStarted()
+    const tokens = trimmed.split(/\s+/).filter(Boolean)
+    let indexed: Awaited<ReturnType<typeof fileIndexClient.query>> = null
+    if (tokens.length > 0) indexed = await fileIndexClient.query(tokens, mode, Number(limit) || 30)
+    if (indexed && indexed.length > 0) {
+      return {
+        ok: true,
+        supported: true,
+        items: indexed.map((h) => ({
+          path: nativePath(h.path),
+          name: h.name,
+          dir: nativePath(h.parent)
+        })),
+        source: 'index' as const
+      }
+    }
+  }
+  if (noFallback || !systemPromise) {
+    return { ok: true, supported: true, items: [], source: 'index' as const }
+  }
+  const items = await systemPromise!
+  return {
+    ok: true,
+    supported: true,
+    items,
+    source: onMac ? ('mdfind' as const) : ('powershell' as const)
+  }
+}
+
 export function registerFileSearchIpc(): void {
   typedHandle('find:files', async (_e, { query, limit = 30, opts }) => {
-    if (!isMac() && !isWin()) {
-      return {
-        ok: false,
-        supported: false,
-        items: [],
-        error: '文件搜索当前仅支持 macOS 和 Windows'
-      }
-    }
-    // opts 只取白名单字段：mode 仅认 'content'（其余按 name），onlyIn 非字符串忽略
-    const mode = opts?.mode === 'content' ? 'content' : 'name'
-    const onlyIn = typeof opts?.onlyIn === 'string' ? opts.onlyIn : undefined
-    const searchOpts: FileSearchOptions = { mode, onlyIn }
-    // #9 自建索引优先（macOS / Windows）：ready 时直接用（含 skeleton 拼音首字母 + 内容列）；
-    // 未就绪或**零结果**时回退系统检索（设计 §5「查询无果时回退」——索引只有
-    // 前缀匹配，中缀查询零结果时旧链路仍有产出，审查 I-3）；
-    // onlyIn 限定目录在索引范围外，同样回退
-    const trimmed = String(query ?? '').trim()
-    // 测试钩子：FROND_FILE_SEARCH_NO_FALLBACK=1 时索引零结果就返回空，不回退系统检索
-    // —— file-index e2e 的「node_modules 剪枝」断言需要纯索引口径（回退会把 Spotlight
-    // 收录的仓库文件翻出来，那是设计 §5 的预期行为，但会淹没对剪枝的验收）
-    const noFallback = process.env.FROND_FILE_SEARCH_NO_FALLBACK === '1'
-    const onMac = isMac()
-    // B53-4：系统检索与索引**并行**发起——索引命中即弃系统检索结果（延迟 = 索引），
-    // 索引零结果时系统检索已在飞（延迟 ≈ max(索引, 系统) 而非两者之和，
-    // 吃掉自家注释实测的 450-540ms 串行等待）。mdfind/windowsSearch 均 resolve-only，
-    // 命中分支弃置的在飞 Promise 不会 unhandledRejection。
-    const systemPromise: Promise<FileHit[]> | null = noFallback
-      ? null
-      : onMac
-        ? mdfind(trimmed, Number(limit) || 30, searchOpts)
-        : windowsSearch(trimmed, Number(limit) || 30, searchOpts)
-    if (!onlyIn) {
-      void fileIndexClient.ensureStarted()
-      const tokens = trimmed.split(/\s+/).filter(Boolean)
-      // 批5：索引查询已进程隔离，query 为异步 RPC（null = 未就绪/降级 → 走下方系统检索回退）
-      let indexed: Awaited<ReturnType<typeof fileIndexClient.query>> = null
-      if (tokens.length > 0)
-        indexed = await fileIndexClient.query(tokens, mode, Number(limit) || 30)
-      if (indexed && indexed.length > 0) {
-        return {
-          ok: true,
-          supported: true,
-          items: indexed.map((h) => ({
-            // 索引内部是正斜杠形态，出主进程前折回原生分隔符（Windows 展示与
-            // shell.openPath/reveal 都按 C:\Users\… 说话）
-            path: nativePath(h.path),
-            name: h.name,
-            dir: nativePath(h.parent)
-          })),
-          source: 'index' as const
-        }
-      }
-    }
-    if (noFallback) {
-      return { ok: true, supported: true, items: [], source: 'index' as const }
-    }
-    const items = await systemPromise!
-    // source 让调用方能区分「自建索引命中」与「回退系统检索」——没有它，验收只能
-    // 靠 DB 计数间接推断（设计 §6 早写过这个字段）
-    return {
-      ok: true,
-      supported: true,
-      items,
-      source: onMac ? ('mdfind' as const) : ('powershell' as const)
-    }
+    return searchFiles(query, limit, opts)
   })
   typedHandle('find:reveal', (_e, { filePath }) => {
     countE2E('find:reveal')

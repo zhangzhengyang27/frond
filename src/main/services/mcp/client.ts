@@ -26,6 +26,14 @@ import {
 } from './protocol'
 import { log } from '../LogService'
 import type { McpCallResult, McpServerView, McpStatus } from '../../../shared/wire/mcp'
+import {
+  callHttpTool,
+  connectHttpServer,
+  httpServerViews,
+  isHttpSession,
+  stopAllHttpServers,
+  stopHttpServer
+} from './httpClient'
 export type { McpCallResult, McpServerView, McpStatus } from '../../../shared/wire/mcp'
 
 const HANDSHAKE_TIMEOUT_MS = 10_000
@@ -73,8 +81,9 @@ function killSession(id: string): void {
 }
 
 /** 起进程 + 握手 + 列工具；任何一步失败都留一条 error 状态并杀掉进程 */
-export async function connectServer(input: {
+async function connectStdioServer(input: {
   id: string
+  label?: string
   command: string
   args?: string[]
   env?: Record<string, string>
@@ -220,6 +229,33 @@ export async function connectServer(input: {
   return toView(id, session)
 }
 
+/** 统一入口：按 transport 分派 stdio / HTTP；旧调用方不传 transport 仍走 stdio */
+export async function connectServer(input: {
+  id: string
+  label?: string
+  command?: string
+  args?: string[]
+  env?: Record<string, string>
+  transport?: 'stdio' | 'http'
+  url?: string
+  headers?: Record<string, string>
+}): Promise<McpServerView> {
+  if (input.transport === 'http') {
+    return connectHttpServer({
+      id: input.id,
+      ...(input.label ? { label: input.label } : {}),
+      url: input.url ?? '',
+      ...(input.headers ? { headers: input.headers } : {})
+    })
+  }
+  return connectStdioServer({
+    id: input.id,
+    command: input.command ?? '',
+    ...(input.args ? { args: input.args } : {}),
+    ...(input.env ? { env: input.env } : {})
+  })
+}
+
 function toView(id: string, s: Session | undefined, label?: string): McpServerView {
   if (!s) {
     return { id, label: label ?? id, status: 'stopped', tools: [], skipped: 0 }
@@ -242,7 +278,12 @@ export function serverViews(
 ): McpServerView[] {
   const byId = new Map(configured.map((c) => [c.id, c.label]))
   const ids = new Set([...sessions.keys(), ...byId.keys()])
-  return [...ids].map((id) => toView(id, sessions.get(id), byId.get(id)))
+  const stdio = [...ids].map((id) => toView(id, sessions.get(id), byId.get(id)))
+  // HTTP 会话优先：同一个 id 同时存在两条旧路径时，新传输说了算
+  const httpById = new Map(httpServerViews(configured).map((v) => [v.id, v]))
+  return stdio.map((v) => httpById.get(v.id) ?? v).concat(
+    [...httpById.values()].filter((v) => !ids.has(v.id))
+  )
 }
 
 /**
@@ -255,10 +296,12 @@ export function currentChildForTest(id: string): ChildProcessWithoutNullStreams 
 }
 
 export function stopServer(id: string): void {
+  stopHttpServer(id)
   killSession(id)
 }
 
 export function stopAllServers(): void {
+  stopAllHttpServers()
   for (const id of [...sessions.keys()]) killSession(id)
 }
 
@@ -269,6 +312,7 @@ export async function callToolOnServer(
   tool: string,
   args: Record<string, unknown>
 ): Promise<McpCallResult> {
+  if (isHttpSession(id)) return callHttpTool(id, tool, args)
   const s = sessions.get(id)
   if (!s || s.state !== 'ready') {
     return { ok: false, text: '', ignoredContent: 0, error: '服务器未连接' }

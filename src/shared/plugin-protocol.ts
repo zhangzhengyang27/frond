@@ -11,9 +11,9 @@
  *        ├─ copy / open：宿主直接执行
  *        └─ callback：sendHook('Action', { item, action }) 回插件
  */
+import type { AIContextKind } from './aiActions'
 
-/** icon 对象形状（2026-10-05 spec 3.1）：value 为 remixicon 名（不含 ri- 前缀） */
-export interface PluginListItemIcon {
+/** 图标对象形状（2026-10-05 spec 3.1）：value 为 remixicon 名（不含 ri- 前缀） */export interface PluginListItemIcon {
   value: string
   tintColor?: string | undefined
   dataUrl?: string | undefined
@@ -65,6 +65,72 @@ export interface PluginItemAction {
 
 /** 插件提交的整份列表 */
 export type PluginList = PluginListItem[]
+
+// ─── 插件上下文动作（WP2-03，声明式，插件拿不到原始上下文与 Key）───
+
+/**
+ * plugin.json `contextActions[]`：
+ * 宿主在 AI 动作面板里展示并在主进程拼提示词；插件代码完全不参与执行，
+ * 因此 Key、原始上下文都不会进入插件进程。
+ */
+export interface PluginContextAction {
+  /** 插件内唯一 id（与 pluginId 组成宿主动作 id） */
+  id: string
+  title: string
+  /** 适用的上下文类型；空/非法值在导入时剔除 */
+  contexts: AIContextKind[]
+  /** 提示词模板；`{{selection}}` 会被宿主替换为当前上下文文本 */
+  prompt: string
+  /** preview=结果留在面板；chat=交回 AI 页继续对话 */
+  output?: 'preview' | 'chat'
+}
+
+/** 插件上下文动作在宿主里的完整形态（附带插件身份，渲染端不自行拼） */
+export interface PluginContextActionDef extends PluginContextAction {
+  pluginId: string
+  pluginName: string
+  output: 'preview' | 'chat'
+}
+
+export const PLUGIN_MAX_CONTEXT_ACTIONS = 12
+export const PLUGIN_CONTEXT_PROMPT_MAX = 4000
+const PLUGIN_CONTEXT_TITLE_MAX = 60
+const PLUGIN_CONTEXT_ID_MAX = 64
+const AI_CONTEXT_KINDS: AIContextKind[] = ['text', 'file', 'image', 'url', 'clipboard', 'note']
+
+/**
+ * 导入时清洗 contextActions（fail-closed）：
+ * 非法 id/title/prompt/contexts 整条剔除，output 非法降级 preview，数量封顶。
+ */
+export function sanitizePluginContextActions(input: unknown): PluginContextAction[] {
+  if (!Array.isArray(input)) return []
+  const out: PluginContextAction[] = []
+  const seen = new Set<string>()
+  for (const raw of input) {
+    if (out.length >= PLUGIN_MAX_CONTEXT_ACTIONS) break
+    if (!raw || typeof raw !== 'object') continue
+    const item = raw as Record<string, unknown>
+    const id = typeof item.id === 'string' ? item.id.trim() : ''
+    const title = typeof item.title === 'string' ? item.title.trim() : ''
+    const prompt = typeof item.prompt === 'string' ? item.prompt.trim() : ''
+    if (!id || id.length > PLUGIN_CONTEXT_ID_MAX || seen.has(id)) continue
+    if (!title || title.length > PLUGIN_CONTEXT_TITLE_MAX) continue
+    if (!prompt || prompt.length > PLUGIN_CONTEXT_PROMPT_MAX) continue
+    const contexts = Array.isArray(item.contexts)
+      ? AI_CONTEXT_KINDS.filter((kind) => (item.contexts as unknown[]).includes(kind))
+      : []
+    if (contexts.length === 0) continue
+    seen.add(id)
+    out.push({
+      id,
+      title,
+      contexts,
+      prompt,
+      output: item.output === 'chat' ? 'chat' : 'preview'
+    })
+  }
+  return out
+}
 
 // ─── Form 基元（M5.2）：胶囊内字段式表单的字段协议 ───
 
@@ -686,13 +752,19 @@ export type PluginPermission =
    * 用户该在导入确认框里单独看到这一项。
    */
   | 'schedule'
+  /**
+   * 允许宿主执行 plugin.json 的 contextActions（WP2-03）。
+   * 插件进程不参与执行，只声明 prompt；没有这条权限的动作在列表阶段就被过滤。
+   */
+  | 'ai.run'
 
 export const PLUGIN_PERMISSION_LABELS: Record<PluginPermission, string> = {
   'clipboard.read': '读取剪贴板',
   'clipboard.write': '写入剪贴板',
   'fs.open': '打开本地文件',
   net: '访问网络',
-  schedule: '按计划运行本插件的命令'
+  schedule: '按计划运行本插件的命令',
+  'ai.run': '把选中内容发送到 AI 模型'
 }
 
 /** 敏感 preload API → 所需权限（launcher/ipc.ts 强制执行） */

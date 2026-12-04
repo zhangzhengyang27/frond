@@ -6,7 +6,7 @@
         <AppIcon icon="sparkling-2-line" :size="32" />
       </div>
       <div class="ai-empty-title">AI 未配置</div>
-      <div class="ai-empty-desc">在设置中填写 DeepSeek API Key 后即可使用</div>
+      <div class="ai-empty-desc">在设置中选择模型服务方并填写 Key（本地端点免 Key）后即可使用</div>
       <button class="ai-empty-btn" @mousedown.prevent="openSettings">打开 AI 设置</button>
     </div>
 
@@ -24,12 +24,27 @@
         <button class="ai-tool-btn" title="新建对话" @mousedown.prevent="newChat">
           <AppIcon icon="edit-2-line" :size="16" />
         </button>
+        <button
+          class="ai-tool-btn"
+          :class="{ active: agentMode }"
+          title="任务模式：让 AI 调工具完成多步任务"
+          @mousedown.prevent="agentMode = !agentMode"
+        >
+          <AppIcon icon="robot-2-line" :size="16" />
+        </button>
         <div class="ai-session-title" :title="currentTitle">{{ currentTitle }}</div>
         <div class="ai-model-selector" :title="currentModel">
           <AppIcon icon="sparkling-line" :size="14" />
           <span class="ai-model-name">{{ currentModel }}</span>
         </div>
       </div>
+
+      <AgentTaskPanel
+        v-show="agentMode"
+        ref="agentPanelRef"
+        @running="agentRunning = $event"
+        @done="onAgentDone"
+      />
 
       <div class="ai-body">
         <!-- 历史侧边栏 -->
@@ -110,11 +125,21 @@
           v-model="input"
           class="ai-input"
           type="text"
-          placeholder="输入问题，回车发送；输入 :emoji 名称插入表情"
-          :disabled="streaming"
+          :placeholder="
+            agentMode
+              ? '描述一个任务，例如：把我昨天记的会议笔记总结成三条待办'
+              : '输入问题，回车发送；输入 :emoji 名称插入表情'
+          "
+          :disabled="streaming || agentRunning"
           @keydown="onKeydown"
         />
-        <button v-if="streaming" class="ai-send ai-stop" @mousedown.prevent="stop">停止</button>
+        <button
+          v-if="streaming || agentRunning"
+          class="ai-send ai-stop"
+          @mousedown.prevent="stopAll"
+        >
+          停止
+        </button>
         <button v-else class="ai-send" :disabled="!input.trim()" @mousedown.prevent="send">发送</button>
       </div>
       <div v-if="notice" class="ai-notice">{{ notice }}</div>
@@ -131,6 +156,7 @@ import EmojiSuggest from '@components/EmojiSuggest.vue'
 import AIChatMessage from '../components/AIChatMessage.vue'
 import { parseEmojiTrigger } from '@shared/emoji'
 import AIContextToggle from '../components/AIContextToggle.vue'
+import AgentTaskPanel from '../components/AgentTaskPanel.vue'
 import { DEEPSEEK_DEFAULT_MODEL } from '@shared/ai'
 import { formatSmartDate } from '@utils/format'
 
@@ -153,6 +179,10 @@ const configured = ref(false)
 /** Quick AI 兜底：待配置确认后自动发送的初始问题 */
 const pendingInitial = ref('')
 const streaming = ref(false)
+/** WP4-03：任务模式开关与运行态（与聊天流式互斥） */
+const agentMode = ref(false)
+const agentRunning = ref(false)
+const agentPanelRef = ref<InstanceType<typeof AgentTaskPanel> | null>(null)
 const streamText = ref('')
 /** 用户点过停止：忽略随后到达的 done/error，避免把已停止的回答再追加一次 */
 const stopRequested = ref(false)
@@ -338,7 +368,15 @@ function beginStream(): string {
 
 async function send(): Promise<void> {
   const text = input.value.trim()
-  if (!text || streaming.value) return
+  if (!text || streaming.value || agentRunning.value) return
+  if (agentMode.value) {
+    input.value = ''
+    messages.value.push({ role: 'user', content: text })
+    scrollToBottom()
+    const started = await agentPanelRef.value?.start(text)
+    if (!started) showNotice('任务启动失败，请检查 AI 配置')
+    return
+  }
   input.value = ''
   messages.value.push({ role: 'user', content: text })
   const streamId = beginStream()
@@ -350,6 +388,23 @@ async function send(): Promise<void> {
   } catch {
     /* 错误由 stream chunk 的 error 字段传递 */
   }
+}
+
+/** 任务完成：把最终回答落到当前会话，历史里也能看到 */
+function onAgentDone(answer: string): void {
+  if (!answer.trim()) return
+  messages.value.push({ role: 'assistant', content: answer })
+  void saveCurrentSession()
+  scrollToBottom()
+}
+
+/** 停止按钮统一入口：任务模式停 Agent，普通模式停流 */
+function stopAll(): void {
+  if (agentMode.value && agentRunning.value) {
+    void agentPanelRef.value?.stop()
+    return
+  }
+  stop()
 }
 
 /** 用户点“停止”：先把已生成的部分落成消息，再通知主进程中止请求 */
@@ -624,6 +679,11 @@ onBeforeUnmount(() => {
 .ai-tool-btn:hover {
   background: var(--launcher-bg-elevated);
   color: var(--launcher-text);
+}
+
+.ai-tool-btn.active {
+  background: var(--launcher-accent);
+  color: white;
 }
 
 .ai-session-title {

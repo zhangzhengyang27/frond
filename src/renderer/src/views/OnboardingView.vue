@@ -203,8 +203,8 @@ const stepLabel = computed(() => `步骤 ${step.value} / ${TOTAL_STEPS}`)
             </h2>
             <p class="max-w-md text-base leading-relaxed text-fg-secondary">
               <span class="text-fg-primary">你的桌面工具箱</span>
-              —— 把常用功能（片段 / 番茄钟 / ...）集中在一个轻量 Electron 应用里，
-              <span class="text-fg-primary">不卡顿、不打扰、不联网</span>。
+              —— 把搜索、AI、笔记与专注集中在一个本地优先的桌面应用里，
+              <span class="text-fg-primary">数据默认留在本机，AI 由你选服务商</span>。
             </p>
             <div class="mt-8 grid grid-cols-3 gap-3 text-left">
               <div

@@ -11,7 +11,7 @@
  * - 不猜语义：响应形态不认识就是不认识，不当成空列表蒙混过去。
  */
 
-import type { McpArgType, McpToolArg } from '../../../shared/mcp'
+import type { McpTool, McpToolAnnotations } from '../../../shared/wire/mcp'
 
 /** 我们声称支持的协议版本（服务器回什么就记什么，不做兼容层） */
 export const MCP_PROTOCOL_VERSION = '2025-06-18'
@@ -21,7 +21,7 @@ export const MAX_FRAME_BYTES = 4 * 1024 * 1024
 export const MAX_TOOLS_PER_SERVER = 100
 const MAX_TEXT_LEN = 8 * 1024
 
-import type { McpTool } from '../../../shared/wire/mcp'
+import type { McpArgType, McpToolArg } from '../../../shared/mcp'
 export type { McpTool } from '../../../shared/wire/mcp'
 
 /** 合法工具名：可读、可当命令 key 的片段用，不给 shell/路径留花样 */
@@ -107,6 +107,16 @@ export function parseInitializeResult(raw: unknown): {
   return { protocolVersion: r.protocolVersion.slice(0, 40), serverName: name.slice(0, 80) }
 }
 
+/** annotations 只认两个布尔 hint；缺失/类型不对都算「未标注」，由调用方按需确认处理 */
+function parseAnnotations(raw: unknown): McpToolAnnotations | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const a = raw as { readOnlyHint?: unknown; destructiveHint?: unknown }
+  const out: McpToolAnnotations = {}
+  if (typeof a.readOnlyHint === 'boolean') out.readOnlyHint = a.readOnlyHint
+  if (typeof a.destructiveHint === 'boolean') out.destructiveHint = a.destructiveHint
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
 /**
  * tools/list 响应 → 工具表。
  * 非法条目**逐条剔除**并回报数量（静默少几个是最难查的表现）。
@@ -123,7 +133,12 @@ export function parseToolList(raw: unknown): { tools: McpTool[]; skipped: number
       skipped++
       continue
     }
-    const t = item as { name?: unknown; description?: unknown; inputSchema?: unknown }
+    const t = item as {
+      name?: unknown
+      description?: unknown
+      inputSchema?: unknown
+      annotations?: unknown
+    }
     if (typeof t.name !== 'string' || !TOOL_NAME.test(t.name)) {
       skipped++
       continue
@@ -136,10 +151,12 @@ export function parseToolList(raw: unknown): { tools: McpTool[]; skipped: number
       t.inputSchema && typeof t.inputSchema === 'object' && !Array.isArray(t.inputSchema)
         ? (t.inputSchema as Record<string, unknown>)
         : {}
+    const annotations = parseAnnotations(t.annotations)
     tools.push({
       name: t.name,
       description: typeof t.description === 'string' ? t.description.slice(0, MAX_TEXT_LEN) : '',
-      inputSchema: schema
+      inputSchema: schema,
+      ...(annotations ? { annotations } : {})
     })
   }
   return { tools, skipped }

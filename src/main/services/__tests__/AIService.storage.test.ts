@@ -25,6 +25,7 @@ import {
   listSessions,
   clearSessions
 } from '../AIService'
+import { prefRepository } from '../../db/repos'
 import type { AIChatSession } from '../../../shared/ai'
 import Database from 'better-sqlite3'
 
@@ -116,5 +117,102 @@ describe('AIService（SQLite 存储）', () => {
     expect(listSessions()[0]!.id).toBe('s1')
     clearSessions()
     expect(listSessions()).toEqual([])
+  })
+
+  it('旧 OpenAI 配置保留 provider / 地址 / 模型，不被强制迁回 DeepSeek', () => {
+    prefRepository.set(
+      'ai.config',
+      JSON.stringify({
+        enabled: true,
+        provider: 'openai',
+        baseUrl: 'https://api.openai.com/v1',
+        model: 'gpt-4o-mini',
+        apiKey: ''
+      })
+    )
+    const cfg = getAIConfig()
+    expect(cfg.provider).toBe('openai')
+    expect(cfg.baseUrl).toBe('https://api.openai.com/v1')
+    expect(cfg.model).toBe('gpt-4o-mini')
+  })
+
+  it('旧版本 provider 写死 deepseek、地址却是 Ollama：按地址纠正并补默认模型', () => {
+    prefRepository.set(
+      'ai.config',
+      JSON.stringify({
+        enabled: true,
+        provider: 'deepseek',
+        baseUrl: 'http://127.0.0.1:11434/v1',
+        model: '',
+        apiKey: ''
+      })
+    )
+    const cfg = getAIConfig()
+    expect(cfg.provider).toBe('ollama')
+    expect(cfg.baseUrl).toBe('http://127.0.0.1:11434/v1')
+    expect(cfg.model).toBe('llama3.2')
+  })
+
+  it('Ollama 根地址迁移补 /v1：聊天端点不能少这一段', () => {
+    prefRepository.set(
+      'ai.config',
+      JSON.stringify({
+        provider: 'ollama',
+        baseUrl: 'http://127.0.0.1:11434',
+        model: 'llama3.2'
+      })
+    )
+    expect(getAIConfig().baseUrl).toBe('http://127.0.0.1:11434/v1')
+  })
+
+  it('deepseek-chat 退役迁移仍生效，且不会改掉其他 provider 的模型', () => {
+    prefRepository.set(
+      'ai.config',
+      JSON.stringify({
+        provider: 'deepseek',
+        baseUrl: 'https://api.deepseek.com/v1',
+        model: 'deepseek-chat'
+      })
+    )
+    expect(getAIConfig().model).toBe('deepseek-flash')
+
+    prefRepository.set(
+      'ai.config',
+      JSON.stringify({
+        provider: 'openai',
+        baseUrl: 'https://api.openai.com/v1',
+        model: 'gpt-4o-mini'
+      })
+    )
+    expect(getAIConfig().model).toBe('gpt-4o-mini')
+  })
+
+  it('旧版强制迁移留下的 DeepSeek 模型名，遇到非 DeepSeek provider 要换回该方默认', () => {
+    prefRepository.set(
+      'ai.config',
+      JSON.stringify({
+        provider: 'openai',
+        baseUrl: 'https://api.openai.com/v1',
+        model: 'deepseek-flash'
+      })
+    )
+    expect(getAIConfig().model).toBe('gpt-4o-mini')
+  })
+
+  it('能力标记只保留已知布尔与正数窗口，脏字段不落盘', async () => {
+    await setAIConfig({
+      capabilities: {
+        tools: true,
+        vision: 'yes',
+        embedding: false,
+        contextWindow: 32_000,
+        junk: 1
+      } as never
+    })
+    expect(getAIConfig().capabilities).toEqual({
+      tools: true,
+      embedding: false,
+      contextWindow: 32_000
+    })
   })
 })

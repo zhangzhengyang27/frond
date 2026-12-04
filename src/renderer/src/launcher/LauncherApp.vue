@@ -107,6 +107,15 @@
       @close="closeSelectionPanel"
       @ask-ai="onSelectionAskAI"
     />
+
+    <!-- WP2-01：⌘K 选中命令后打开同一个动作面板，不再只有「解释这条」一个 AI 入口 -->
+    <AIActionPanel
+      :visible="entryAIPanelVisible"
+      :context="entryAIContext"
+      title="AI 动作"
+      @close="closeEntryAIPanel"
+      @ask-ai="onEntryAskAI"
+    />
   </div>
 </template>
 
@@ -161,6 +170,7 @@ import { useCapsuleLifecycle } from './composables/useCapsuleLifecycle'
 import { useFallbackRunner } from './composables/useFallbackRunner'
 import { useQuicklinkForm } from './composables/useQuicklinkForm'
 import type { AIContext } from '@shared/aiActions'
+import { aiContextForEntry as aiContextForEntryBase } from './composables/aiEntryContext'
 import ShortcutsPanel from './components/ShortcutsPanel.vue'
 import CapsuleFooter from './components/CapsuleFooter.vue'
 import EmptyState from './components/EmptyState.vue'
@@ -230,11 +240,40 @@ const editingEvent = ref<{ id: string; title: string; startMs: number; endMs: nu
 // B1 第二刀：划词后先选动作（解释/翻译/总结/改写），不默认直接发送
 const selectionText = ref('')
 const selectionPanelOpen = ref(false)
+/** WP2-02：主进程抓到的文件/图片/URL 上下文（文本仍用 selectionText） */
+const capturedSelectionContext = ref<AIContext | null>(null)
 /** 划词上下文：Sprint 1 起交给统一的 AIActionPanel，不再只支持固定四动作 */
 const selectionContext = computed<AIContext | null>(() => {
+  if (capturedSelectionContext.value) return capturedSelectionContext.value
   const text = selectionText.value.trim()
   return text ? { kind: 'text', text } : null
 })
+
+function openSelectionContext(context: AIContext): void {
+  selectionText.value = ''
+  capturedSelectionContext.value = context
+  selectionPanelOpen.value = true
+}
+
+/** WP2-01：⌘K 命令条目的 AI 上下文（与划词共用 AIActionPanel） */
+const entryAIContext = ref<AIContext | null>(null)
+const entryAIPanelVisible = ref(false)
+
+function openAIForEntry(entry: CommandEntry): void {
+  actionPanelEntry.value = null
+  entryAIContext.value = aiContextForEntryBase(entry)
+  entryAIPanelVisible.value = true
+}
+
+function closeEntryAIPanel(): void {
+  entryAIPanelVisible.value = false
+  entryAIContext.value = null
+}
+
+function onEntryAskAI(text: string): void {
+  closeEntryAIPanel()
+  if (text.trim()) askAIWithText(text)
+}
 
 /** 内联页导航栈（M5.2） */
 const { pageStack, firstPartyPage, pageRef, pushPage, popPage, beginShowCycle, pushedSince } =
@@ -580,7 +619,8 @@ const { actionPanelEntry, actionIndex, panelActions, actionsFor, toggleActionPan
     favorites: favoriteKeys,
     toggleFavorite,
     aiReady,
-    askAI: askAIAbout
+    askAI: askAIAbout,
+    openAIActions: openAIForEntry
   })
 
 /** I4 动作面板过滤：底部过滤框词 → 过滤动作列表（Raycast ActionPanel 底部搜索语义） */
@@ -621,7 +661,13 @@ function handleDigitShortcut(e: KeyboardEvent): void {
   const index = digitToIndex(e.key)
   if (index === null) return
   if (firstPartyPage.value || pluginState.value.open) return
-  if (actionPanelEntry.value || showShortcuts.value || selectionPanelOpen.value) return
+  if (
+    actionPanelEntry.value ||
+    entryAIPanelVisible.value ||
+    showShortcuts.value ||
+    selectionPanelOpen.value
+  )
+    return
   // 槽态里数字是**参数内容**，不是「执行第 N 条」：那会儿根列表整个藏着，
   // 而下面那句焦点比对靠的是搜索输入框——槽态下它没渲染，比出 null 永不相等
   if (argTarget.value) return
@@ -869,6 +915,7 @@ const barOnlyMode = computed(() => compactIdle.value || argModeOn.value)
 function closeSelectionPanel(): void {
   selectionPanelOpen.value = false
   selectionText.value = ''
+  capturedSelectionContext.value = null
 }
 
 /** Quick Actions 的「继续问 AI」：把结果交给现有 AI 页，不另开一套对话 */
@@ -882,6 +929,7 @@ const { mount: mountLauncherIpc } = useLauncherIpc({
   startCapsuleAppearance,
   selectionText,
   selectionPanelOpen,
+  openSelectionContext,
   searchBarRef,
   noteActivity,
   pluginState,
@@ -933,68 +981,4 @@ const { mount: mountLauncherIpc } = useLauncherIpc({
 onMounted(mountLauncherIpc)
 </script>
 
-<style scoped>
-.launcher {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  border-radius: var(--launcher-radius);
-  overflow: hidden;
-  border: 1px solid var(--launcher-border);
-  /* 玻璃档（P-6）：变量没设时兜底回原 token，默认档下计算值与改动前一致 */
-  background: var(--frond-capsule-bg, var(--launcher-bg));
-  backdrop-filter: var(--frond-capsule-blur, var(--launcher-blur));
-  -webkit-backdrop-filter: var(--frond-capsule-blur, var(--launcher-blur));
-  box-shadow: var(--launcher-shadow);
-  box-sizing: border-box;
-  position: relative;
-}
-
-/* 搜索输入区已拆到 LauncherSearchBar.vue（P-1.6b 前置），样式跟着模板走了 */
-.launcher-busy {
-  position: absolute;
-  top: var(--launcher-search-height);
-  left: 0;
-  right: 0;
-  height: 2px;
-  overflow: hidden;
-  z-index: 25;
-  pointer-events: none;
-}
-
-/* keep-open 指示点：贴窗口右上角（fixed 不依赖祖先定位，胶囊窗本身就是视口） */
-.launcher-pinned-dot {
-  position: fixed;
-  top: 8px;
-  right: 8px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--launcher-accent);
-  z-index: 30;
-  pointer-events: none;
-}
-
-.launcher-busy-bar {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 30%;
-  border-radius: 2px;
-  background: var(--launcher-accent);
-  animation: launcher-busy-slide 1.1s ease-in-out infinite;
-}
-
-@keyframes launcher-busy-slide {
-  0% {
-    left: -30%;
-  }
-  100% {
-    left: 100%;
-  }
-}
-
-/* ── 动作面板（I4：Raycast 化——右锚定浮层 ~460px、动作行图标+键帽、底部过滤框）── */
-/* ── 结果列表 + 详情面板（List-Detail） ── */
-</style>
+<style scoped src="./LauncherApp.css"></style>

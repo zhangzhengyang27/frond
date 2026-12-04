@@ -61,8 +61,33 @@ plugins/com.your.plugin/
   `example-react` 的 `argsum`（两格文本 → 内联槽），用例在 `e2e/plugin-args.spec.mjs` /
   `e2e/plugin-arg-slots.spec.mjs`
 
-偏好声明 `preferences`（宿主是 **fail-closed** 读的，写错的表现是「设置里少了这一项」而不是报错）：
+### 2.1 上下文动作 `contextActions`（WP2-03）
 
+插件可以贡献「选中即办」的动作，但**只声明提示词，执行由宿主完成**：
+
+```json
+{
+  "permissions": ["ai.run"],
+  "contextActions": [
+    {
+      "id": "summarize-issue",
+      "title": "总结 Issue",
+      "contexts": ["text", "url"],
+      "prompt": "总结这个 Issue 的背景、阻塞和下一步：{{selection}}",
+      "output": "preview"
+    }
+  ]
+}
+```
+
+- `contexts` 只能是 `text` / `file` / `image` / `url` / `clipboard` / `note`；空数组或拼错会被整条剔除
+- `prompt` 里的 `{{selection}}` 由宿主替换为当前上下文；没有占位符时宿主把正文附在末尾
+- `output`：`preview`（默认，结果留在动作面板）/ `chat`（结果交给 AI 页继续问）
+- 必须声明 `permissions: ["ai.run"]`；**没有这条权限的动作不会出现在面板里**，不是点了才报错
+- 插件进程完全不参与执行：原始上下文和 AI Key 都不会下发；宿主每插件每分钟最多执行 8 次
+- 旧插件不声明 `contextActions` 时行为完全不变；声明了但没 `ai.run` 时按未声明处理（fail-closed）
+
+偏好声明 `preferences`（宿主是 **fail-closed** 读的，写错的表现是「设置里少了这一项」而不是报错）：
 - 类型只有 `text` / `select` / `checkbox`；**省略 `type` = 文本框**，写了不认识的类型整条剔除
   （不降级——把 `password` 当文本框就是把口令摆在设置页里）
 - `name` / `default` / `select` 的候选**超长是整条剔除，不截断**（名字被剪短之后，

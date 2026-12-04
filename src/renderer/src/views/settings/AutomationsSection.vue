@@ -6,6 +6,7 @@
  */
 import { onMounted, ref } from 'vue'
 import { ownerPluginId } from '@shared/automation'
+import type { DigestRunSummary, DigestSource } from '@shared/automation'
 import UButton from '@components/ui/UButton.vue'
 import USwitch from '@components/ui/USwitch.vue'
 import UTextarea from '@components/ui/UTextarea.vue'
@@ -16,6 +17,34 @@ const autoTasks = ref<AutomationView[]>([])
 const autoJson = ref('[]')
 const autoMsg = ref('')
 const autoBusyId = ref<string | null>(null)
+const lastDigest = ref<DigestRunSummary | null>(null)
+
+const DIGEST_SOURCE_LABEL: Record<DigestSource, string> = {
+  calendar: '日程',
+  reminders: '提醒',
+  focus: '专注',
+  notes: '笔记'
+}
+const DIGEST_SOURCE_PAGE: Record<DigestSource, 'schedule' | 'reminders' | 'focusStats' | 'notes'> =
+  {
+    calendar: 'schedule',
+    reminders: 'reminders',
+    focus: 'focusStats',
+    notes: 'notes'
+  }
+
+/** 来源不是装饰：点一下打开对应第一方页面，用户能核对简报里的数字 */
+function openDigestSource(source: DigestSource): void {
+  window.api.launcher.openFirstParty(DIGEST_SOURCE_PAGE[source])
+}
+
+async function loadLastDigest(): Promise<void> {
+  try {
+    lastDigest.value = await window.api.ai.automationLastDigest()
+  } catch {
+    lastDigest.value = null
+  }
+}
 
 async function loadAutomations(): Promise<void> {
   try {
@@ -67,6 +96,17 @@ function automationOwner(t: AutomationView): string {
 function automationActionLabel(t: AutomationView): string {
   const a = t.action
   if (a.type === 'plugin') return `插件命令 ${'cmd' in a ? a.cmd : ''}`.trim()
+  if (a.type === 'aiDigest') {
+    const template =
+      a.template === 'morning'
+        ? '今日简报'
+        : a.template === 'evening'
+          ? '今日复盘'
+          : a.template === 'weekly'
+            ? '本周回顾'
+            : '自定义简报'
+    return `${template} → ${a.output === 'note' ? '笔记' : '通知'}${a.useAI ? '（调用模型）' : '（本地）'}`
+  }
   return a.type
 }
 
@@ -85,6 +125,8 @@ async function runAutomationNow(id: string): Promise<void> {
   try {
     const res = await window.api.ai.automationRunNow(id)
     autoMsg.value = res.ok ? '已执行一次' : `执行失败：${res.error ?? '未知错误'}`
+    if (res.digest) lastDigest.value = res.digest
+    else await loadLastDigest()
     await loadAutomations()
   } finally {
     autoBusyId.value = null
@@ -100,8 +142,77 @@ async function toggleAutomation(task: AutomationView): Promise<void> {
   }
 }
 
+/** 三份预置简报：一键追加并保存；已存在同 id 就只提示，不覆盖用户改过的配置 */
+async function addDigestPreset(kind: 'morning' | 'evening' | 'weekly'): Promise<void> {
+  autoMsg.value = ''
+  const presets = {
+    morning: {
+      id: 'daily-brief-morning',
+      label: '今日简报',
+      cron: '0 9 * * *',
+      action: {
+        type: 'aiDigest',
+        template: 'morning',
+        sources: ['calendar', 'reminders', 'focus', 'notes'],
+        output: 'notification'
+      }
+    },
+    evening: {
+      id: 'daily-brief-evening',
+      label: '今日复盘',
+      cron: '30 18 * * *',
+      action: {
+        type: 'aiDigest',
+        template: 'evening',
+        sources: ['calendar', 'reminders', 'focus', 'notes'],
+        output: 'notification'
+      }
+    },
+    weekly: {
+      id: 'daily-brief-weekly',
+      label: '本周回顾',
+      cron: '0 18 * * 5',
+      action: {
+        type: 'aiDigest',
+        template: 'weekly',
+        sources: ['calendar', 'reminders', 'focus', 'notes'],
+        output: 'note'
+      }
+    }
+  } as const
+  const p = presets[kind]
+  if (autoTasks.value.some((t) => t.id === p.id)) {
+    autoMsg.value = `已存在「${p.label}」，未覆盖`
+    return
+  }
+  autoBusyId.value = p.id
+  try {
+    const existing = autoTasks.value.map((t) => ({
+      id: t.id,
+      label: t.label,
+      cron: t.cron,
+      enabled: t.enabled,
+      action: t.action
+    }))
+    const res = await window.api.ai.automationSave([
+      ...existing,
+      { ...p, enabled: true, lastFiredAt: null, lastOk: null }
+    ])
+    autoTasks.value = res.tasks
+    if (res.rejected.length > 0) {
+      autoMsg.value = res.rejected.map((r) => `第 ${r.index + 1} 条 ${r.reason}`).join('；')
+    } else {
+      autoMsg.value = `已添加「${p.label}」，默认本地生成、不调用远程模型`
+    }
+    await loadAutomations()
+  } finally {
+    autoBusyId.value = null
+  }
+}
+
 onMounted(() => {
   void loadAutomations()
+  void loadLastDigest()
 })
 </script>
 
@@ -114,6 +225,43 @@ onMounted(() => {
             <div class="overflow-hidden rounded-xl bg-surface-1 ring-1 ring-line-subtle">
               <div class="border-b border-line-subtle px-4 py-2.5 text-[12px] text-fg-tertiary">
                 标准 5 字段 cron（分 时 日 月 周，本机时间）。应用没在跑的时候不会补跑。
+              </div>
+              <div class="flex flex-wrap items-center gap-2 border-b border-line-subtle px-4 py-2.5">
+                <span class="text-[12px] text-fg-tertiary">预置：</span>
+                <UButton size="sm" variant="ghost" @click="addDigestPreset('morning')">
+                  每日 9:00 今日简报
+                </UButton>
+                <UButton size="sm" variant="ghost" @click="addDigestPreset('evening')">
+                  每日 18:30 复盘
+                </UButton>
+                <UButton size="sm" variant="ghost" @click="addDigestPreset('weekly')">
+                  每周五 18:00 周报
+                </UButton>
+                <span class="text-[11px] text-fg-tertiary">默认本地生成，不调用远程模型</span>
+              </div>
+              <div
+                v-if="lastDigest"
+                class="border-b border-line-subtle px-4 py-2.5"
+                data-testid="digest-last"
+              >
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-[12px] text-fg-tertiary">最近简报：</span>
+                  <span class="text-[12px] font-medium text-fg-primary">{{ lastDigest.title }}</span>
+                  <span class="text-[11px] text-fg-tertiary">
+                    {{ lastDigest.output === 'note' ? '已存笔记' : '已发通知' }}
+                  </span>
+                  <button
+                    v-for="s in lastDigest.sources"
+                    :key="s.source"
+                    type="button"
+                    class="rounded-full bg-surface-active px-2 py-0.5 text-[11px] text-fg-secondary hover:text-fg-primary"
+                    :title="`打开${DIGEST_SOURCE_LABEL[s.source]}，核对简报来源`"
+                    data-testid="digest-source"
+                    @click="openDigestSource(s.source)"
+                  >
+                    {{ DIGEST_SOURCE_LABEL[s.source] }} {{ s.count }}
+                  </button>
+                </div>
               </div>
               <div
                 v-for="t in autoTasks"

@@ -136,7 +136,7 @@ function extractPreloadSends(filePath: string): string[] {
 /** 收集所有 preload 入口（应用 preload + 插件 preload）中被引用的 channel */
 function collectPreloadUsedChannels(): Set<string> {
   const used = new Set<string>()
-  for (const f of ['src/preload/index.ts', 'src/preload/plugin.ts']) {
+  for (const f of ['src/preload/index.ts', 'src/preload/ai.ts', 'src/preload/plugin.ts']) {
     const file = join(REPO_ROOT, f)
     for (const ch of extractPreloadInvokes(file)) used.add(ch)
     for (const ch of extractPreloadOns(file)) used.add(ch)
@@ -336,7 +336,11 @@ describe('IPC contract (E2E 烟雾测试)', { timeout: 120_000 }, () => {
     // 注意：只查 invoke，不查 ipcRenderer.on。on 是 push 通道，preload
     // 监听主进程主动 send 的事件，不存在 = 永远不响，不算 dead code。
     const preloadFile = join(REPO_ROOT, 'src/preload/index.ts')
-    const usedInvokes = new Set(extractPreloadInvokes(preloadFile))
+    const preloadAiFile = join(REPO_ROOT, 'src/preload/ai.ts')
+    const usedInvokes = new Set<string>([
+      ...extractPreloadInvokes(preloadFile),
+      ...extractPreloadInvokes(preloadAiFile)
+    ])
     const mainFiles = walkTsFiles(join(REPO_ROOT, 'src/main'))
     const registered = new Set<string>()
     for (const f of mainFiles) {
@@ -398,7 +402,11 @@ describe('IPC contract (E2E 烟雾测试)', { timeout: 120_000 }, () => {
       for (const ch of extractMainChannelsDetailed(f).push) push.add(ch)
     }
     const preloadFile = join(REPO_ROOT, 'src/preload/index.ts')
-    const ons = new Set(extractPreloadOns(preloadFile))
+    const preloadAiFile = join(REPO_ROOT, 'src/preload/ai.ts')
+    const ons = new Set<string>([
+      ...extractPreloadOns(preloadFile),
+      ...extractPreloadOns(preloadAiFile)
+    ])
 
     // 经变量构造频道名推送（字面量不在 webContents.send 第一参数位）的白名单
     const DYNAMIC_PUSH = new Set<string>([])

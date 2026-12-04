@@ -7,6 +7,7 @@
  */
 import { onUnmounted, type Ref } from 'vue'
 import type { CommandEntry, FirstPartyPage } from '@shared/commands'
+import type { AIContext } from '@shared/aiActions'
 import type { PluginListItem } from '@shared/plugin-protocol'
 import type { PopToRootMode } from '@shared/popToRoot'
 import { shouldPopToRootOnShow } from '@shared/popToRoot'
@@ -18,6 +19,8 @@ export interface LauncherIpcDeps {
   startCapsuleAppearance: () => () => void
   selectionText: Ref<string>
   selectionPanelOpen: Ref<boolean>
+  /** WP2-02：主进程抓到文件/URL/图片时直接开动作面板；文本仍走 selectionText */
+  openSelectionContext: (context: AIContext) => void
   searchBarRef: Ref<{ focus: () => void } | null>
   noteActivity: () => void
   pluginState: Ref<PluginSnapshot>
@@ -73,8 +76,12 @@ export function useLauncherIpc(deps: LauncherIpcDeps) {
     unsubscribers.push(deps.startCapsuleAppearance())
     // B1 · 系统级划词：主进程捕获选中文本 → 同一条 AI 管线（pushPage + queueInitial）
     unsubscribers.push(
-      window.api.launcher.onSelectionAI(({ text }) => {
-        if (!text.trim()) return
+      window.api.launcher.onSelectionAI(({ text, context }) => {
+        if (context) {
+          deps.openSelectionContext(context)
+          return
+        }
+        if (!text?.trim()) return
         deps.selectionText.value = text
         deps.selectionPanelOpen.value = true
       })

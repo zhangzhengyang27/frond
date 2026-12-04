@@ -10,8 +10,8 @@ import { join } from 'node:path'
  *
  * 不打 mock：起一个真的 127.0.0.1 http 服务，把 AI 配置指过去，
  * 让 assertAiEndpointAllowed → URL 拼接 → fetch → parseModelList 整条链子跑通。
- * 产品只保留 DeepSeek 一套配置，模型清单固定走 OpenAI 兼容的 `/models`；
- * 旧版本存下的 provider 值不能再把路径带到 `/api/tags` 之类的退役分支。
+ * DG-1=A 后恢复多 provider：DeepSeek 仍走 /models，Ollama 走 /api/tags；
+ * 非 DeepSeek 请求体不得携带 thinking / reasoning_effort。
  */
 const __userData = join(mkdtempSync(join(tmpdir(), 'frond-ai-byom-')), 'userData')
 vi.mock('electron', () => ({
@@ -33,6 +33,7 @@ function injectDb(db: Database.Database): void {
 let server: Server
 let origin = ''
 let lastChatBody: Record<string, unknown> | null = null
+let lastChatHeaders: Record<string, string | string[] | undefined> = {}
 
 beforeAll(async () => {
   server = createServer((req, res) => {
@@ -48,6 +49,7 @@ beforeAll(async () => {
       })
       req.on('end', () => {
         lastChatBody = JSON.parse(raw) as Record<string, unknown>
+        lastChatHeaders = req.headers
         send(200, { choices: [{ message: { content: 'ok' } }] })
       })
       return
@@ -85,6 +87,7 @@ afterAll(() => {
 
 beforeEach(() => {
   lastChatBody = null
+  lastChatHeaders = {}
   injectDb(new Database(':memory:'))
   for (const m of migrations) {
     // 每个用例一本新库：setAIConfig 写的是 pref_preferences
@@ -132,6 +135,37 @@ describe('chat 请求参数（真起本地服务）', () => {
     })
     expect(lastChatBody).not.toHaveProperty('reasoning_effort')
   })
+
+  it('非 DeepSeek provider：不发 thinking / reasoning_effort，也不发空 Bearer', async () => {
+    await setAIConfig({
+      enabled: true,
+      provider: 'ollama',
+      baseUrl: `${origin}/v1`,
+      model: 'llama3.2',
+      apiKey: '',
+      thinking: 'enabled',
+      reasoningEffort: 'max'
+    })
+    const res = await runPrompt('hello')
+    expect(res.ok).toBe(true)
+    expect(lastChatBody).toMatchObject({ model: 'llama3.2' })
+    expect(lastChatBody).not.toHaveProperty('thinking')
+    expect(lastChatBody).not.toHaveProperty('reasoning_effort')
+    expect(lastChatHeaders.authorization).toBeUndefined()
+  })
+
+  it('本地 provider 即使存过 Key，也不往端点发 Authorization', async () => {
+    await setAIConfig({
+      enabled: true,
+      provider: 'ollama',
+      baseUrl: `${origin}/v1`,
+      model: 'llama3.2',
+      apiKey: 'sk-should-not-leak'
+    })
+    const res = await runPrompt('hello')
+    expect(res.ok).toBe(true)
+    expect(lastChatHeaders.authorization).toBeUndefined()
+  })
 })
 
 describe('listModels（真起本地服务）', () => {
@@ -144,17 +178,17 @@ describe('listModels（真起本地服务）', () => {
     expect(res.url).toBe(`${origin}/v1/models`)
   })
 
-  it('旧 provider=ollama 已退役：仍按 OpenAI 兼容 /models 解析，不再走 /api/tags', async () => {
+  it('provider=ollama：模型清单走 /api/tags，不用 OpenAI 的 /models', async () => {
     await setAIConfig({
       enabled: true,
+      provider: 'ollama',
       baseUrl: `${origin}/v1`,
-      model: 'model-a',
-      provider: 'ollama'
+      model: 'llama3.2'
     })
     const res = await listModels()
-    expect(res.url).toBe(`${origin}/v1/models`)
+    expect(res.url).toBe(`${origin}/api/tags`)
     expect(res.ok).toBe(true)
-    expect(res.models).toEqual(['model-a', 'model-b'])
+    expect(res.models).toEqual(['llama3.2:latest'])
   })
 
   it('端点回 401：ok=false 且把状态码带出来（界面要能说出为什么）', async () => {
@@ -163,6 +197,14 @@ describe('listModels（真起本地服务）', () => {
     expect(res.ok).toBe(false)
     expect(res.error).toContain('401')
     expect(res.models).toEqual([])
+  })
+
+  it('端点回 404：提示检查 Base URL 是否漏了 /v1，而不是只甩状态码', async () => {
+    await setAIConfig({ enabled: true, baseUrl: `${origin}/v1/missing`, model: 'x' })
+    const res = await listModels()
+    expect(res.ok).toBe(false)
+    expect(res.error).toContain('404')
+    expect(res.error).toContain('Base URL')
   })
 
   it('回 200 但不是认识的形态 → 明确说「没返回可识别的模型列表」，不报空列表当成功', async () => {

@@ -21,6 +21,7 @@ import type {
   AIChatMessage,
   AIStreamChunk,
   AIChatSession,
+  AIModelCapabilities,
   AIModelPreset
 } from '../../shared/ai'
 import {
@@ -30,10 +31,13 @@ import {
   DEEPSEEK_MAX_OUTPUT_TOKENS,
   DEFAULT_AI_CONFIG,
   DEFAULT_AI_SYSTEM_PROMPT,
+  findProvider,
+  isDeepSeekProvider,
   isLocalAiBaseUrl,
   LEGACY_AI_SYSTEM_PROMPT,
   modelsPathFor,
   parseModelList,
+  providerIdFromBaseUrl,
   trimAIChatMessages
 } from '../../shared/ai'
 import {
@@ -45,6 +49,7 @@ import {
 import { encryptText, decryptText } from '../utils/crypto'
 import { assertAiEndpointAllowed } from '../utils/aiEndpointGuard'
 import { typedHandle } from '../ipc/typedIpc'
+import { extractContext } from '../ai/context/extract'
 import { readFrontmostContext } from '../utils/screenAwareness'
 // AI 通道带 Bearer 凭据，必须走 DNS 钉住（B40）：全局 undici fetch 会静默忽略
 // agent 选项（守卫 check-then-fetch 之间的重绑定第二次解析不受拦），node-fetch
@@ -53,6 +58,7 @@ import fetch from 'node-fetch'
 import { Readable } from 'node:stream'
 import { pinningAgentSelector } from '../launcher/dnsPinning'
 import { log } from './LogService'
+import { metricsService } from './MetricsService'
 
 const STORE_KEY = 'ai.config'
 const SESSIONS_KEY = 'ai.sessions'
@@ -85,10 +91,59 @@ function writeKv(key: string, value: unknown): void {
   prefRepository.set(key, JSON.stringify(value))
 }
 
+/** 能力标记只收已知键与正数窗口，防止渲染端塞任意对象进配置 */
+function sanitizeCapabilities(input: unknown): AIModelCapabilities | undefined {
+  if (!input || typeof input !== 'object') return undefined
+  const raw = input as Record<string, unknown>
+  const out: AIModelCapabilities = {}
+  for (const key of ['tools', 'vision', 'embedding'] as const) {
+    if (typeof raw[key] === 'boolean') out[key] = raw[key]
+  }
+  const n = Math.trunc(Number(raw.contextWindow))
+  if (Number.isFinite(n) && n > 0) out.contextWindow = n
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
 /** 读取配置（与默认值合并，缺字段自动补齐；API Key 解密） */
 export function getAIConfig(): AIConfig {
   const saved = readKv<Partial<AIConfig>>(STORE_KEY, {})
   const merged = { ...DEFAULT_AI_CONFIG, ...saved }
+
+  // provider 迁移：显式有效值优先；旧版本「一律写 deepseek」的按 baseUrl 纠正。
+  // 不这么做，Ollama / OpenAI 的存量配置会被悄悄打到 DeepSeek 上。
+  const savedProvider = findProvider(merged.provider)
+  if (!savedProvider) {
+    merged.provider = providerIdFromBaseUrl(merged.baseUrl) ?? 'deepseek'
+  } else if (savedProvider.id === 'deepseek') {
+    const inferred = providerIdFromBaseUrl(merged.baseUrl)
+    if (inferred && inferred !== 'deepseek') merged.provider = inferred
+  }
+  const provider = findProvider(merged.provider) ?? findProvider('deepseek')!
+
+  // baseUrl 迁移：空值补 provider 默认；provider 已不是 DeepSeek、地址却还停在
+  // DeepSeek 默认的（旧版强制迁移留下的），纠正到 provider 自己的地址。
+  const base = (merged.baseUrl ?? '').trim()
+  if (!base) merged.baseUrl = provider.id === 'custom' ? '' : provider.baseUrl
+  else if (
+    provider.id !== 'deepseek' &&
+    provider.baseUrl &&
+    base === findProvider('deepseek')!.baseUrl
+  ) {
+    merged.baseUrl = provider.baseUrl
+  }
+  // 旧用户常把 Ollama / LM Studio 写成根地址；聊天端点必须带 /v1。
+  if ((provider.id === 'ollama' || provider.id === 'lmstudio') && merged.baseUrl) {
+    try {
+      const url = new URL(merged.baseUrl)
+      if (url.pathname === '/' || url.pathname === '') {
+        url.pathname = '/v1'
+        merged.baseUrl = url.toString().replace(/\/$/, '')
+      }
+    } catch {
+      /* 非法 URL 留给端点守卫报错 */
+    }
+  }
+
   // 旧配置没有思考字段：默认关闭，保持 deepseek-chat 时代的非思考行为。
   if (merged.thinking !== 'enabled' && merged.thinking !== 'disabled') {
     merged.thinking = DEFAULT_AI_CONFIG.thinking
@@ -96,7 +151,7 @@ export function getAIConfig(): AIConfig {
   if (!['low', 'high', 'max'].includes(merged.reasoningEffort)) {
     merged.reasoningEffort = DEFAULT_AI_CONFIG.reasoningEffort
   }
-  // max_tokens 只控制输出；上下文由模型固定为 1M，没有对应请求参数。
+  // max_tokens 只控制输出；上下文由模型固定，没有对应请求参数。
   const maxTokens = Math.trunc(Number(merged.maxTokens))
   merged.maxTokens =
     Number.isFinite(maxTokens) && maxTokens >= 1 && maxTokens <= DEEPSEEK_MAX_OUTPUT_TOKENS
@@ -107,9 +162,13 @@ export function getAIConfig(): AIConfig {
     Number.isFinite(contextChars) && contextChars >= 0
       ? Math.min(AI_MAX_CONTEXT_CHARS, contextChars)
       : DEFAULT_AI_CONFIG.contextChars
-  // 旧模型名/旧默认提示词迁移：deepseek-chat 已停用，不能继续拿它发请求。
-  if (!merged.model?.trim() || merged.model.trim() === 'deepseek-chat') {
-    merged.model = DEFAULT_AI_CONFIG.model
+  // 旧模型名迁移：deepseek-chat 已停用；空模型回落到当前 provider 的默认。
+  const model = (merged.model ?? '').trim()
+  if (!model || model === 'deepseek-chat') {
+    merged.model = provider.id === 'deepseek' ? DEFAULT_AI_CONFIG.model : provider.model
+  } else if (provider.id !== 'deepseek' && /^deepseek/i.test(model)) {
+    // 旧版强制迁移可能把 deepseek-flash 写进 OpenAI/Ollama 配置；不能拿它发请求。
+    merged.model = provider.model
   }
   if (!merged.systemPrompt?.trim() || merged.systemPrompt === LEGACY_AI_SYSTEM_PROMPT) {
     merged.systemPrompt = DEFAULT_AI_SYSTEM_PROMPT
@@ -118,28 +177,53 @@ export function getAIConfig(): AIConfig {
   if (merged.apiKey) merged.apiKey = decryptText(merged.apiKey)
   // 解密预设中的 API Key
   if (merged.modelPresets && Array.isArray(merged.modelPresets)) {
-    merged.modelPresets = merged.modelPresets.map((p) => ({
-      ...p,
-      apiKey: p.apiKey ? decryptText(p.apiKey) : ''
-    }))
+    merged.modelPresets = merged.modelPresets.map((p) => {
+      const capabilities = sanitizeCapabilities(p.capabilities)
+      return {
+        ...p,
+        apiKey: p.apiKey ? decryptText(p.apiKey) : '',
+        ...(capabilities ? { capabilities } : {})
+      }
+    })
   }
+  merged.capabilities = sanitizeCapabilities(merged.capabilities) ?? {}
   return merged
 }
 
 /** 保存配置（增量合并；API Key 加密；baseUrl 变更时过端点守卫） */
 export async function setAIConfig(patch: Partial<AIConfig>): Promise<AIConfig> {
   const current = getAIConfig()
+  const effective: Partial<AIConfig> = { ...patch }
+  let providerChanged = false
+
+  if (effective.provider !== undefined) {
+    const nextProvider = findProvider(effective.provider)
+    if (!nextProvider) throw new Error('未知的 AI 服务方')
+    // 只换服务方、没给地址/模型时，用该 provider 的默认值补齐；显式传了就不覆盖。
+    if (effective.provider !== current.provider) {
+      providerChanged = true
+      if ((effective.baseUrl === undefined || effective.baseUrl === '') && nextProvider.baseUrl) {
+        effective.baseUrl = nextProvider.baseUrl
+      }
+      if ((effective.model === undefined || effective.model === '') && nextProvider.model) {
+        effective.model = nextProvider.model
+      }
+    }
+  }
+  if (effective.capabilities !== undefined) {
+    effective.capabilities = sanitizeCapabilities(effective.capabilities) ?? {}
+  }
+
   // baseUrl 是渲染端可写、主进程会携带 Authorization 请求的目标：
   // 只在地址真的变了时做入库前守卫。否则用户只改温度/上下文，也会因为
   // 当前网络把默认域名解析到 fake-ip 而保存失败；请求时仍会再校验。
-  const nextBaseUrl = patch.baseUrl?.trim()
+  const nextBaseUrl = effective.baseUrl?.trim()
   if (nextBaseUrl && nextBaseUrl !== current.baseUrl) {
     const guard = await assertAiEndpointAllowed(nextBaseUrl)
     if (!guard.ok) throw new Error(guard.reason)
   }
   // B40 脱敏回写语义：空 apiKey = 保持已存（掩码表单留空的默认行为）。
   // 清除凭据走 enabled 开关（AI 关闭时 key 无害）；预设按 id 回填已存 Key。
-  const effective: Partial<AIConfig> = { ...patch }
   if (effective.apiKey === '') delete effective.apiKey
   if (effective.maxTokens !== undefined) {
     const n = Math.trunc(Number(effective.maxTokens))
@@ -182,6 +266,12 @@ export async function setAIConfig(patch: Partial<AIConfig>): Promise<AIConfig> {
     }))
   }
   writeKv(STORE_KEY, next)
+  if (providerChanged) {
+    // 只记 provider id；地址与 key 不进指标（WP8-01）
+    metricsService.record('provider_switched', {
+      ...(next.provider ? { provider: next.provider } : {})
+    })
+  }
   // 返回解密后的配置给调用方
   return getAIConfig()
 }
@@ -197,9 +287,9 @@ export function isAIConfigured(): boolean {
 }
 
 /**
- * DeepSeek Chat Completions 的统一请求体。
- * `thinking` / `reasoning_effort` 是 DeepSeek 顶层扩展；关闭思考时不发强度，
- * 避免不同兼容端点对未知字段的处理不一致。
+ * 统一请求体。
+ * `thinking` / `reasoning_effort` 是 DeepSeek 扩展：其他兼容端点（Ollama /
+ * LM Studio / OpenAI）不认这些字段，只对 DeepSeek 发送，避免 400。
  */
 function buildChatBody(
   cfg: AIConfig,
@@ -211,11 +301,21 @@ function buildChatBody(
     messages: trimAIChatMessages(messages, cfg.contextChars),
     temperature: cfg.temperature,
     max_tokens: cfg.maxTokens,
-    stream,
-    thinking: cfg.thinking === 'enabled' ? { type: 'enabled' } : { type: 'disabled' }
+    stream
   }
-  if (cfg.thinking === 'enabled') body.reasoning_effort = cfg.reasoningEffort
+  if (isDeepSeekProvider(cfg.provider)) {
+    body.thinking = cfg.thinking === 'enabled' ? { type: 'enabled' } : { type: 'disabled' }
+    if (cfg.thinking === 'enabled') body.reasoning_effort = cfg.reasoningEffort
+  }
   return body
+}
+
+/** 有 Key 才带 Authorization；本地端点（Ollama / LM Studio）连空 Bearer 都不发 */
+function authHeaders(cfg: AIConfig): Record<string, string> {
+  const provider = findProvider(cfg.provider)
+  if (provider && provider.keyRequired === false && provider.id !== 'custom') return {}
+  const key = (cfg.apiKey ?? '').trim()
+  return key ? { Authorization: `Bearer ${key}` } : {}
 }
 
 /**
@@ -230,7 +330,7 @@ async function chatNonStream(cfg: AIConfig, messages: AIChatMessage[]): Promise<
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${cfg.apiKey}`
+      ...authHeaders(cfg)
     },
     body: JSON.stringify(buildChatBody(cfg, messages, false)),
     signal: AbortSignal.timeout(60000) as never,
@@ -314,7 +414,7 @@ async function chatStream(
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${cfg.apiKey}`
+          ...authHeaders(cfg)
         },
         body: JSON.stringify(buildChatBody(cfg, messages, true)),
         signal: controller.signal as never,
@@ -384,6 +484,70 @@ async function chatStream(
     if (idleTimer) clearTimeout(idleTimer)
     if (activeStreams.get(sessionId) === controller) activeStreams.delete(sessionId)
   }
+}
+
+/**
+ * Agent 专用非流式请求：带 tools，解析 tool_calls。
+ * 与 chatNonStream 共用鉴权/DNS 钉住/超时；区别只在请求体多了 tools、响应多解析 tool_calls。
+ */
+export async function chatWithTools(
+  cfg: AIConfig,
+  messages: AIChatMessage[],
+  tools: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>,
+  signal?: AbortSignal
+): Promise<{ content: string; toolCalls: Array<{ id: string; name: string; arguments: string }> }> {
+  const url = `${cfg.baseUrl.replace(/\/$/, '')}/chat/completions`
+  const guard = await assertAiEndpointAllowed(cfg.baseUrl)
+  if (!guard.ok) throw new Error(guard.reason)
+  const body = buildChatBody(cfg, messages, false)
+  if (tools.length > 0) {
+    body.tools = tools.map((t) => ({
+      type: 'function',
+      function: {
+        name: t.name.replace(/\./g, '_'),
+        description: t.description,
+        parameters: t.inputSchema
+      }
+    }))
+    body.tool_choice = 'auto'
+  }
+  const timeout = AbortSignal.timeout(90_000)
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders(cfg)
+    },
+    body: JSON.stringify(body),
+    signal: combined as never,
+    agent: pinningAgentSelector()
+  })
+  if (!resp.ok) {
+    const text = await resp.text().catch(() => '')
+    throw new Error(`AI API ${resp.status}: ${text.slice(0, 200)}`)
+  }
+  const data = (await resp.json()) as {
+    choices?: Array<{
+      message?: {
+        content?: string | null
+        tool_calls?: Array<{
+          id?: string
+          type?: string
+          function?: { name?: string; arguments?: string }
+        }>
+      }
+    }>
+  }
+  const message = data.choices?.[0]?.message
+  const toolCalls = (message?.tool_calls ?? [])
+    .map((c, i) => ({
+      id: c.id || `call_${i}`,
+      name: c.function?.name ?? '',
+      arguments: c.function?.arguments ?? '{}'
+    }))
+    .filter((c) => c.name)
+  return { content: message?.content ?? '', toolCalls }
 }
 
 // ─── 对话历史持久化 ───
@@ -467,9 +631,18 @@ export function stopAIStream(sessionId: string): boolean {
   return true
 }
 
+/** 把模型探测的 HTTP 状态翻译成用户能行动的错误，不甩裸状态码 */
+function describeModelsHttpError(status: number, url: string): string {
+  if (status === 401 || status === 403) return `认证失败（HTTP ${status}）：检查 API Key 是否正确`
+  if (status === 404)
+    return `端点路径不存在（HTTP 404）：检查 Base URL 是否漏了 /v1（${url}）`
+  if (status >= 500) return `端点异常（HTTP ${status}）：服务方暂时不可用`
+  return `端点回了 ${status}`
+}
+
 /**
  * 拉当前端点的模型列表（P-4①「BYOM」）。设置页那个「拉取模型」按钮的全部理由：
- * 用户填的是一个**地址**，不是 our 目录里的某一项，不拉一下他就不知道自己写对没有。
+ * 用户填的是一个**地址**，不是我们目录里的某一项，不拉一下他就不知道自己写对没有。
  *
  * 三条口径：
  * - 地址按 provider 的 modelsPath 相对 **baseUrl** 解析（Ollama 的清单在 `/api/tags`，
@@ -491,11 +664,11 @@ export async function listModels(): Promise<{
   const local = isLocalAiBaseUrl(cfg.baseUrl)
   try {
     const resp = await fetch(url, {
-      headers: cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {},
+      headers: authHeaders(cfg),
       signal: AbortSignal.timeout(8000) as never,
       agent: pinningAgentSelector()
     })
-    if (!resp.ok) return { ok: false, models: [], error: `端点回了 ${resp.status}`, url }
+    if (!resp.ok) return { ok: false, models: [], error: describeModelsHttpError(resp.status, url), url }
     let payload: unknown
     try {
       payload = await resp.json()
@@ -516,7 +689,9 @@ export async function listModels(): Promise<{
     return {
       ok: false,
       models: [],
-      error: local ? `本地端点没起来（${cfg.baseUrl}）：${why}` : why,
+      error: local
+        ? `本地端点没起来（${cfg.baseUrl}）：${why}`
+        : `网络不可达（${cfg.baseUrl}）：${why}`,
       url
     }
   }
@@ -656,6 +831,9 @@ export function registerAIIpc(): void {
   })
 
   // ─── 模型预设 IPC ───
+  typedHandle('ai:extractContext', (_e, req) =>
+    extractContext(req.context, { ...(req.maxChars ? { maxChars: req.maxChars } : {}) })
+  )
   typedHandle('ai:listPresets', () => listModelPresets())
   typedHandle('ai:savePreset', (_e, req) => saveModelPreset(req.preset))
   typedHandle('ai:deletePreset', (_e, req) => deleteModelPreset(req.id))

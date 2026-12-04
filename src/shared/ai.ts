@@ -1,11 +1,24 @@
 /**
  * Frond · AI 集成类型定义（P0-3）
  *
- * 产品只保留一套 DeepSeek 官方式配置；底层仍走 OpenAI 兼容协议，
- * 方便未来切换兼容端点。配置仅存本机，不上传任何遥测。
+ * BYOM：DeepSeek 默认，可切换 OpenAI 兼容 / Ollama / LM Studio /
+ * OpenRouter / 通义 / 自定义端点。配置仅存本机，不上传任何遥测。
  */
 
 import type { AICustomAction } from './aiActions'
+
+/**
+ * 模型能力标记（WP1-02）。
+ * 只用于路由与降级（Agent / 视觉 / RAG），**不做自动探测**：
+ * 猜错能力比让用户勾一下更糟。
+ */
+export interface AIModelCapabilities {
+  tools?: boolean
+  vision?: boolean
+  embedding?: boolean
+  /** 上下文窗口（tokens）；未知就不填，不要拿默认值冒充 */
+  contextWindow?: number
+}
 
 export interface AIConfig {
   /** 总开关 */
@@ -14,9 +27,9 @@ export interface AIConfig {
   apiKey: string
   /** 仅回传方向：本机是否存有 Key（脱敏回传，B40） */
   hasApiKey?: boolean
-  /** Base URL，默认 DeepSeek 官方端点 */
+  /** Base URL；默认取当前 provider 的预设地址 */
   baseUrl: string
-  /** 模型名，默认 deepseek-flash */
+  /** 模型名；默认取当前 provider 的预设模型 */
   model: string
   /** 系统提示词 */
   systemPrompt: string
@@ -24,20 +37,22 @@ export interface AIConfig {
   temperature: number
   maxTokens: number
   /**
-   * 客户端上下文预算（字符）：只裁剪历史消息，不改变 DeepSeek 固定的 1M 窗口。
+   * 客户端上下文预算（字符）：只裁剪历史消息，不改变模型窗口。
    * 0 表示不限制；最后一条用户消息永远保留。
    */
   contextChars: number
-  /** 思考模式：关闭时走非思考，适合快捷动作；开启时 temperature 不生效 */
+  /** 思考模式：关闭时走非思考，适合快捷动作；仅 DeepSeek provider 发送 */
   thinking: AIThinkingMode
-  /** 思考强度，仅在 thinking='enabled' 时发送 */
+  /** 思考强度，仅在 DeepSeek provider 且 thinking='enabled' 时发送 */
   reasoningEffort: AIReasoningEffort
   /** 已保存的模型预设列表（旧版本兼容；设置页不再暴露多预设入口） */
   modelPresets: AIModelPreset[]
   /** 用户自定义 Quick Actions（随 AI 配置一起存本机） */
   customActions: AICustomAction[]
-  /** 当前配置来自哪个内置 provider（旧版本兼容；产品固定 deepseek） */
+  /** 当前配置来自哪个内置 provider；缺省按 DeepSeek 兼容处理 */
   provider?: AIProviderPreset['id']
+  /** 用户显式标记的模型能力；缺省项用 provider 的保守默认 */
+  capabilities?: AIModelCapabilities
 }
 
 /** 模型预设：一组 baseUrl + model + apiKey 的快捷配置 */
@@ -51,6 +66,8 @@ export interface AIModelPreset {
   hasApiKey?: boolean
   /** 预设来源标记：custom / openai / deepseek / qwen / ollama / openrouter */
   provider?: string
+  /** 该预设的模型能力标记；缺省项用 provider 默认 */
+  capabilities?: AIModelCapabilities
 }
 
 export const DEEPSEEK_BASE_URL = 'https://api.deepseek.com/v1'
@@ -114,6 +131,8 @@ export const DEFAULT_AI_SYSTEM_PROMPT = [
 export const DEFAULT_AI_CONFIG: AIConfig = {
   enabled: false,
   apiKey: '',
+  provider: 'deepseek',
+  capabilities: {},
   baseUrl: DEEPSEEK_BASE_URL,
   model: DEEPSEEK_DEFAULT_MODEL,
   systemPrompt: DEFAULT_AI_SYSTEM_PROMPT,
@@ -127,9 +146,24 @@ export const DEFAULT_AI_CONFIG: AIConfig = {
   customActions: []
 }
 
+export interface AIToolCallPayload {
+  id: string
+  type: 'function'
+  function: {
+    name: string
+    arguments: string
+  }
+}
+
 export interface AIChatMessage {
-  role: 'system' | 'user' | 'assistant'
+  role: 'system' | 'user' | 'assistant' | 'tool'
   content: string
+  /** assistant 请求调用工具时携带（WP4 Agent 环） */
+  tool_calls?: AIToolCallPayload[]
+  /** role=tool 时指回哪次调用 */
+  tool_call_id?: string
+  /** role=tool 时的工具名，兼容部分端点 */
+  name?: string
 }
 
 /**
@@ -182,26 +216,25 @@ export interface AIChatSession {
 // ───────────────────── BYOM：provider 目录与可用性判定（P-4①）─────────────────────
 
 /**
- * 内置 provider 目录。产品只保留 DeepSeek 一项：它仍按 OpenAI 兼容端点
- * 处理，`modelsPath` 用于拉模型清单；目录不是「已连接」的证明，Key 仍由
- * 用户在设置里自行填写。
+ * 内置 provider 目录。
+ *
+ * 目录不是「已连接」的证明：Key 仍由用户自己填，本地端点可以没有 Key。
+ * `modelsPath` 只描述模型清单的相对路径；`capabilities` 是**保守默认**，
+ * 用户可以在设置页覆盖（WP1-02），不要用自动探测静默改写。
  */
 export interface AIProviderPreset {
   id: 'openai' | 'ollama' | 'lmstudio' | 'openrouter' | 'deepseek' | 'qwen' | 'custom'
   label: string
   baseUrl: string
   model: string
-  /** 本地端点不需要 key；远程一律要（没有凭据的远程调用不是本产品要支持的形态） */
+  /** 该 provider 的常规形态是否必须 Key；custom 由 baseUrl 是否本机决定 */
   keyRequired: boolean
   modelsPath: string
   hint: string
+  /** 保守默认能力；用户显式勾选优先 */
+  capabilities: AIModelCapabilities
 }
 
-/**
- * 产品只保留一套大模型配置：DeepSeek。
- * `findProvider` / `modelsPathFor` 仍保留字符串兜底，避免旧版本存下的
- * provider 值让启动直接报错；主进程按 OpenAI 兼容路径处理。
- */
 export const AI_PROVIDERS: AIProviderPreset[] = [
   {
     id: 'deepseek',
@@ -210,12 +243,107 @@ export const AI_PROVIDERS: AIProviderPreset[] = [
     model: DEEPSEEK_DEFAULT_MODEL,
     keyRequired: true,
     modelsPath: '/models',
-    hint: 'DeepSeek 官方 OpenAI 兼容端点'
+    hint: 'DeepSeek 官方 OpenAI 兼容端点',
+    capabilities: {
+      tools: true,
+      vision: false,
+      embedding: false,
+      contextWindow: DEEPSEEK_CONTEXT_TOKENS
+    }
+  },
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'gpt-4o-mini',
+    keyRequired: true,
+    modelsPath: '/models',
+    hint: 'OpenAI 官方端点；也可填兼容代理地址',
+    capabilities: { tools: true, vision: false, embedding: false }
+  },
+  {
+    id: 'ollama',
+    label: 'Ollama（本地）',
+    baseUrl: 'http://127.0.0.1:11434/v1',
+    model: 'llama3.2',
+    keyRequired: false,
+    modelsPath: '../api/tags',
+    hint: '本机 Ollama，无需 Key；模型清单走 /api/tags',
+    capabilities: { tools: false, vision: false, embedding: false }
+  },
+  {
+    id: 'lmstudio',
+    label: 'LM Studio（本地）',
+    baseUrl: 'http://127.0.0.1:1234/v1',
+    model: 'local-model',
+    keyRequired: false,
+    modelsPath: '/models',
+    hint: '本机 LM Studio，无需 Key；建议探测端点后选模型',
+    capabilities: { tools: false, vision: false, embedding: false }
+  },
+  {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    model: 'openai/gpt-4o-mini',
+    keyRequired: true,
+    modelsPath: '/models',
+    hint: 'OpenRouter 聚合端点，模型名用 provider/model',
+    capabilities: { tools: true, vision: false, embedding: false }
+  },
+  {
+    id: 'qwen',
+    label: '通义千问',
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    model: 'qwen-plus',
+    keyRequired: true,
+    modelsPath: '/models',
+    hint: '阿里云 DashScope OpenAI 兼容模式',
+    capabilities: { tools: true, vision: false, embedding: false }
+  },
+  {
+    id: 'custom',
+    label: '自定义端点',
+    baseUrl: '',
+    model: '',
+    keyRequired: false,
+    modelsPath: '/models',
+    hint: '手填任意 OpenAI 兼容地址；远程需 Key，本机/局域网可留空',
+    capabilities: { tools: false, vision: false, embedding: false }
   }
 ]
 
 export function findProvider(id: string | undefined): AIProviderPreset | undefined {
   return AI_PROVIDERS.find((p) => p.id === id)
+}
+
+/** DeepSeek 专属请求参数（thinking / reasoning_effort）只对它发送 */
+export function isDeepSeekProvider(provider: string | undefined): boolean {
+  return !provider || provider === 'deepseek'
+}
+
+/**
+ * 从 Base URL 推断 provider，专治旧版本「provider 一律写 deepseek」的存量配置。
+ * 只认已知 host/port；认不出返回 undefined，不硬塞。
+ */
+export function providerIdFromBaseUrl(baseUrl: string): AIProviderPreset['id'] | undefined {
+  let url: URL
+  try {
+    url = new URL((baseUrl ?? '').trim())
+  } catch {
+    return undefined
+  }
+  const host = url.hostname.toLowerCase()
+  const port = url.port
+  if (host === 'localhost' || host === '127.0.0.1') {
+    if (port === '11434') return 'ollama'
+    if (port === '1234') return 'lmstudio'
+  }
+  if (host === 'api.deepseek.com') return 'deepseek'
+  if (host === 'api.openai.com') return 'openai'
+  if (host === 'openrouter.ai') return 'openrouter'
+  if (host === 'dashscope.aliyuncs.com') return 'qwen'
+  return undefined
 }
 
 /**
@@ -303,6 +431,44 @@ export function modelsPathFor(provider: AIProviderPreset['id'] | undefined): str
 /** 内置目录自检用：目录里每一项都得能拼出可用的模型清单地址 */
 export function providerModelEndpoint(p: AIProviderPreset): string | null {
   return aiModelsUrl(p.baseUrl, p.modelsPath)
+}
+
+// ───────────────────── 模型能力（WP1-02）─────────────────────
+
+/**
+ * 解析生效能力：provider 保守默认 ← 用户显式标记。
+ * 只做字面合并，不推断、不探测；无法确认的 contextWindow 留空。
+ */
+export function modelCapabilities(cfg: {
+  provider?: string
+  capabilities?: AIModelCapabilities
+}): AIModelCapabilities {
+  const base = findProvider(cfg.provider)?.capabilities ?? {}
+  const override = cfg.capabilities ?? {}
+  const out: AIModelCapabilities = {
+    tools: override.tools ?? base.tools ?? false,
+    vision: override.vision ?? base.vision ?? false,
+    embedding: override.embedding ?? base.embedding ?? false
+  }
+  const contextWindow = override.contextWindow ?? base.contextWindow
+  if (typeof contextWindow === 'number' && Number.isFinite(contextWindow) && contextWindow > 0) {
+    out.contextWindow = Math.trunc(contextWindow)
+  }
+  return out
+}
+
+export function supportsTools(cfg: {
+  provider?: string
+  capabilities?: AIModelCapabilities
+}): boolean {
+  return modelCapabilities(cfg).tools === true
+}
+
+export function supportsVision(cfg: {
+  provider?: string
+  capabilities?: AIModelCapabilities
+}): boolean {
+  return modelCapabilities(cfg).vision === true
 }
 
 // ───────────────────── 前台上下文（P-4⑤ Screen Awareness 第一层）─────────────────────

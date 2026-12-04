@@ -36,6 +36,8 @@ export interface PluginManifest {
   searchable?: boolean
   api?: PluginApiMode
   permissions?: string[]
+  /** WP2-03：声明式上下文动作（需 permissions 含 ai.run 才会出现在动作面板） */
+  contextActions?: import('../plugin-protocol').PluginContextAction[]
 }
 
 export type PluginOriginKind = 'builtin' | 'market' | 'local' | 'dev'

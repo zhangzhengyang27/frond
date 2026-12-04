@@ -337,7 +337,7 @@ Clipboard/Alert/open/environment）均已接宿主能力，见源码内「已接
 2. 提交索引：编辑 **`curated-index.json`**（官方精选索引，随应用分发）追加条目——
    schema 与 `plugins.json` 完全一致，但 `download` **必须 https** 且**必须带 sha256**
    （主进程 fail-closed 校验，缺哈希的远程条目会被剔除）；`category` 字段可选（市场页筛选用）；
-   暂时以 issue/PR 形式提交到 frond-app/frond-desktop 仓库；
+   暂时以 issue/PR 形式提交到 `zhangzhengyang27/frond` 仓库；
 3. 线上官方索引仓库建好后，`market.ts` 的 `OFFICIAL_INDEX_URL` 指向其 raw 地址即完成切换，
    市场页「远程索引」输入框随之预填；
 4. 内置 21 件走仓库根 `plugins.json`（本地相对路径形态，随包分发），与精选索引互不干扰。

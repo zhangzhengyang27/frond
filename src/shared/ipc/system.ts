@@ -51,6 +51,8 @@ export interface SystemIpc {
   'system:info': { req: void; res: FrondSystemInfo }
   'system:hardware': { req: void; res: HardwareInfo }
   'system:openPath': { req: { p: string }; res: boolean }
+  /** WP2-01：在 Finder / Explorer 中定位文件（路径守卫与 openPath 相同） */
+  'system:showItemInFolder': { req: { p: string }; res: boolean }
   'system:openExternal': { req: { url: string }; res: boolean }
   'system:frontmostApp': { req: void; res: string | null }
 

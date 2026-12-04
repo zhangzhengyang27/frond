@@ -101,6 +101,11 @@ import {
   getRegisteredAccelerators
 } from './hotkeys'
 import { findHotkeyConflict } from './hotkeyConflicts'
+import { readContextCaptureConfig, writeContextCaptureConfig } from '../utils/contextCapture'
+import {
+  authorizePluginContextAction,
+  listPluginContextActions
+} from './pluginContextActions'
 import { getShortcutConfig } from '../modules/globalShortcuts'
 import { dispatchMainAction } from './actionHandlers'
 import { setPluginSearchItems, listPluginSearchItems } from './pluginSearchIndex'
@@ -419,6 +424,17 @@ export function registerLauncherIpc(): void {
   typedHandle('launcher:hotkeys:getConfig', () => readHotkeyConfig())
   // 最近一轮注册的冲突清单（V4 P0-3：设置页冲突提示）
   typedHandle('launcher:hotkeys:getConflicts', () => getHotkeyConflicts())
+  // WP2-02：系统级上下文捕获配置
+  typedHandle('launcher:contextCapture:getConfig', () => readContextCaptureConfig())
+  typedHandle('launcher:contextCapture:setConfig', (_e, patch) => ({
+    ok: true,
+    config: writeContextCaptureConfig(patch)
+  }))
+  // WP2-03：插件上下文动作（列表阶段就按权限过滤）
+  typedHandle('launcher:contextActions:list', () => listPluginContextActions())
+  typedHandle('launcher:contextActions:authorize', (_e, req) =>
+    authorizePluginContextAction(req.pluginId, req.actionId)
+  )
   // 统一动作执行端（#4：与窗口无关的动作由 main 注册表分发，全入口共用）
   typedHandle('action:invoke', (_e, { action }) => dispatchMainAction(action))
 

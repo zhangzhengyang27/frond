@@ -11,6 +11,13 @@ import { log } from '../../services/LogService'
 import { dispatchMainAction, type MainAction } from '../../launcher/actionHandlers'
 import { runPrompt } from '../../services/AIService'
 import { runPluginCommandDetached } from '../../launcher/runtime'
+import { calendarService } from '../../services/CalendarService'
+import { reminderService } from '../../services/ReminderService'
+import { notesRepository } from '../../db/repos/NotesRepository'
+import { pomodoroStore } from '../../stores'
+import { collectDigestContext, digestAiPrompt, renderDigest } from './digest'
+import { NotificationType } from '../../../shared/wire/system'
+import type { AIDigestAction, DigestContext, DigestRunSummary } from '../../../shared/automation'
 import { cronError, cronMatches, firesPerDay, parseCron } from './cron'
 import { typedHandle } from '../../ipc/typedIpc'
 import { PLUGIN_MAX_ARGUMENTS } from '../../../shared/plugin-protocol'
@@ -18,16 +25,21 @@ import {
   AUTOMATION_ACTION_TYPES,
   AUTOMATION_ID_MAX,
   AUTOMATION_MAX_FIRES_PER_DAY,
+  DIGEST_SOURCES,
+  DIGEST_TEMPLATES,
   MAX_AUTOMATION_TASKS,
   MAX_AUTOMATION_TASKS_PER_PLUGIN,
   ownerPluginId,
   type AutomationAction,
   type AutomationOwner,
   type AutomationTask,
-  type AutomationTaskView
+  type AutomationTaskView,
+  type DigestSource,
+  type DigestTemplate
 } from '../../../shared/automation'
 
 const PREF_KEY = 'automation.tasks'
+const LAST_DIGEST_KEY = 'automation.lastDigest'
 const TICK_MS = 30_000
 const MINUTE_MS = 60_000
 
@@ -41,6 +53,25 @@ export function sanitizeAction(raw: unknown): AutomationAction | null {
   const a = raw as Record<string, unknown>
   if (typeof a.type !== 'string' || !AUTOMATION_ACTION_TYPES.includes(a.type as never)) return null
   switch (a.type) {
+    case 'aiDigest': {
+      const template = a.template
+      if (!DIGEST_TEMPLATES.includes(template as never)) return null
+      const sources = Array.isArray(a.sources)
+        ? [...new Set(a.sources.filter((s): s is DigestSource => DIGEST_SOURCES.includes(s as never)))]
+        : []
+      if (sources.length === 0) return null
+      const output = a.output === 'note' ? 'note' : a.output === 'notification' ? 'notification' : null
+      if (!output) return null
+      const prompt = str(a.prompt, 2000)
+      return {
+        type: 'aiDigest',
+        template: template as DigestTemplate,
+        sources,
+        output,
+        ...(prompt ? { prompt } : {}),
+        ...(a.useAI === true ? { useAI: true } : {})
+      }
+    }
     case 'ai': {
       const prompt = str(a.prompt, 4000)
       return prompt ? { type: 'ai', prompt } : null
@@ -330,6 +361,100 @@ export function removeTasksOwnedByPlugin(pluginId: string): number {
   return removed
 }
 
+async function executeDigest(
+  action: AIDigestAction
+): Promise<{ ok: boolean; error?: string | undefined; digest?: DigestRunSummary }> {
+  const digestDeps = {
+    now: () => Date.now(),
+    async calendar() {
+      const { auth, events } = await calendarService.getSchedule(action.template === 'weekly' ? 7 : 1)
+      if (auth !== 'authorized') throw new Error('日历未授权')
+      return events.map((e) => ({
+        title: e.title,
+        startMs: e.startMs,
+        endMs: e.endMs,
+        allDay: e.isAllDay
+      }))
+    },
+    reminders() {
+      return reminderService.list({ isDeleted: false }).map((r) => ({
+        title: r.title,
+        dueAt: r.dueAt,
+        remindAt: r.remindAt,
+        completed: r.isCompleted
+      }))
+    },
+    focus() {
+      const s = pomodoroStore.getStatistics()
+      return { today: s.today.work, week: s.week.work, month: s.month.work }
+    },
+    notes(sinceMs: number) {
+      return notesRepository
+        .getNotes({ isDeleted: false })
+        .filter((n) => n.updatedAt >= sinceMs)
+        .map((n) => ({ id: n.id, title: n.title, updatedAt: n.updatedAt }))
+    }
+  }
+  const ctx: DigestContext = await collectDigestContext(action, digestDeps)
+  const local = renderDigest(action, ctx)
+  const title = local.title
+  let markdown = local.markdown
+  if (action.useAI) {
+    const res = await runPrompt(digestAiPrompt(action, ctx))
+    if (!res.ok || !res.text.trim()) {
+      return { ok: false, error: `AI 生成简报失败：${res.error ?? '空回答'}` }
+    }
+    markdown = res.text.trim() + '\n'
+  }
+  let noteId: string | undefined
+  if (action.output === 'note') {
+    const note = notesRepository.addNote({ title, content: markdown })
+    noteId = note.id
+  } else {
+    const body = markdown
+      .replace(/^#+\s*/gm, '')
+      .replace(/^>\s?/gm, '')
+      .replace(/\n{2,}/g, '\n')
+      .trim()
+      .slice(0, 900)
+    const { NotificationService } = await import('../../services/NotificationService')
+    NotificationService.getInstance().show(NotificationType.INFO, title, body, {})
+  }
+  // 来源计数用于设置页的“这份简报从哪来”；点击 source 会打开对应第一方页面。
+  const counts: Record<DigestSource, number> = {
+    calendar: ctx.calendar.length,
+    reminders: ctx.reminders.length,
+    focus: ctx.focus?.today ?? 0,
+    notes: ctx.notes.length
+  }
+  const digest: DigestRunSummary = {
+    title,
+    generatedAt: ctx.generatedAt,
+    output: action.output,
+    sources: action.sources.map((source) => ({ source, count: counts[source] })),
+    ...(noteId ? { noteId } : {})
+  }
+  try {
+    prefRepository.set(LAST_DIGEST_KEY, JSON.stringify(digest))
+  } catch (error) {
+    log.warn('automation', '保存简报摘要失败：' + (error as Error).message)
+  }
+  return { ok: true, digest }
+}
+
+/** 最近一次简报摘要（设置页展示来源；没有就返回 null） */
+export function lastDigestSummary(): DigestRunSummary | null {
+  try {
+    const raw = prefRepository.get(LAST_DIGEST_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as DigestRunSummary
+    if (!parsed || typeof parsed.title !== 'string' || !Array.isArray(parsed.sources)) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
 /**
  * 把动作映射到主进程执行端。
  *
@@ -340,7 +465,8 @@ export function removeTasksOwnedByPlugin(pluginId: string): number {
 async function executeAction(
   action: AutomationAction,
   pluginId: string | null
-): Promise<{ ok: boolean; error?: string | undefined }> {
+): Promise<{ ok: boolean; error?: string | undefined; digest?: DigestRunSummary }> {
+  if (action.type === 'aiDigest') return executeDigest(action)
   if (action.type === 'ai') {
     const res = await runPrompt(action.prompt)
     return res.ok ? { ok: true } : { ok: false, error: res.error }
@@ -458,7 +584,9 @@ export function saveTasksFrom(raw: unknown): {
   return { tasks: taskViews(), rejected }
 }
 
-export async function runTaskNow(id: string): Promise<{ ok: boolean; error?: string | undefined }> {
+export async function runTaskNow(
+  id: string
+): Promise<{ ok: boolean; error?: string | undefined; digest?: DigestRunSummary }> {
   const t = readTasks().find((x) => x.id === id)
   if (!t) return { ok: false, error: '没有这个任务' }
   try {
@@ -488,6 +616,7 @@ export function registerAutomationIpc(): void {
   typedHandle('automation:list', () => taskViews())
   typedHandle('automation:save', (_e, { tasks }) => saveTasksFrom(tasks))
   typedHandle('automation:runNow', (_e, { id }) => runTaskNow(String(id ?? '')))
+  typedHandle('automation:lastDigest', () => lastDigestSummary())
   typedHandle('automation:setEnabled', (_e, { id, enabled }) => {
     const tasks = readTasks().map((t) => (t.id === id ? { ...t, enabled: !!enabled } : t))
     writeTasks(tasks)

@@ -86,6 +86,10 @@ export async function confirmPluginImport(dirPath: string): Promise<boolean> {
         perms.length > 0
           ? `声明的敏感权限：\n${perms.map((p) => `· ${PLUGIN_PERMISSION_LABELS[p]}（${p}）`).join('\n')}\n\n`
           : '未声明敏感权限（读取剪贴板 / 网络 / 打开文件将被拒绝）。\n\n'
+      const actionCount = manifest.contextActions?.length ?? 0
+      if (actionCount > 0) {
+        permDetail += `声明了 ${actionCount} 个上下文动作：选中内容会发送到 AI 模型，由宿主执行。\n\n`
+      }
     }
   } catch {
     permDetail = '（无法读取 plugin.json，导入后将按未声明处理）\n\n'

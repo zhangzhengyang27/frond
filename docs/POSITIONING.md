@@ -22,7 +22,7 @@
 
 - ✅ **启动器**：Alt+Space 胶囊唤起（热唤起毫秒级，e2e 硬断言 <200ms，实测口径见 `docs/PERF_BASELINE.md`）、命令注册表（**现状是两套并行**：`shared/commands.ts` 静态清单 + `shared/commandRegistry.ts` 仅 3 个 provider，收敛见 `RAYCAST_PARITY_PLAN_V5.md` P-7）、⌘K 命令面板、25 个第一方内联页
 - ✅ **插件系统**：BrowserView 运行时 + 声明式 List 协议 + 偏好设置 + 网络代理 + 插件中心（启停/更新/卸载）+ 热重载开发模式 + 第三方开发者 CLI（`pnpm plugin init/pack/publish`，2026-10）
-- ✅ **基础 AI**：OpenAI 兼容 Chat（用户自配 Key，baseUrl 可自定义）、流式响应、3 个预设命令（翻译/总结/改写）
+- ✅ **AI 与上下文动作**：OpenAI 兼容 Chat（DeepSeek 默认，可切 OpenAI / Ollama / LM Studio / OpenRouter / 通义 / 自定义端点，本机端点免 Key）、流式响应 + Markdown + 停止；10 个内置动作覆盖文本 / 文件 / 图片 OCR / 网页 / 剪贴板 / 笔记 6 类上下文，结果可复制、存笔记、建提醒、插入笔记、继续问；MCP 工具注册进根搜索。**边界**：文件只带路径、网页只带标题 + URL、图片只走 OCR，无 Agent 工具环
 - ✅ **截图与标注**：`electron-screenshots` 接管采集/标注（⌥⇧S），确定后落盘到截图库并触发 OCR 索引；截图库支持按图内文字/日期搜索 +「粘贴最近截图」。Intel (x64) 采集不可用（上游无预编译），截图库搜索不受影响
 - ✅ **番茄钟**：三模式 + 任务 + 多项目 + 统计 + 专注护盾（应用屏蔽）
 - ✅ **系统集成**：系统命令包（6 条）、窗口管理（12 动作）、Quicklinks（参数化）、剪贴板历史（持久化/回车粘贴/置顶）、片段文本扩展（触发词/动态占位符/富文本）、文件搜索（FTS5 增量索引，未就绪回退 mdfind / PowerShell）
@@ -33,7 +33,7 @@
 - ❌ **多语言**（1.0 仅中文）——**2026-09-20 复核维持不做，且是唯一维持项**（Decision-011 的明确例外）
 - ❌ **移动端**（长期观望）
 - ❌ **跑未改动的 Raycast 商店扩展**——不引入 Node worker 运行时；生态走自建远程索引分发（见 `RAYCAST_PARITY_PLAN_V5.md` P-3）
-- ✅ **AI 平台化（2026-09-20 立项，Decision-011 推翻原「不做」）**：BYOM 多 provider（Ollama/OpenRouter/自定义兼容端点）、MCP client 最小面、Automations、Screen Awareness。原「AI 深化融入模块」四候选已全部落地（OCR 识字问 AI / 笔记摘要 / 番茄钟日报 / 剪贴板加工），本期在其之上继续
+- ✅ **AI 平台化（2026-09-20 立项，Decision-011 推翻原「不做」）**：BYOM 多 provider 已恢复（DeepSeek 默认 + OpenAI / Ollama / LM Studio / OpenRouter / 通义 / 自定义；DG-1=A，2026-12-04）、MCP client 最小面（stdio）、Automations、Screen Awareness、上下文动作面板已落地。原「AI 深化融入模块」四候选已全部落地（OCR 识字问 AI / 笔记摘要 / 番茄钟日报 / 剪贴板加工），本期在其之上继续
 - ✅ **账号与双向云同步（2026-09-20 立项，Decision-011）**：本地优先重述为「本地优先 + **可选**端到端加密同步」——默认关闭、显式开启、密钥不出本机、不得要求先登录
 - ✅ **自定义主题（已联动启动器）**：用户主题文件 `userData/themes/*.json` 已可用（`main/modules/userThemes.ts`），主题派生的 12 个 `--launcher-*` 表面/文本键会进胶囊窗（`launcherThemeVars()`）；**强调色与几何不联动**，边界见 Decision-012；2026-12-04 v6 Raycast Atelier 起，内置视觉的红色只做品牌标点、交互色为蓝（覆盖 D5 单 System Blue）
 - ✅ **Calendar 集成（2026-09-17 立项，完整对齐）**：原「不做」决策推翻。分期落地：系统日历只读（根搜索下一个会议）→ My Schedule → Create Event 写回 → 入会链接识别/自动入会。原本地假数据日历页由真实 EventKit 数据替代

@@ -11,13 +11,15 @@ import type { FirstPartyPage } from '../shared/commands'
 import type { McpToolArg } from '../shared/mcp'
 import type { PopToRootMode } from '../shared/popToRoot'
 import type { ScreenshotWindowInfo } from '../shared/wire/screenshot'
-import type { AIStreamChunk } from '../shared/ai'
+import type { AIContext } from '../shared/aiActions'
+import type { ContextCaptureConfig } from '../shared/contextCapture'
 import type { Density } from '../shared/density'
 import type { CapsuleGlass } from '../shared/capsuleGlass'
 import { typedInvoke } from './typedIpc'
 import type { IpcRequest } from '../shared/ipc-contract'
 import type { CommandHotkeySpec } from '../shared/wire/plugins'
 import type { ExpansionConfig } from '../shared/wire/plugins'
+import { createAiApi } from './ai'
 import type { PluginStateSnapshot } from '../shared/plugin-protocol'
 // Re-export types for renderer process
 export type {
@@ -423,6 +425,8 @@ const api = {
     info: () => typedInvoke('system:info'),
     hardware: () => typedInvoke('system:hardware'),
     openPath: (p: IpcRequest<'system:openPath'>['p']) => typedInvoke('system:openPath', { p }),
+    showItemInFolder: (p: IpcRequest<'system:showItemInFolder'>['p']) =>
+      typedInvoke('system:showItemInFolder', { p }),
     openExternal: (url: IpcRequest<'system:openExternal'>['url']) => typedInvoke('system:openExternal', { url }),
     frontmostApp: () => typedInvoke('system:frontmostApp')
   },
@@ -582,9 +586,14 @@ const api = {
       ipcRenderer.on('launcher:firstparty:open', l as never)
       return () => ipcRenderer.removeListener('launcher:firstparty:open', l as never)
     },
-    /** B1 系统级划词：主进程捕获到选中文本后交给胶囊，由 AI 页发起解释 */
-    onSelectionAI: (cb: (payload: { text: string }) => void): (() => void) => {
-      const l = (_e: unknown, payload: { text: string }): void => cb(payload)
+    /** B1 系统级划词：主进程捕获上下文（文本/文件/图片/URL）后交给胶囊 */
+    onSelectionAI: (
+      cb: (payload: { text?: string; context?: AIContext; note?: string }) => void
+    ): (() => void) => {
+      const l = (
+        _e: unknown,
+        payload: { text?: string; context?: AIContext; note?: string }
+      ): void => cb(payload)
       ipcRenderer.on('launcher:selection-ai', l as never)
       return () => ipcRenderer.removeListener('launcher:selection-ai', l as never)
     },
@@ -628,6 +637,14 @@ const api = {
       typedInvoke('launcher:hotkeys:setSelectionAI', { accelerator }),
     hotkeysSetCommand: (accelerator: string, spec: CommandHotkeySpec | null) =>
       typedInvoke('launcher:hotkeys:setCommand', { accelerator, spec }),
+    /** WP2-02：系统级上下文捕获（敏感应用黑名单 / 总开关） */
+    contextCaptureGetConfig: () => typedInvoke('launcher:contextCapture:getConfig'),
+    contextCaptureSetConfig: (patch: Partial<ContextCaptureConfig>) =>
+      typedInvoke('launcher:contextCapture:setConfig', patch),
+    /** WP2-03：插件上下文动作（只返回已声明 ai.run 且启用的插件） */
+    contextActionsList: () => typedInvoke('launcher:contextActions:list'),
+    contextActionsAuthorize: (pluginId: string, actionId: string) =>
+      typedInvoke('launcher:contextActions:authorize', { pluginId, actionId }),
     /** 两段式直达（主热键后按住修饰键再按字母） */
     hotkeysSetChord: (letter: string, spec: CommandHotkeySpec | null) =>
       typedInvoke('launcher:hotkeys:setChord', { letter, spec }),
@@ -764,55 +781,15 @@ const api = {
     pasteNext: () => typedInvoke('cliphist:pasteNext')
   },
   // AI 服务（P0-3：OpenAI 兼容 API + 流式响应 + 对话历史 + 模型预设）
-  ai: {
-    getConfig: () => typedInvoke('ai:getConfig'),
-    setConfig: (patch: IpcRequest<'ai:setConfig'>['patch']) => typedInvoke('ai:setConfig', { patch }),
-    isConfigured: () => typedInvoke('ai:isConfigured'),
-    /** 前台上下文（P-4⑤ 第一层）：只读应用名+窗口标题，开关在 AI 页 */
-    getFrontmostContext: () => typedInvoke('ai:frontmostContext'),
-    /** BYOM：探测当前端点并拉模型列表（P-4①） */
-    listModels: () => typedInvoke('ai:listModels'),
-    /** MCP 客户端最小面（P-4②）：连接只认已存配置的 id */
-    mcpOverview: () => typedInvoke('mcp:overview'),
-    mcpSetServers: (servers: unknown) => typedInvoke('mcp:setServers', { servers }),
-    mcpConnect: (id: string) => typedInvoke('mcp:connect', { id }),
-    mcpStop: (id: string) => typedInvoke('mcp:stop', { id }),
-    mcpCallTool: (id: string, tool: string, args: Record<string, unknown>) =>
-      typedInvoke('mcp:callTool', { id, tool, args }),
-    /** 工具清单缓存 → 根搜索命令（P-4② 收尾）：纯读缓存，不 spawn */
-    mcpToolCommands: () => typedInvoke('mcp:toolCommands'),
-    /** 从搜索框跑一个工具（未连接时主进程先连接；参数以字符串送，类型主进程定） */
-    mcpRunTool: (payload: { id: string; tool: string; args: Record<string, string> }) =>
-      typedInvoke('mcp:runTool', payload),
-    /** Automations（P-4④） */
-    automationList: () => typedInvoke('automation:list'),
-    automationSave: (tasks: unknown) => typedInvoke('automation:save', { tasks }),
-    automationRunNow: (id: string) => typedInvoke('automation:runNow', { id }),
-    automationSetEnabled: (id: string, enabled: boolean) =>
-      typedInvoke('automation:setEnabled', { id, enabled }),
-    chat: (sessionId: IpcRequest<'ai:chat'>['sessionId'], messages: IpcRequest<'ai:chat'>['messages']) => typedInvoke('ai:chat', { sessionId, messages }),
-    /** AI Quick Actions：动作 + 上下文，非流式返回完整结果 */
-    runAction: (actionId: string, context: IpcRequest<'ai:runAction'>['context']) =>
-      typedInvoke('ai:runAction', { actionId, context }),
-    /** 停止当前会话的流式生成 */
-    stop: (sessionId: string) => typedInvoke('ai:stop', { sessionId }),
-    onStreamChunk: (cb: (payload: { sessionId: string } & AIStreamChunk) => void): (() => void) => {
-      const listener = (_e: Electron.IpcRendererEvent, payload: unknown): void =>
-        cb(payload as { sessionId: string } & AIStreamChunk)
-      ipcRenderer.on('ai:stream-chunk', listener)
-      return () => ipcRenderer.removeListener('ai:stream-chunk', listener)
-    },
-    // 对话历史
-    listSessions: () => typedInvoke('ai:listSessions'),
-    getSession: (id: string) => typedInvoke('ai:getSession', { id }),
-    saveSession: (session: IpcRequest<'ai:saveSession'>) => typedInvoke('ai:saveSession', session),
-    deleteSession: (id: string) => typedInvoke('ai:deleteSession', { id }),
-    clearSessions: () => typedInvoke('ai:clearSessions'),
-    // 模型预设
-    listPresets: () => typedInvoke('ai:listPresets'),
-    savePreset: (preset: IpcRequest<'ai:savePreset'>['preset']) => typedInvoke('ai:savePreset', { preset }),
-    deletePreset: (id: string) => typedInvoke('ai:deletePreset', { id }),
-    applyPreset: (id: string) => typedInvoke('ai:applyPreset', { id })
+  ai: createAiApi(),
+  // WP8-01：本地使用指标（只读/导出/清空；record 供渲染端动作埋点）
+  metrics: {
+    record: (event: IpcRequest<'metrics:record'>['event'], props?: IpcRequest<'metrics:record'>['props']) =>
+      typedInvoke('metrics:record', { event, ...(props ? { props } : {}) }),
+    list: (limit?: number) => typedInvoke('metrics:list', { ...(limit !== undefined ? { limit } : {}) }),
+    stats: () => typedInvoke('metrics:stats'),
+    exportJson: () => typedInvoke('metrics:exportJson'),
+    clear: () => typedInvoke('metrics:clear')
   },
   // 轻量笔记（Notes）
   notes: {
@@ -878,7 +855,7 @@ const api = {
     query: (
       q: string,
       limit?: number,
-      opts?: { mode?: 'name' | 'content'; onlyIn?: string | undefined }
+      opts?: { mode?: 'name' | 'content'; onlyIn?: string | undefined; indexOnly?: boolean }
     ) =>
       typedInvoke('find:files', { query: q, limit, opts }),
     reveal: (filePath: string) => typedInvoke('find:reveal', { filePath })

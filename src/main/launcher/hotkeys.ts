@@ -21,7 +21,7 @@ import { globalKeyHook } from '../modules/globalKeys'
 import { acceleratorModifiers, keycodeToLetter, keycodeToModifier } from '../modules/keycodes'
 import { dispatchMainAction } from './actionHandlers'
 import { log } from '../services/LogService'
-import { captureSelectedText } from '../utils/selectionCapture'
+import { captureSystemContext } from '../utils/contextCapture'
 
 const HOTKEY_NS = 'sys.hotkeys'
 const DEFAULT_MAIN = 'Alt+Space'
@@ -279,25 +279,35 @@ function onScreenshotHotkey(): void {
     })
 }
 
-/** B1 · 划词热键：捕获选中文本后交给胶囊 AI 页；失败时给一条可解释通知 */
+/** B1 · 划词热键：捕获上下文（文本/文件/图片/URL）后交给胶囊动作面板 */
 async function onSelectionAIHotkey(): Promise<void> {
-  const result = await captureSelectedText()
+  const result = await captureSystemContext()
   if (!result.ok) {
     const body =
-      result.error === 'accessibility-denied'
-        ? '需要「辅助功能」权限才能读取选中文本：系统设置 → 隐私与安全性 → 辅助功能'
-        : result.error === 'unsupported'
-          ? '当前平台不支持系统级划词'
-          : '没有读到选中文本：先在任意应用里选中一段文字，再按快捷键'
+      result.error === 'sensitive-app'
+        ? `已在「${result.app ?? '当前应用'}」暂停读取：敏感应用默认不触发（可在设置里调整黑名单）`
+        : result.error === 'disabled'
+          ? '上下文捕获已关闭：到设置 → 快捷键里重新打开'
+          : result.error === 'unsupported'
+            ? '当前平台不支持系统级划词'
+            : result.error === 'failed'
+              ? (result.note ?? '捕获失败：请确认应用允许模拟复制，或直接选中文本后重试')
+              : '没有读到内容：先选中文字/文件，或把 URL 复制到剪贴板再按快捷键'
     new Notification({ title: 'Quick AI', body }).show()
+    if (result.error === 'failed' || result.error === 'sensitive-app') {
+      log.warn('hotkeys', `上下文捕获跳过：${result.error} ${result.app ?? ''}`)
+    }
     return
   }
 
   showLauncherWindow()
   const win = getLauncherWindow()
-  if (!win) return
+  if (!win || !result.context) return
   const send = (): void => {
-    win.webContents.send('launcher:selection-ai', { text: result.text ?? '' })
+    win.webContents.send('launcher:selection-ai', {
+      context: result.context,
+      ...(result.note ? { note: result.note } : {})
+    })
   }
   // 冷启动时窗口可能还在加载：等 did-finish-load 再发，否则消息直接丢
   if (win.webContents.isLoading()) win.webContents.once('did-finish-load', send)

@@ -39,6 +39,7 @@ export {
   cancelScheduledCommand
 } from './platform'
 export type { AlertAction, PluginSchedule, PluginScheduleInput } from './platform'
+export type { ContextActionDeclaration } from './types'
 export type {
   ListProps,
   ListItemProps,

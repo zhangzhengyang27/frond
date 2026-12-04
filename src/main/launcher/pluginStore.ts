@@ -23,7 +23,8 @@ import {
   isPluginPermission,
   sanitizePluginArguments,
   sanitizePluginCommandMode,
-  sanitizePluginPreferences
+  sanitizePluginPreferences,
+  sanitizePluginContextActions
 } from '../../shared/plugin-protocol'
 import type { InstalledPlugin, PluginManifest, PluginOrigin } from '../../shared/wire/plugins'
 import { getLauncherDocStore } from './docStore'
@@ -248,6 +249,12 @@ export function readManifest(dir: string): PluginManifest {
         else delete c.arguments
       }
     }
+  }
+  // WP2-03：上下文动作清洗（fail-closed，非法项整条剔除）
+  if (manifest.contextActions !== undefined) {
+    const cleaned = sanitizePluginContextActions(manifest.contextActions)
+    if (cleaned.length) manifest.contextActions = cleaned
+    else delete manifest.contextActions
   }
   if (manifest.devServer) {
     // devServer 页面持有完整 launcherApi，明文 http 可被 MITM 持续注入 JS：

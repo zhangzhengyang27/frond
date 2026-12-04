@@ -33,6 +33,9 @@ export default defineConfig({
       'e2e/**',
       'scripts/**/*.{js,mjs,cjs}',
       '**/node_modules/**',
+      // 打包产物会原样带上插件目录里的 lib.test.js；不排掉的话跑过 build:win 后
+      // 单测数量会凭空多出 21 个文件（测的是安装包副本，不是源码）
+      'out/**',
       'references/**',
       'test-results/**'
     ],
@@ -51,6 +54,7 @@ export default defineConfig({
         'e2e/**',
         'scripts/**',
         '**/node_modules/**',
+        'out/**',
         'references/**',
         'test-results/**'
       ]

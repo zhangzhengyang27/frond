@@ -101,7 +101,10 @@ import { registerFloatingNoteIpc } from './modules/floatingNote'
 import { focusShield, registerFocusShieldIpc } from './modules/focusShield'
 // AI 服务（P0-3：OpenAI 兼容 API + 流式响应）
 import { registerAIIpc } from './services/AIService'
+import { registerAgentIpc } from './ai/agent/ipc'
 import { registerMcpIpc, stopAllMcpServers } from './services/mcp/store'
+import { registerMetricsIpc } from './ipc/metrics'
+import { metricsService } from './services/MetricsService'
 import {
   registerAutomationIpc,
   startAutomationEngine,
@@ -467,7 +470,12 @@ void app
 
     // AI 服务（P0-3）
     registerAIIpc()
+    // WP4：Agent 任务模式（只读工具自动跑，写工具逐次审批）
+    registerAgentIpc()
     registerMcpIpc()
+    // WP8-01：本地指标（只落 SQLite；设置页可导出/清空）
+    registerMetricsIpc()
+    metricsService.record('app_launch', { version: app.getVersion(), platform: process.platform })
     // Automations（P-4④）：设置页读写 + 引擎心跳的 IPC
     registerAutomationIpc()
     // 心跳必须单独起：只注册 IPC 的话，任务写得进库，但到点没人触发

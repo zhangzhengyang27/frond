@@ -25,25 +25,58 @@
           <span>{{ requestMeta }}</span>
           <span v-if="promptInfo.truncated" class="ai-action-warn">超出部分已截断</span>
         </div>
-
-        <div v-if="actions.length > 0" class="ai-action-list">
-          <button
-            v-for="(action, i) in actions"
-            :key="action.id"
-            type="button"
-            class="ai-action-item"
-            :class="{ active: i === activeIndex }"
-            @mouseenter="activeIndex = i"
-            @mousedown.prevent="choose(action)"
+        <div v-if="extracted && extracted.sources.length > 0" class="ai-action-sources">
+          <span
+            v-for="(source, i) in extracted.sources"
+            :key="`${source.kind}-${i}`"
+            class="ai-action-source"
+            :title="source.detail || source.label"
           >
-            <span class="ai-action-icon"><AppIcon :icon="action.icon" :size="16" /></span>
-            <span class="ai-action-label">{{ action.label }}</span>
-            <span class="ai-action-hint">{{ action.hint }}</span>
-            <kbd v-if="i < 9">{{ i + 1 }}</kbd>
-          </button>
+            {{ source.label }}
+          </span>
+          <span v-if="!extracted.hasBody" class="ai-action-warn">仅元数据</span>
+        </div>
+        <div v-if="extracted?.note" class="ai-action-note">{{ extracted.note }}</div>
+        <label v-if="extracted?.truncated" class="ai-action-full">
+          <input v-model="sendFull" type="checkbox" @change="loadExtraction" />
+          发送全文（{{ extracted.originalChars }} 字，会超过默认 3000 字上限）
+        </label>
+        <details v-if="extracted?.text" class="ai-action-content">
+          <summary>查看将发送的内容（前 500 字）</summary>
+          <pre>{{ extracted.text.slice(0, 500) }}</pre>
+        </details>
+
+        <input
+          v-model="actionQuery"
+          class="ai-action-filter"
+          type="text"
+          placeholder="搜索动作…"
+          spellcheck="false"
+        />
+
+        <div v-if="filteredActions.length > 0" class="ai-action-list">
+          <template v-for="group in groupedActions" :key="group.group">
+            <div class="ai-action-group">{{ group.label }}</div>
+            <button
+              v-for="item in group.items"
+              :key="item.action.id"
+              type="button"
+              class="ai-action-item"
+              :class="{ active: item.index === activeIndex }"
+              @mouseenter="activeIndex = item.index"
+              @mousedown.prevent="choose(item.action)"
+            >
+              <span class="ai-action-icon">
+                <AppIcon :icon="item.action.icon" :size="16" />
+              </span>
+              <span class="ai-action-label">{{ item.action.label }}</span>
+              <span class="ai-action-hint">{{ item.action.hint }}</span>
+              <kbd v-if="item.index < 9">{{ item.index + 1 }}</kbd>
+            </button>
+          </template>
         </div>
         <div v-else class="ai-action-empty">
-          这段内容没有可用的 AI 动作。文本/图片 OCR 为空时不会显示动作。
+          没有匹配的动作。换个关键词，或清空搜索看全部。
         </div>
 
         <div class="ai-action-foot">↑↓ 选择 · ↵ 执行 · esc 关闭</div>
@@ -74,6 +107,17 @@
         </div>
         <div class="ai-action-result-scroll">
           <AIMarkdown :content="resultText" />
+        </div>
+        <div v-if="extracted && extracted.sources.length > 0" class="ai-action-result-sources">
+          <span>来源</span>
+          <span
+            v-for="(source, i) in extracted.sources"
+            :key="`result-source-${i}`"
+            class="ai-action-source"
+            :title="source.detail || source.label"
+          >
+            {{ source.label }}
+          </span>
         </div>
         <div v-if="notice" class="ai-action-notice">{{ notice }}</div>
         <div class="ai-action-actions">
@@ -137,15 +181,20 @@ import AppIcon from '@components/AppIcon.vue'
 import type { AIConfig, AIChatMessage } from '@shared/ai'
 import { isLocalAiBaseUrl } from '@shared/ai'
 import {
+  AI_ACTION_GROUP_LABELS,
+  AI_ACTION_GROUP_ORDER,
   AI_ACTION_SYSTEM_SUFFIX,
   availableActionsForContext,
-  buildAIActionPrompt,
+  buildAIActionPromptFor,
   contextLabel,
   contextPreview,
+  contextPrimaryPath,
   type AIActionDef,
   type AIRunActionResult,
   type AIContext
 } from '@shared/aiActions'
+import type { PluginContextActionDef } from '@shared/plugin-protocol'
+import type { ExtractedContext } from '@shared/aiContext'
 import AIMarkdown from './AIMarkdown.vue'
 
 type Phase = 'pick' | 'running' | 'result' | 'error'
@@ -176,12 +225,22 @@ const emit = defineEmits<{
 
 const phase = ref<Phase>('pick')
 const activeIndex = ref(0)
+/** WP2-01：动作搜索词；只在 pick 阶段生效 */
+const actionQuery = ref('')
 const selectedActionId = ref('')
 const resultText = ref('')
 const resultMeta = ref<AIRunActionResult | null>(null)
 const errorText = ref('')
 const notice = ref('')
 const config = ref<AIConfig | null>(null)
+/** WP2-03：插件声明的上下文动作（主进程已按启用 + ai.run 权限过滤） */
+const pluginActions = ref<PluginContextActionDef[]>([])
+/** WP3-01：主进程提取后的真实正文（文件/网页/OCR），预览与发送同源 */
+const extracted = ref<ExtractedContext | null>(null)
+const extracting = ref(false)
+/** WP3：用户主动“发送全文”，默认关闭（3000 字上限） */
+const sendFull = ref(false)
+let extractSeq = 0
 const panelRef = ref<HTMLElement | null>(null)
 const streamScrollRef = ref<HTMLElement | null>(null)
 /** 当前动作的独立流 ID：与聊天页共用一个通道，但互不串流 */
@@ -192,22 +251,51 @@ let stopRequested = false
 let unregisterStream: (() => void) | null = null
 
 const actions = computed(() =>
-  availableActionsForContext(props.context, config.value?.customActions ?? [])
+  availableActionsForContext(
+    props.context,
+    config.value?.customActions ?? [],
+    pluginActions.value
+  )
 )
-const activeAction = computed<AIActionDef | null>(() => actions.value[activeIndex.value] ?? null)
+const filteredActions = computed(() => {
+  const q = actionQuery.value.trim().toLowerCase()
+  if (!q) return actions.value
+  return actions.value.filter((action) =>
+    `${action.label} ${action.hint} ${AI_ACTION_GROUP_LABELS[action.group]}`
+      .toLowerCase()
+      .includes(q)
+  )
+})
+/** 分组后的动作；`index` 是过滤列表里的全局序号，键盘 1-9 与 ↑↓ 都认它 */
+const groupedActions = computed(() =>
+  AI_ACTION_GROUP_ORDER.map((group) => ({
+    group,
+    label: AI_ACTION_GROUP_LABELS[group],
+    items: filteredActions.value
+      .map((action, index) => ({ action, index }))
+      .filter((item) => item.action.group === group)
+  })).filter((group) => group.items.length > 0)
+)
+const activeAction = computed<AIActionDef | null>(
+  () => filteredActions.value[activeIndex.value] ?? null
+)
 const selectedAction = computed<AIActionDef | null>(
   () => actions.value.find((item) => item.id === selectedActionId.value) ?? null
 )
 const previewText = computed(() => contextPreview(props.context))
 const contextLabelText = computed(() => contextLabel(props.context))
 
-const promptInfo = computed(() =>
-  buildAIActionPrompt(
-    activeAction.value?.id ?? '',
+const promptInfo = computed(() => {
+  const action = activeAction.value
+  if (!action) return { ok: false, prompt: '', chars: 0, truncated: false }
+  return buildAIActionPromptFor(
+    action,
     props.context,
-    config.value?.customActions ?? []
+    config.value?.customActions ?? [],
+    extracted.value ?? undefined,
+    sendFull.value ? 200_000 : undefined
   )
-)
+})
 
 const modelMeta = computed(() => {
   const model = config.value?.model?.trim() || '未配置模型'
@@ -217,7 +305,15 @@ const modelMeta = computed(() => {
 
 const requestMeta = computed(() => {
   const chars = promptInfo.value.ok ? promptInfo.value.chars : 0
-  return `${modelMeta.value} · 约 ${chars} 字`
+  const provider = config.value?.provider
+  const pieces = [modelMeta.value]
+  if (provider) pieces.push(provider)
+  if (extracting.value) pieces.push('正在读取内容…')
+  else {
+    if (extracted.value?.truncated) pieces.push('已截断')
+    pieces.push(`约 ${chars} 字`)
+  }
+  return pieces.join(' · ')
 })
 
 const resultMetaText = computed(() => {
@@ -236,9 +332,38 @@ async function loadConfig(): Promise<void> {
   }
 }
 
+async function loadPluginActions(): Promise<void> {
+  try {
+    pluginActions.value = await window.api.launcher.contextActionsList()
+  } catch {
+    pluginActions.value = []
+  }
+}
+
+async function loadExtraction(): Promise<void> {
+  const seq = ++extractSeq
+  extracted.value = null
+  const context = props.context
+  if (!context) return
+  extracting.value = true
+  try {
+    const result = await window.api.ai.extractContext(
+      context,
+      sendFull.value ? 200_000 : undefined
+    )
+    if (seq === extractSeq) extracted.value = result
+  } catch {
+    if (seq === extractSeq) extracted.value = null
+  } finally {
+    if (seq === extractSeq) extracting.value = false
+  }
+}
+
 function reset(): void {
   phase.value = 'pick'
   activeIndex.value = 0
+  actionQuery.value = ''
+  sendFull.value = false
   selectedActionId.value = ''
   resultText.value = ''
   resultMeta.value = null
@@ -257,10 +382,43 @@ function onOverlay(): void {
   close()
 }
 
+/** WP2-01：系统动作直接走宿主能力，不调用模型 */
+async function runSystemAction(action: AIActionDef): Promise<void> {
+  const path = contextPrimaryPath(props.context)
+  if (!path) {
+    notice.value = '当前上下文没有可操作的路径'
+    return
+  }
+  try {
+    if (action.systemAction === 'copy-path') {
+      await navigator.clipboard.writeText(path)
+      notice.value = '已复制路径'
+      return
+    }
+    const ok =
+      action.systemAction === 'reveal'
+        ? await window.api.system.showItemInFolder(path)
+        : await window.api.system.openPath(path)
+    notice.value = ok ? (action.systemAction === 'reveal' ? '已在文件夹中定位' : '已打开') : '操作被拒绝：路径不存在或不可打开'
+  } catch (error) {
+    notice.value = `操作失败：${error instanceof Error ? error.message : String(error)}`
+  }
+}
+
 function choose(action: AIActionDef): void {
   if (phase.value === 'running') return
+  if (action.kind === 'system') {
+    void runSystemAction(action)
+    return
+  }
   if (action.output === 'chat') {
-    const built = buildAIActionPrompt(action.id, props.context, config.value?.customActions ?? [])
+    const built = buildAIActionPromptFor(
+      action,
+      props.context,
+      config.value?.customActions ?? [],
+      extracted.value ?? undefined,
+      sendFull.value ? 200_000 : undefined
+    )
     emit('ask-ai', built.ok ? built.prompt : previewText.value)
     close()
     return
@@ -288,11 +446,38 @@ function streamMeta(text: string, chars: number): AIRunActionResult {
 }
 
 async function run(actionId: string): Promise<void> {
-  const index = actions.value.findIndex((item) => item.id === actionId)
-  const action = index >= 0 ? actions.value[index] : undefined
+  const index = filteredActions.value.findIndex((item) => item.id === actionId)
+  const action = index >= 0 ? filteredActions.value[index] : undefined
   if (!action || !props.context || phase.value === 'running') return
   if (!config.value) await loadConfig()
-  const built = buildAIActionPrompt(action.id, props.context, config.value?.customActions ?? [])
+
+  // WP2-03：插件动作执行前先过权限 + 限流；拒绝时不发任何内容
+  if (action.source === 'plugin' && action.pluginId && action.pluginActionId) {
+    const auth = await window.api.launcher.contextActionsAuthorize(
+      action.pluginId,
+      action.pluginActionId
+    )
+    if (!auth.ok) {
+      errorText.value =
+        auth.error === 'permission'
+          ? '这个插件没有声明 ai.run 权限，动作已被拒绝'
+          : auth.error === 'rate-limit'
+            ? '插件动作触发太频繁（每个插件每分钟最多 8 次），请稍后再试'
+            : auth.error === 'disabled'
+              ? '插件已停用，动作不可用'
+              : '插件动作不存在或已被移除'
+      phase.value = 'error'
+      return
+    }
+  }
+
+  const built = buildAIActionPromptFor(
+    action,
+    props.context,
+    config.value?.customActions ?? [],
+    extracted.value ?? undefined,
+    sendFull.value ? 200_000 : undefined
+  )
   if (!built.ok) {
     errorText.value = built.error ?? '这个动作不适用于当前内容'
     phase.value = 'error'
@@ -301,6 +486,9 @@ async function run(actionId: string): Promise<void> {
   activeIndex.value = index
   selectedActionId.value = action.id
   phase.value = 'running'
+  void window.api.metrics
+    ?.record('context_action_opened', { source: props.context.kind })
+    .catch(() => undefined)
   resultText.value = ''
   resultMeta.value = null
   errorText.value = ''
@@ -315,6 +503,15 @@ async function run(actionId: string): Promise<void> {
     { role: 'system', content: system },
     { role: 'user', content: built.prompt }
   ]
+  const record = (ok: boolean): void => {
+    // 只记动作 id / 分组 / 成功与否，不记正文（WP8-01）
+    void window.api.metrics
+      ?.record('action_completed', { action: action.id.slice(0, 80), group: action.group, ok })
+      .catch(() => undefined)
+    void window.api.metrics
+      ?.record('context_action_completed', { source: action.source ?? 'builtin', ok })
+      .catch(() => undefined)
+  }
 
   try {
     const res = await window.api.ai.chat(streamId.value, messages)
@@ -323,11 +520,13 @@ async function run(actionId: string): Promise<void> {
     if (!res.ok || !text) {
       errorText.value = res.error ?? '模型没有返回内容'
       phase.value = 'error'
+      record(false)
       return
     }
     resultText.value = text
     resultMeta.value = streamMeta(text, built.chars)
     phase.value = 'result'
+    record(true)
     if (action.output === 'copy') await copyResult()
     if (action.output === 'note') await saveNote()
     if (action.output === 'reminder') await createReminder()
@@ -335,6 +534,7 @@ async function run(actionId: string): Promise<void> {
     if (stopRequested) return
     errorText.value = error instanceof Error ? error.message : String(error)
     phase.value = 'error'
+    record(false)
   }
 }
 
@@ -451,25 +651,28 @@ function onKeydown(e: KeyboardEvent): void {
   }
   if (phase.value !== 'pick') return
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    if (actions.value.length === 0) return
+    if (filteredActions.value.length === 0) return
     e.preventDefault()
     e.stopPropagation()
     const dir = e.key === 'ArrowDown' ? 1 : -1
-    activeIndex.value = (activeIndex.value + dir + actions.value.length) % actions.value.length
+    activeIndex.value =
+      (activeIndex.value + dir + filteredActions.value.length) % filteredActions.value.length
     return
   }
   if (e.key === 'Enter') {
     e.preventDefault()
     e.stopPropagation()
-    const action = actions.value[activeIndex.value]
+    const action = filteredActions.value[activeIndex.value]
     if (action) choose(action)
     return
   }
+  // 搜索框里打数字是输入，不是快捷键
+  if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return
   const n = Number.parseInt(e.key, 10)
-  if (n >= 1 && n <= Math.min(actions.value.length, 9)) {
+  if (n >= 1 && n <= Math.min(filteredActions.value.length, 9)) {
     e.preventDefault()
     e.stopPropagation()
-    const action = actions.value[n - 1]
+    const action = filteredActions.value[n - 1]
     if (action) choose(action)
   }
 }
@@ -478,6 +681,9 @@ function onVisibility(on: boolean): void {
   if (on) {
     reset()
     void loadConfig()
+    // 每次打开重拉：刚装的插件不用重启胶囊就能出现在「插件」分组
+    void loadPluginActions()
+    void loadExtraction()
     if (props.autoRun && props.initialActionId) {
       void nextTick(() => run(props.initialActionId as string))
     }
@@ -495,11 +701,15 @@ function onVisibility(on: boolean): void {
 }
 
 watch(() => props.visible, onVisibility, { immediate: true })
+watch(actionQuery, () => {
+  activeIndex.value = 0
+})
 watch(
   () => props.context,
   () => {
     // 运行中不改面板状态：否则旧请求的结果会落到新上下文的面板上
     if (props.visible && phase.value !== 'running') reset()
+    if (props.visible) void loadExtraction()
   }
 )
 
@@ -526,316 +736,4 @@ onBeforeUnmount(() => {
 })
 </script>
 
-<style scoped>
-.ai-action-overlay {
-  /* 胶囊页/列表页都可能有自己的 overflow 容器；固定到窗口才能稳定盖住整页 */
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 18px;
-  box-sizing: border-box;
-  background: rgba(0, 0, 0, 0.28);
-  backdrop-filter: blur(4px);
-}
-
-.ai-action-panel {
-  width: min(520px, calc(100% - 24px));
-  max-height: min(520px, calc(100% - 24px));
-  display: flex;
-  flex-direction: column;
-  padding: 14px;
-  border: 1px solid var(--launcher-border);
-  border-radius: 13px;
-  background: var(--launcher-bg-elevated);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.26);
-  box-sizing: border-box;
-  outline: none;
-}
-
-.ai-action-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  padding-bottom: 10px;
-}
-
-.ai-action-heading {
-  min-width: 0;
-}
-
-.ai-action-title {
-  font-size: 13px;
-  font-weight: 650;
-  color: var(--launcher-text);
-}
-
-.ai-action-context {
-  margin-top: 3px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  color: var(--launcher-text-muted);
-}
-
-.ai-action-close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--launcher-text-muted);
-  cursor: pointer;
-}
-
-.ai-action-close:hover:not(:disabled) {
-  background: var(--launcher-selected-bg);
-  color: var(--launcher-text);
-}
-
-.ai-action-close:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.ai-action-preview {
-  padding: 8px 10px;
-  border: 1px solid var(--launcher-hairline);
-  border-radius: 8px;
-  background: var(--launcher-bg);
-  color: var(--launcher-text-dim);
-  font-size: 11px;
-  line-height: 1.5;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ai-action-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 2px 8px;
-  font-size: 10px;
-  color: var(--launcher-text-faint);
-}
-
-.ai-action-warn {
-  color: var(--launcher-accent);
-}
-
-.ai-action-list {
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.ai-action-item {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 8px 9px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--launcher-text-dim);
-  text-align: left;
-  cursor: pointer;
-}
-
-.ai-action-item.active {
-  border-color: var(--launcher-border);
-  background: var(--launcher-selected-bg);
-  color: var(--launcher-text);
-}
-
-.ai-action-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  flex-shrink: 0;
-  color: var(--launcher-accent);
-}
-
-.ai-action-label {
-  flex-shrink: 0;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.ai-action-hint {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  color: var(--launcher-text-muted);
-}
-
-.ai-action-item kbd {
-  flex-shrink: 0;
-  font-family: inherit;
-  font-size: 10px;
-  color: var(--launcher-text-muted);
-  border: 1px solid var(--launcher-border);
-  border-radius: 4px;
-  padding: 1px 5px;
-}
-
-.ai-action-empty {
-  padding: 18px 8px;
-  color: var(--launcher-text-muted);
-  font-size: 12px;
-  text-align: center;
-}
-
-.ai-action-foot {
-  padding-top: 9px;
-  font-size: 10px;
-  color: var(--launcher-text-faint);
-  text-align: center;
-}
-
-.ai-action-running {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 24px 8px 26px;
-  color: var(--launcher-text-dim);
-}
-
-.ai-action-spinner {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-  border: 2px solid var(--launcher-border);
-  border-top-color: var(--launcher-accent);
-  border-radius: 50%;
-  animation: ai-action-spin 0.8s linear infinite;
-}
-
-@keyframes ai-action-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.ai-action-running-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--launcher-text);
-}
-
-.ai-action-running-desc {
-  margin-top: 3px;
-  font-size: 10px;
-  color: var(--launcher-text-faint);
-}
-
-.ai-action-result-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 0 2px 8px;
-}
-
-.ai-action-result-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--launcher-text);
-}
-
-.ai-action-result-meta {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 10px;
-  color: var(--launcher-text-faint);
-}
-
-.ai-action-result-scroll {
-  flex: 1;
-  min-height: 80px;
-  overflow-y: auto;
-  padding: 2px 4px 8px 2px;
-}
-
-.ai-action-notice {
-  padding: 5px 8px 7px;
-  font-size: 10px;
-  color: var(--launcher-accent);
-}
-
-.ai-action-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--launcher-hairline);
-}
-
-.ai-action-reminder {
-  color: var(--launcher-accent);
-}
-
-.ai-action-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 9px;
-  border: 1px solid var(--launcher-border);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--launcher-text-dim);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.ai-action-btn:hover {
-  background: var(--launcher-selected-bg);
-  color: var(--launcher-text);
-}
-
-.ai-action-btn.primary {
-  border-color: var(--launcher-accent-strong);
-  background: var(--launcher-accent-soft);
-  color: var(--launcher-accent);
-}
-
-.ai-action-btn.ghost {
-  border-color: transparent;
-  color: var(--launcher-text-muted);
-}
-
-.ai-action-error {
-  padding: 12px 4px 4px;
-}
-
-.ai-action-error-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--launcher-text);
-}
-
-.ai-action-error-text {
-  margin: 5px 0 2px;
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--launcher-text-muted);
-  white-space: pre-wrap;
-}
-</style>
+<style scoped src="./AIActionPanel.css"></style>

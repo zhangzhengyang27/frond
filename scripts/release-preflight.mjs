@@ -63,8 +63,14 @@ console.log(
 )
 for (const line of blocking) console.log(`✗ ${line}`)
 for (const line of result.warnings) console.log(`! ${line}`)
-if (ok && result.warnings.length === 0) console.log('✓ 发布链路就绪（目标已配置、资产齐备、已签名并公证）')
-else if (ok) console.log('✓ 可以发布（上面 ! 的几项要在发布说明里讲清楚）')
+if (ok && result.warnings.length === 0) {
+  // 非 mac 没有签名档，不能沿用“已签名并公证”的结论（Windows 是明确的未签名 beta）
+  const headline =
+    process.platform === 'win32'
+      ? '✓ 发布链路就绪（目标已配置、资产齐备；Windows 未签名 beta，DG-6=B）'
+      : '✓ 发布链路就绪（目标已配置、资产齐备、已签名并公证）'
+  console.log(headline)
+} else if (ok) console.log('✓ 可以发布（上面 ! 的几项要在发布说明里讲清楚）')
 
 if (strict && !ok) {
   console.error(`\n${blocking.length} 项阻塞，发布不予放行`)

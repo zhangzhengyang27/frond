@@ -61,6 +61,10 @@ extraResources:
       - '**/*.d.ts'
 win:
   executableName: Frond
+  # DG-2=B / DG-6=B：Windows 只发 x64 未签名 beta；不冒充正式版，安装说明见 docs/RELEASE.md
+  target:
+    - target: nsis
+      arch: [x64]
   # 未提供 .ico 时 electron-builder 会由 build/icon.png 转换（源图 1024×1024）
   icon: build/icon.png
 nsis:

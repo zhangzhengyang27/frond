@@ -15,10 +15,12 @@ import type { UpdateStatus, UpdateEvent } from '../types/update'
 import type { SystemInfo } from '../types/system'
 import type { TelemetryMode } from '../types/log'
 import LauncherManagePanel from './settings/LauncherManagePanel.vue'
+import ContextCaptureSettings from './settings/ContextCaptureSettings.vue'
 import AISection from './settings/AISection.vue'
 import McpSection from './settings/McpSection.vue'
 import FocusSection from './settings/FocusSection.vue'
 import AutomationsSection from './settings/AutomationsSection.vue'
+import MetricsSection from './settings/MetricsSection.vue'
 import CrashReportSection from './settings/CrashReportSection.vue'
 import GeneralSettings from './settings/GeneralSettings.vue'
 
@@ -96,6 +98,13 @@ const sections: SettingsSection[] = [
       '模型',
       'deepseek',
       'DeepSeek',
+      'openai',
+      'ollama',
+      'lmstudio',
+      'openrouter',
+      '通义',
+      '服务方',
+      'provider',
       '大模型',
       'api',
       'key',
@@ -488,6 +497,9 @@ const canInstall = (): boolean => updateStatus.value === 'downloaded'
           <!-- 启动器管理面板（2026-10-04 自独立大页 /launcher 迁入，Raycast 式） -->
           <LauncherManagePanel />
 
+          <!-- WP2-02：系统级上下文捕获（黑名单 / 总开关） -->
+          <ContextCaptureSettings />
+
           <!-- 结果列表密度（P-6④）：只改行高与间距，字号与图标不跟着缩。
                与「启动器 → 紧凑模式」（P-6⑤，空查询时整窗收成一条栏）是两件事 -->
           <section class="mb-8">
@@ -564,7 +576,7 @@ const canInstall = (): boolean => updateStatus.value === 'downloaded'
         <template v-else-if="activeSection === 'ai'">
           <h1 class="mb-1 text-[28px] font-semibold tracking-tight text-fg-primary">AI</h1>
           <p class="mb-8 text-[14px] text-fg-tertiary">
-            仅保留一套 DeepSeek 模型配置，Key 只存本机。
+            选择模型服务方；Key 只存本机，本地端点免 Key。
           </p>
 
           <AISection />
@@ -733,6 +745,7 @@ const canInstall = (): boolean => updateStatus.value === 'downloaded'
           </p>
 
           <AutomationsSection />
+          <MetricsSection />
 
           <!-- 日志模式 -->
           <section class="mb-8">

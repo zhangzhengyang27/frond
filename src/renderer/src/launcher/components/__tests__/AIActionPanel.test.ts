@@ -30,7 +30,11 @@ function installApi(): void {
     },
     notes: { create: vi.fn().mockResolvedValue({ id: 'n1' }) },
     reminders: { create: vi.fn().mockResolvedValue({ id: 'r1' }) },
-    launcher: { openModule: vi.fn() }
+    launcher: {
+      openModule: vi.fn(),
+      contextActionsList: vi.fn().mockResolvedValue([]),
+      contextActionsAuthorize: vi.fn().mockResolvedValue({ ok: true })
+    }
   }
 }
 
@@ -127,6 +131,115 @@ describe('AIActionPanel', () => {
 
     expect(wrapper.find('.ai-action-error-text').text()).toContain('AI 未配置完整')
     expect(wrapper.find('.ai-action-result-scroll').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('WP2-01：动作按组展示，搜索过滤后键盘序号跟随过滤结果', async () => {
+    installApi()
+    getConfig.mockResolvedValue({ model: 'm', baseUrl: 'http://127.0.0.1:11434/v1' })
+    chat.mockResolvedValue({ ok: true, text: '译文' })
+
+    const wrapper = mount(AIActionPanel, {
+      props: { visible: true, context: { kind: 'text', text: 'hello world' } }
+    })
+    await flushPromises()
+
+    const total = wrapper.findAll('.ai-action-item').length
+    expect(wrapper.findAll('.ai-action-group').length).toBeGreaterThan(1)
+    expect(wrapper.find('.ai-action-group').text()).toBe('理解')
+
+    await wrapper.find('.ai-action-filter').setValue('翻译')
+    const filtered = wrapper.findAll('.ai-action-item')
+    expect(filtered.length).toBe(1)
+    expect(filtered[0]?.text()).toContain('翻译')
+    expect(wrapper.findAll('.ai-action-group').length).toBe(1)
+
+    await wrapper.find('.ai-action-filter').setValue('')
+    expect(wrapper.findAll('.ai-action-item').length).toBe(total)
+
+    await wrapper.find('.ai-action-filter').setValue('翻译')
+    await flushPromises()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    await flushPromises()
+    expect(chat).toHaveBeenCalledTimes(1)
+    expect(chat.mock.calls[0]?.[1]?.[1]?.content).toContain('翻译')
+    wrapper.unmount()
+  })
+
+  it('WP2-03：插件动作先授权再执行，prompt 由宿主替换上下文', async () => {
+    installApi()
+    getConfig.mockResolvedValue({ model: 'm', baseUrl: 'http://127.0.0.1:11434/v1' })
+    chat.mockResolvedValue({ ok: true, text: '插件结果' })
+    const launcher = (
+      window as unknown as {
+        api: {
+          launcher: {
+            contextActionsList: ReturnType<typeof vi.fn>
+            contextActionsAuthorize: ReturnType<typeof vi.fn>
+          }
+        }
+      }
+    ).api.launcher
+    launcher.contextActionsList.mockResolvedValue([
+      {
+        id: 'summarize-issue',
+        pluginId: 'issue-helper',
+        pluginName: 'Issue Helper',
+        title: '总结 Issue',
+        contexts: ['text'],
+        prompt: '总结这个 Issue：{{selection}}',
+        output: 'preview'
+      }
+    ])
+
+    const wrapper = mount(AIActionPanel, {
+      props: { visible: true, context: { kind: 'text', text: '构建失败' } }
+    })
+    await flushPromises()
+
+    expect(wrapper.findAll('.ai-action-group').map((group) => group.text())).toContain('插件')
+    await wrapper.find('.ai-action-filter').setValue('总结 Issue')
+    await flushPromises()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    await flushPromises()
+
+    expect(launcher.contextActionsAuthorize).toHaveBeenCalledWith('issue-helper', 'summarize-issue')
+    expect(chat).toHaveBeenCalledTimes(1)
+    expect(chat.mock.calls[0]?.[1]?.[1]?.content).toContain('总结这个 Issue：构建失败')
+    wrapper.unmount()
+  })
+
+  it('WP3：文件上下文先提取正文，预览显示来源，发送内容用提取结果', async () => {
+    installApi()
+    getConfig.mockResolvedValue({ model: 'm', baseUrl: 'http://127.0.0.1:11434/v1' })
+    chat.mockResolvedValue({ ok: true, text: '读完了' })
+    const ai = (window as unknown as { api: { ai: Record<string, unknown> } }).api.ai
+    ai.extractContext = vi.fn().mockResolvedValue({
+      kind: 'file',
+      text: '这是文件里的真实正文',
+      sources: [{ kind: 'file', label: 'a.md', detail: 'C:\\a.md' }],
+      truncated: false,
+      hasBody: true,
+      originalChars: 10,
+      maxChars: 3000
+    })
+
+    const wrapper = mount(AIActionPanel, {
+      props: { visible: true, context: { kind: 'file', paths: ['C:\\a.md'], names: ['a.md'] } }
+    })
+    await flushPromises()
+
+    expect(wrapper.find('.ai-action-sources').text()).toContain('a.md')
+    expect(wrapper.find('.ai-action-content').text()).toContain('这是文件里的真实正文')
+
+    await wrapper.find('.ai-action-filter').setValue('总结')
+    await flushPromises()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    await flushPromises()
+
+    expect(chat).toHaveBeenCalledTimes(1)
+    expect(chat.mock.calls[0]?.[1]?.[1]?.content).toContain('这是文件里的真实正文')
+    expect(wrapper.find('.ai-action-result-sources').text()).toContain('a.md')
     wrapper.unmount()
   })
 })

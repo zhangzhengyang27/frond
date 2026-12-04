@@ -17,7 +17,7 @@
  *
  * 来源：docs/MODULE_TIERS.md「1.0 必须补的非功能模块」之「自动更新」。
  * 更新源：electron-builder.yml 的 publish 配置（GitHub Releases provider，
- * 2026-09-24 已由占位 frond-app/frond-desktop 落地为 zhangzhengyang27/frond；
+ * 2026-09-24 已由旧占位仓库落地为 zhangzhengyang27/frond；
  * manual 模式的仓库常量由 autoUpdateManual.test.ts 与该配置互相钉住）。
  */
 
@@ -94,18 +94,25 @@ const execFileP = promisify(execFile)
 let manualModePromise: Promise<boolean> | null = null
 
 /**
- * 是否走 manual 模式：仅 mac + 打包态 + codesign 探测失败。
- * dev 模式与非 mac 一律 false（维持 electron-updater 原路径）；一旦真签名，
- * 探测通过自动回到正道，本函数无需改动。
+ * 是否走 manual 模式（DG-6=B 未签名 beta）：
+ * - Windows 打包态：一律 manual。没有 Authenticode 证书时 electron-updater 的
+ *   NSIS 自动安装会被 SmartScreen 拦下，且失败形态对用户不可解释；
+ * - macOS 打包态：codesign 探测失败 → manual；将来真签名后自动回到正道；
+ * - dev 模式一律 false。
  */
 function isManualMode(): Promise<boolean> {
   if (!manualModePromise) {
-    manualModePromise =
-      process.platform === 'darwin' && app.isPackaged
-        ? execFileP('codesign', ['--verify', '--deep', process.execPath])
-            .then(() => false)
-            .catch(() => true)
-        : Promise.resolve(false)
+    if (!app.isPackaged) {
+      manualModePromise = Promise.resolve(false)
+    } else if (process.platform === 'win32') {
+      manualModePromise = Promise.resolve(true)
+    } else if (process.platform === 'darwin') {
+      manualModePromise = execFileP('codesign', ['--verify', '--deep', process.execPath])
+        .then(() => false)
+        .catch(() => true)
+    } else {
+      manualModePromise = Promise.resolve(false)
+    }
   }
   return manualModePromise
 }

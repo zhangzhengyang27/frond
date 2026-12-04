@@ -1,0 +1,414 @@
+/**
+ * Frond · 只读 Agent 环（WP4-02）
+ *
+ * 状态机：
+ *   planning → (executing → observing)* → done | failed | cancelled
+ * 需要审批时插入 awaiting_approval。
+ *
+ * 硬约束：
+ * - 8 步 / 12 次工具调用 / 2 分钟
+ * - 读工具自动执行；写/外部/破坏性逐次审批
+ * - 模型不支持 tools 时降级为普通回答，不伪装 Agent
+ * - 停止 1 秒内生效（AbortController + 每轮检查）
+ */
+import { randomUUID } from 'node:crypto'
+import type { AIChatMessage } from '../../../shared/ai'
+import type {
+  AIAgentApprovalDecision,
+  AIAgentEvent,
+  AIAgentRunRequest,
+  AIAgentState,
+  AIAgentStep,
+  AIAgentTrace
+} from '../../../shared/aiAgent'
+import {
+  AI_AGENT_MAX_MS,
+  AI_AGENT_MAX_STEPS,
+  AI_AGENT_MAX_TOOL_CALLS
+} from '../../../shared/aiAgent'
+import type { AIToolCall, AIToolResult, AIToolSpec } from '../../../shared/aiTools'
+import type { ToolRegistry } from '../tools/registry'
+import { saveAgentTrace } from './traceStore'
+import { metricsService } from '../../services/MetricsService'
+
+export interface AgentModelReply {
+  content: string
+  toolCalls: AIToolCall[]
+}
+
+export type AgentCallModel = (
+  messages: AIChatMessage[],
+  tools: AIToolSpec[],
+  signal: AbortSignal
+) => Promise<AgentModelReply>
+
+export interface AgentEventSink {
+  send(channel: string, payload: unknown): void
+  isDestroyed(): boolean
+}
+
+interface TaskRecord {
+  id: string
+  trace: AIAgentTrace
+  controller: AbortController
+  sink: AgentEventSink
+  approvals: Map<string, (decision: AIAgentApprovalDecision) => void>
+  workspaceApprovals: Set<string>
+}
+
+const EVENT_CHANNEL = 'ai:agent:event'
+const APPROVAL_TIMEOUT_MS = 2 * 60 * 1000
+
+function now(): number {
+  return Date.now()
+}
+
+function summarize(text: string, max = 240): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text
+}
+
+/**
+ * Agent 管理器：一个实例管所有进行中的任务。
+ * 不直接依赖 Electron/WebContents，测试可注入假 sink 与假模型。
+ */
+export class AgentTaskManager {
+  private readonly tasks = new Map<string, TaskRecord>()
+
+  constructor(
+    private readonly registry: ToolRegistry,
+    private readonly callModel: AgentCallModel,
+    private readonly toolsAvailable: () => boolean = () => true
+  ) {}
+
+  list(): string[] {
+    return [...this.tasks.keys()]
+  }
+
+  start(request: AIAgentRunRequest, sink: AgentEventSink): { ok: boolean; taskId?: string; error?: string } {
+    const prompt = (request.prompt ?? '').trim()
+    if (!prompt) return { ok: false, error: '任务描述为空' }
+    if (this.tasks.size > 0) return { ok: false, error: '已有任务在运行，请先停止' }
+    const id = randomUUID()
+    const controller = new AbortController()
+    const trace: AIAgentTrace = {
+      id,
+      prompt,
+      ...(request.workspace ? { workspace: request.workspace } : {}),
+      state: 'idle',
+      steps: [],
+      answer: '',
+      startedAt: now()
+    }
+    this.tasks.set(id, {
+      id,
+      trace,
+      controller,
+      sink,
+      approvals: new Map(),
+      workspaceApprovals: new Set()
+    })
+    void this.run(id, request).finally(() => this.tasks.delete(id))
+    metricsService.record('agent_task_started', { workspace: !!request.workspace })
+    return { ok: true, taskId: id }
+  }
+
+  stop(taskId: string): boolean {
+    const task = this.tasks.get(taskId)
+    if (!task) return false
+    task.controller.abort(new Error('user-stop'))
+    for (const resolve of task.approvals.values()) resolve('deny')
+    task.approvals.clear()
+    return true
+  }
+
+  approve(taskId: string, callId: string, decision: AIAgentApprovalDecision): boolean {
+    const task = this.tasks.get(taskId)
+    if (!task) return false
+    const resolve = task.approvals.get(callId)
+    if (!resolve) return false
+    task.approvals.delete(callId)
+    resolve(decision)
+    return true
+  }
+
+  /** 测试/UI 只读快照 */
+  getTrace(taskId: string): AIAgentTrace | null {
+    return this.tasks.get(taskId)?.trace ?? null
+  }
+
+  private emit(task: TaskRecord, event: AIAgentEvent): void {
+    if (task.sink.isDestroyed()) {
+      task.controller.abort(new Error('窗口已关闭'))
+      return
+    }
+    try {
+      task.sink.send(EVENT_CHANNEL, event)
+    } catch {
+      task.controller.abort(new Error('窗口已关闭'))
+    }
+  }
+
+  private setState(task: TaskRecord, state: AIAgentState): void {
+    task.trace.state = state
+    this.emit(task, { taskId: task.id, type: 'state', state })
+  }
+
+  private finish(task: TaskRecord, state: AIAgentState, answer: string, error?: string): void {
+    task.trace.state = state
+    task.trace.answer = answer
+    if (error) task.trace.error = error
+    task.trace.endedAt = now()
+    saveAgentTrace(task.trace)
+    this.emit(task, { taskId: task.id, type: 'state', state })
+    metricsService.record('agent_task_completed', {
+      state,
+      steps: task.trace.steps.length,
+      degraded: !!task.trace.degraded
+    })
+    if (state === 'done') {
+      this.emit(task, { taskId: task.id, type: 'final', answer, traceId: task.trace.id })
+    } else if (state === 'failed') {
+      this.emit(task, { taskId: task.id, type: 'error', error: error ?? '任务失败', traceId: task.trace.id })
+    }
+  }
+
+  private approveCall(
+    task: TaskRecord,
+    call: AIToolCall,
+    spec: AIToolSpec,
+    step: AIAgentStep
+  ): Promise<boolean> {
+    if (spec.risk === 'read' || (spec.autoApprove && spec.risk !== 'destructive')) {
+      return Promise.resolve(true)
+    }
+    if (spec.risk !== 'destructive' && task.workspaceApprovals.has(spec.name)) {
+      return Promise.resolve(true)
+    }
+    const callId = call.id || randomUUID()
+    step.status = 'awaiting_approval'
+    this.setState(task, 'awaiting_approval')
+    this.emit(task, {
+      taskId: task.id,
+      type: 'approval',
+      callId,
+      tool: spec.name,
+      title: spec.title,
+      args: step.args,
+      risk: spec.risk,
+      impact: impactOf(spec.risk),
+      ...(spec.serverLabel ? { serverLabel: spec.serverLabel } : {}),
+      ...(spec.serverId ? { toolName: spec.name.split('.').slice(2).join('.') } : {}),
+      ...(spec.target ? { target: spec.target } : {})
+    })
+    return new Promise<boolean>((resolve) => {
+      let settled = false
+      const done = (decision: AIAgentApprovalDecision): void => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        task.controller.signal.removeEventListener('abort', onAbort)
+        if (decision === 'allow_workspace' && spec.risk !== 'destructive') {
+          task.workspaceApprovals.add(spec.name)
+        }
+        if (decision === 'deny') {
+          metricsService.record('agent_approval_rejected', {
+            risk: spec.risk,
+            source: spec.source
+          })
+        }
+        resolve(decision !== 'deny')
+      }
+      const timer = setTimeout(() => done('deny'), APPROVAL_TIMEOUT_MS)
+      const onAbort = (): void => done('deny')
+      task.controller.signal.addEventListener('abort', onAbort, { once: true })
+      task.approvals.set(callId, done)
+    })
+  }
+
+  private async run(id: string, request: AIAgentRunRequest): Promise<void> {
+    const task = this.tasks.get(id)
+    if (!task) return
+    const maxSteps = Math.min(Math.max(request.maxSteps ?? AI_AGENT_MAX_STEPS, 1), AI_AGENT_MAX_STEPS)
+    const started = now()
+    const messages: AIChatMessage[] = [
+      {
+        role: 'system',
+        content:
+          '你是 Frond 的任务助手。你可以调用工具来完成用户请求。' +
+          '规则：一次只做必要的工具调用；不要编造工具结果；工具失败时最多重试一次；' +
+          '最终回答用中文，并说明你查了什么。没有合适工具时直接回答，不要假装调用。'
+      },
+      { role: 'user', content: request.prompt }
+    ]
+    let toolCalls = 0
+    let lastContent = ''
+    let usedTools = false
+
+    try {
+      this.setState(task, 'planning')
+      // 模型能力标记明确 tools=false：直接降级，不先发一次注定失败的 tools 请求
+      if (!this.toolsAvailable()) {
+        this.emit(task, { taskId: task.id, type: 'degraded', reason: '当前模型未标记工具调用能力' })
+        const plain = await this.callModel(messages, [], task.controller.signal)
+        task.trace.degraded = true
+        this.finish(task, 'done', plain.content || '模型没有返回内容')
+        return
+      }
+      while (true) {
+        if (task.controller.signal.aborted) {
+          this.finish(task, 'cancelled', lastContent, '已停止')
+          return
+        }
+        if (now() - started > AI_AGENT_MAX_MS) {
+          this.finish(task, 'failed', lastContent, '任务超过 2 分钟上限，已安全终止')
+          return
+        }
+        let reply: AgentModelReply
+        try {
+          reply = await this.callModel(messages, this.registry.list(), task.controller.signal)
+        } catch (error) {
+          if (task.controller.signal.aborted) {
+            this.finish(task, 'cancelled', lastContent, '已停止')
+            return
+          }
+          const message = error instanceof Error ? error.message : String(error)
+          // 首次调用就因 tools 被端点拒绝：降级为普通回答，不伪装 Agent
+          if (!usedTools && /tool|function|400|不支持/i.test(message)) {
+            this.emit(task, { taskId: task.id, type: 'degraded', reason: message })
+            try {
+              const plain = await this.callModel(messages, [], task.controller.signal)
+              task.trace.degraded = true
+              this.finish(task, 'done', plain.content || '模型没有返回内容')
+              return
+            } catch (fallbackError) {
+              this.finish(
+                task,
+                'failed',
+                '',
+                fallbackError instanceof Error ? fallbackError.message : String(fallbackError)
+              )
+              return
+            }
+          }
+          this.finish(task, 'failed', lastContent, message)
+          return
+        }
+
+        lastContent = reply.content || lastContent
+        // 停止可能发生在模型返回的同时：先于“完成”判断，避免把中止当正常答案
+        if (task.controller.signal.aborted) {
+          this.finish(task, 'cancelled', lastContent, '已停止')
+          return
+        }
+        if (reply.toolCalls.length === 0) {
+          this.finish(task, 'done', reply.content || '模型没有返回内容')
+          return
+        }
+        if (toolCalls + reply.toolCalls.length > AI_AGENT_MAX_TOOL_CALLS) {
+          this.finish(task, 'failed', lastContent, '工具调用超过 12 次上限，已安全终止')
+          return
+        }
+        if (task.trace.steps.length >= maxSteps) {
+          this.finish(task, 'failed', lastContent, `达到 ${maxSteps} 步上限，已安全终止`)
+          return
+        }
+
+        messages.push({
+          role: 'assistant',
+          content: reply.content || '',
+          tool_calls: reply.toolCalls.map((c) => ({
+            id: c.id,
+            type: 'function' as const,
+            function: { name: c.name, arguments: c.arguments }
+          }))
+        })
+
+        for (const call of reply.toolCalls) {
+          if (task.controller.signal.aborted) {
+            this.finish(task, 'cancelled', lastContent, '已停止')
+            return
+          }
+          toolCalls += 1
+          const spec = this.registry.get(this.registry.resolveCallName(call.name))
+          const step: AIAgentStep = {
+            index: task.trace.steps.length + 1,
+            tool: spec?.name ?? call.name,
+            args: parseArgs(call.arguments),
+            risk: spec?.risk ?? 'read',
+            status: 'pending',
+            startedAt: now()
+          }
+          task.trace.steps.push(step)
+          const approved = spec ? await this.approveCall(task, call, spec, step) : false
+          if (!approved) {
+            step.status = 'denied'
+            step.error = '用户拒绝'
+            step.endedAt = now()
+            this.emit(task, { taskId: task.id, type: 'step', step: { ...step } })
+            this.finish(task, 'failed', lastContent, `用户拒绝执行 ${step.tool}，任务已终止`)
+            return
+          }
+
+          step.status = 'running'
+          this.setState(task, 'executing')
+          this.emit(task, { taskId: task.id, type: 'step', step: { ...step } })
+          if (task.trace.steps.length > maxSteps) {
+            this.finish(task, 'failed', lastContent, `达到 ${maxSteps} 步上限，已安全终止`)
+            return
+          }
+          const result = await this.execute(task, call)
+          step.status = result.ok ? 'ok' : 'error'
+          step.summary = summarize(result.content)
+          if (!result.ok) step.error = result.error ?? result.content
+          step.endedAt = now()
+          if (result.ok) usedTools = true
+          this.emit(task, { taskId: task.id, type: 'step', step: { ...step } })
+          this.setState(task, 'observing')
+          messages.push({
+            role: 'tool',
+            tool_call_id: call.id,
+            name: step.tool,
+            content: result.content
+          })
+          // 失败不自动重试同一工具：模型看到错误后自行决定是否换参数/换工具
+        }
+      }
+    } catch (error) {
+      if (task.controller.signal.aborted) {
+        this.finish(task, 'cancelled', lastContent, '已停止')
+        return
+      }
+      this.finish(task, 'failed', lastContent, error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  private async execute(task: TaskRecord, call: AIToolCall): Promise<AIToolResult> {
+    const ctx = {
+      taskId: task.id,
+      ...(task.trace.workspace ? { workspace: task.trace.workspace } : {}),
+      signal: task.controller.signal,
+      // 本 call 已在 approveCall 里拿到“允许一次”；registry 的二次询问直接放行
+      approve: async (c: AIToolCall, spec: AIToolSpec) =>
+        task.workspaceApprovals.has(spec.name) || c.id === call.id
+    }
+    return this.registry.execute(call, ctx)
+  }
+}
+
+function parseArgs(raw: string): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(raw || '{}') as unknown
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+function impactOf(risk: AIToolSpec['risk']): string {
+  if (risk === 'write') return '会修改本地文件或数据，执行前已做备份'
+  if (risk === 'destructive') return '会删除本地文件或数据，无法自动恢复'
+  if (risk === 'external') return '会把数据发送到外部服务'
+  return '只读取本地数据'
+}

@@ -517,7 +517,7 @@ git add -A && git commit -m "feat(launcher): keep-open 会话级钉住（补 win
    **仍未做**：设置页里没有同一块面板（跳过引导后要补授权只能靠各功能自己的提示），
    以及 `permissions:request` 的「申请」按钮与「打开设置」深链是**人工验收项**——
    自动化点它们会往开发机上弹系统对话框、还会打开系统设置面板〕
-6. 更新链路做到「只差证书」：publish 占位 `frond-app/frond-desktop` 换成可配置的真实仓库、CI 里 `build:mac` 产物与校验脚本；签名 secrets 一格在 `RELEASE.md` 标为「等账号」。
+6. 更新链路做到「只差证书」：publish 已从旧占位仓库换成真实仓库（2026-12-04 复核）、CI 里 `build:mac` 产物与校验脚本；签名 secrets 一格在 `RELEASE.md` 标为「等账号」。
    〔✅ 2026-09-20：**没有账号就换不成真仓库**，所以这一格的做法是把「还是占位」变成 CI 过不去的
    硬判据，而不是留一句文档记着。`scripts/lib/releasePreflight.mjs`（纯函数 + 11 条单测）分两档，
    **两档不许混**：blocking = 占位发布目标 / 版本不是 `x.y.z` / tag 与版本不一致 / 没有上传 token；

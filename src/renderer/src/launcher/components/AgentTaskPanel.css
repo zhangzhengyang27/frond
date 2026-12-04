@@ -1,0 +1,297 @@
+.agent-panel {
+  margin: 0 12px 8px;
+  border: 1px solid var(--launcher-border);
+  border-radius: 12px;
+  background: var(--launcher-panel);
+  overflow: hidden;
+}
+
+.agent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--launcher-border);
+}
+
+.agent-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--launcher-text);
+}
+
+.agent-state {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--launcher-hover);
+  color: var(--launcher-text-muted);
+  font-size: 10px;
+}
+
+.agent-state[data-state='executing'],
+.agent-state[data-state='planning'],
+.agent-state[data-state='observing'] {
+  color: var(--launcher-accent);
+}
+
+.agent-state[data-state='failed'] {
+  color: var(--launcher-danger, red);
+}
+
+.agent-head-ops {
+  display: flex;
+  gap: 6px;
+}
+
+.agent-op {
+  border: 1px solid var(--launcher-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--launcher-text-muted);
+  font-size: 10px;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+
+.agent-op.danger {
+  color: var(--launcher-danger, red);
+}
+
+.agent-hint {
+  padding: 10px;
+  color: var(--launcher-text-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.agent-steps {
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 6px 10px;
+}
+
+.agent-step {
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--launcher-border);
+}
+
+.agent-step:last-child {
+  border-bottom: 0;
+}
+
+.agent-step-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.agent-step-no {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--launcher-hover);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+}
+
+.agent-step-tool {
+  font-family: var(--font-mono, monospace);
+  color: var(--launcher-text);
+}
+
+.agent-step-risk {
+  font-size: 9px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--launcher-hover);
+  color: var(--launcher-text-muted);
+}
+
+.agent-step-risk[data-risk='write'],
+.agent-step-risk[data-risk='destructive'],
+.agent-step-risk[data-risk='external'] {
+  color: var(--launcher-danger, red);
+}
+
+.agent-step-status {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--launcher-text-muted);
+}
+
+.agent-step[data-status='error'] .agent-step-status,
+.agent-step[data-status='denied'] .agent-step-status {
+  color: var(--launcher-danger, red);
+}
+
+.agent-step-args {
+  margin: 3px 0 0 22px;
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  color: var(--launcher-text-faint);
+  word-break: break-all;
+}
+
+.agent-step-summary {
+  margin: 3px 0 0 22px;
+  font-size: 10px;
+  color: var(--launcher-text-muted);
+  line-height: 1.5;
+}
+
+.agent-approval {
+  margin: 8px 10px;
+  padding: 9px;
+  border: 1px solid var(--launcher-accent);
+  border-radius: 8px;
+  background: var(--launcher-hover);
+}
+
+.agent-approval-title {
+  font-size: 12px;
+  color: var(--launcher-text);
+}
+
+.agent-approval-impact {
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--launcher-text-muted);
+}
+
+.agent-approval-source {
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--launcher-text-muted);
+  font-family: var(--launcher-font-mono, monospace);
+}
+
+.agent-approval-args {
+  margin-top: 4px;
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  color: var(--launcher-text-faint);
+  word-break: break-all;
+}
+
+.agent-approval-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.agent-btn {
+  border: 1px solid var(--launcher-border);
+  border-radius: 6px;
+  background: var(--launcher-panel);
+  color: var(--launcher-text);
+  font-size: 10px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.agent-btn.primary {
+  background: var(--launcher-accent);
+  border-color: var(--launcher-accent);
+  color: white;
+}
+
+.agent-btn.ghost {
+  background: transparent;
+}
+
+.agent-answer {
+  padding: 8px 10px;
+  border-top: 1px solid var(--launcher-border);
+  max-height: 260px;
+  overflow-y: auto;
+  font-size: 12px;
+}
+
+.agent-answer-head {
+  margin-bottom: 4px;
+  color: var(--launcher-text-muted);
+  font-size: 10px;
+}
+
+.agent-error {
+  margin: 8px 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(229, 72, 77, 0.12);
+  color: var(--launcher-danger, red);
+  font-size: 11px;
+}
+
+.agent-degraded {
+  margin: 8px 10px;
+  color: var(--launcher-text-muted);
+  font-size: 10px;
+}
+
+.agent-traces {
+  max-height: 220px;
+  overflow-y: auto;
+  border-top: 1px solid var(--launcher-border);
+  padding: 6px 10px;
+}
+
+.agent-traces-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--launcher-text-muted);
+  font-size: 10px;
+}
+
+.agent-trace {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--launcher-border);
+}
+
+.agent-trace-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-trace-prompt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.agent-trace-meta {
+  color: var(--launcher-text-faint);
+  font-size: 9px;
+}
+
+.agent-trace-detail {
+  margin-top: 6px;
+  padding: 6px;
+  border: 1px dashed var(--launcher-border);
+  border-radius: 8px;
+}
+
+.agent-trace-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--launcher-text-muted);
+  font-size: 10px;
+}
+
+.agent-trace-answer {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--launcher-border);
+  font-size: 11px;
+}

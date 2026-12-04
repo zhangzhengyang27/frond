@@ -1,0 +1,57 @@
+name: Windows Install Smoke
+
+# 干净 Windows runner 上的真实安装冒烟：下载公开 v0.3.0 beta → 静默安装 →
+# 空 FROND_USER_DATA_DIR 启动 → 检查进程/数据库 → 静默卸载。
+# 这是 WP7「干净机器可安装」的 CI 证据，不依赖开发者本机已有安装。
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-install-smoke.yml'
+      - 'scripts/verify-windows-install.ps1'
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Clean Windows install
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download published Windows beta
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/zhangzhengyang27/frond/releases/download/v0.3.0/frond-desktop-0.3.0-setup.exe'
+          $out = Join-Path $env:RUNNER_TEMP 'frond-desktop-0.3.0-setup.exe'
+          Invoke-WebRequest -Uri $url -OutFile $out
+          Unblock-File -LiteralPath $out
+          $hash = (Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash.ToLower()
+          $expected = '3f88e3f7799e01c0babf9f2f0832a6705d3f736e20f01a2583cc6947042c9b7c'
+          if ($hash -ne $expected) { throw "SHA256 mismatch: $hash" }
+          "verified $hash ($((Get-Item -LiteralPath $out).Length) bytes)"
+
+      - name: Install, launch, uninstall
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'install-smoke.log'
+          Start-Transcript -Path $log
+          try {
+            ./scripts/verify-windows-install.ps1 `
+              -Installer (Join-Path $env:RUNNER_TEMP 'frond-desktop-0.3.0-setup.exe') `
+              -InstallDir (Join-Path $env:RUNNER_TEMP 'frond-install-smoke') `
+              -UserData (Join-Path $env:RUNNER_TEMP 'frond-install-smoke-userdata')
+          } finally {
+            Stop-Transcript
+          }
+
+      - name: Upload smoke log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-install-smoke-log
+          path: ${{ runner.temp }}/install-smoke.log
+          retention-days: 14

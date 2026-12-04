@@ -35,7 +35,7 @@ Frond 是一款本地优先的桌面工具集：**启动器（Alt+Space 胶囊�
 - **macOS**：主要支持平台，功能完整（全局热键、文本扩展、专注护盾依赖辅助功能授权）。发布产物提供 macOS 双架构（dmg / zip，Apple Silicon 与 Intel 各一份）。
   - Apple Silicon (M1+)：功能完整。
   - Intel (x64)：截屏采集暂不可用（截图采集库无 x64 预编译，入口已禁用并提示），截图库、番茄钟、代码片段等其余功能不受影响。
-- **Windows**：**未签名 beta** 提供 x64 NSIS 安装包（[直接下载](https://github.com/zhangzhengyang27/frond/releases/download/v0.3.0/frond-desktop-0.3.0-setup.exe)）。Windows 10 22H2 全量 e2e 记录见 [docs/E2E_WINDOWS.md](./docs/E2E_WINDOWS.md)（126 tests：118 passed / 0 failed / 8 skipped）。首次安装可能弹 SmartScreen，需「更多信息 → 仍要运行」；自动更新已关闭，请手动下载新版本。文件校验用 `Get-FileHash -Algorithm SHA256` 对照 `SHA256SUMS`。
+- **Windows**：**未签名 beta** 提供 x64 NSIS 安装包（[直接下载](https://github.com/zhangzhengyang27/frond/releases/download/v0.3.0/frond-desktop-0.3.0-setup.exe)）。Windows 10 22H2 全量 e2e 记录见 [docs/E2E_WINDOWS.md](./docs/E2E_WINDOWS.md)（126 tests：118 passed / 0 failed / 8 skipped）；安装/空 userData 启动/卸载已在 GitHub Actions 干净 `windows-latest` runner 上通过（`Windows Install Smoke`）。首次安装可能弹 SmartScreen，需「更多信息 → 仍要运行」；自动更新已关闭，请手动下载新版本。文件校验用 `Get-FileHash -Algorithm SHA256` 对照 `SHA256SUMS`。
 - **Linux**：源码可构建（`pnpm build:linux`），系统级深度功能未做真机验证，暂不提供官方安装包——跨平台发布策略见 [docs/ROADMAP.md](./docs/ROADMAP.md)。
 
 ## 性能基线

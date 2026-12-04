@@ -14,8 +14,10 @@ CI 门禁：`.github/workflows/ci.yml`（lint / typecheck / 三平台单测 / e2
 > `frond-desktop-0.3.0-setup.exe`（Windows x64，131,170,499 bytes）、
 > `latest-mac.yml`、`latest.yml`、`SHA256SUMS`。
 > Windows 安装包已于 2026-12-04 在空目录 + 空 userData 下安装启动验证；
-> 干净机器可复跑 `pwsh -File scripts/verify-windows-install.ps1 -Installer <setup.exe>`。
-> 无第二台干净 Windows，SmartScreen 实际弹窗仍需外部机器复核。
+> 并在 GitHub Actions `windows-latest` 干净 runner 上复验（workflow `Windows Install Smoke`，
+> run 47308591931）：下载公开资产 → SHA256 校验 → 静默安装 → 空 userData 启动（7 个进程、`frond.db` 创建）
+> → 静默卸载，PASS。干净机器可复跑 `pwsh -File scripts/verify-windows-install.ps1 -Installer <setup.exe>`。
+> 仍未做真实代码签名，SmartScreen 交互式弹窗需有签名证书后再复核。
 
 ## 发布前自检（P-3.6）
 
@@ -114,7 +116,7 @@ git push && git push --tags
 - **Windows**：SmartScreen 报「未知发布者」→「更多信息」→「仍要运行」。
 - **自动更新**：DG-6=B 期间已关闭应用内自动安装；Windows 与未签名 macOS 一律 manual 模式，
   只提示新版本并打开下载页，用户手动覆盖安装。这条在正式签名后必须重新验收。
-- **Windows beta**：只发 x64 NSIS，未签名；已在空目录 + 空 userData 下安装启动，但没有第二台干净 Windows 做完整签名链/SmartScreen 验证。
+- **Windows beta**：只发 x64 NSIS，未签名；已在本机空目录与 GitHub Actions 干净 `windows-latest` runner 上完成安装/启动/卸载冒烟；真实签名链和交互式 SmartScreen 弹窗仍未验证。
 
 ## 已知注意事项
 

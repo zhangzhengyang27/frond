@@ -1494,13 +1494,14 @@ pnpm release:preflight -- --strict
   - `pnpm build`：通过（typecheck + electron-vite）
   - `pnpm exec electron-builder --win --config.win.signAndEditExecutable=false`：**成功产出 `out/make/frond-desktop-0.3.0-setup.exe`（131,170,499 bytes，SHA256 `3f88e3f7799e01c0babf9f2f0832a6705d3f736e20f01a2583cc6947042c9b7c`）与 `latest.yml`**
   - 同一构建 `out/make/win-unpacked/Frond.exe` 冷启动 smoke：进程存活、7 个子进程正常拉起，随后主动结束
-  - **全新目录安装验证（本机无第二台 Windows，用户确认没有干净电脑）**：`scripts/verify-windows-install.ps1` 已跑通——NSIS `/S` 静默安装到空目录、空 `FROND_USER_DATA_DIR` 启动、7 子进程、`frond.db` 新建、36 条迁移全跑、`metrics_events` 表存在，随后静默卸载；输出 `PASS`。不是“干净机器”，但可在任何干净 Windows 上复跑同一脚本。
+  - **全新目录安装验证（本机）**：`scripts/verify-windows-install.ps1` 已跑通——NSIS `/S` 静默安装到空目录、空 `FROND_USER_DATA_DIR` 启动、7 子进程、`frond.db` 新建、36 条迁移全跑、`metrics_events` 表存在，随后静默卸载；输出 `PASS`。
+  - **干净 Windows 机器验证（GitHub Actions `windows-latest`）**：workflow `Windows Install Smoke`（run `47308591931`）从公开 Release 下载同一安装包，SHA256 校验 `3f88e3f7…c9b7c`、131,170,499 bytes；静默安装 → 空 userData 启动 `alive=True processes=7 db=True` → 静默卸载，`PASS`。这是在真正干净的 Windows runner 上完成，不再是本机空目录替代。
   - **已上传公开 v0.3.0 Release**：`frond-desktop-0.3.0-setup.exe`、`latest.yml`、更新后的 `SHA256SUMS`；HEAD 下载 200、长度 131,170,499；release asset 元数据已核对
   - 未加该参数的本机 `pnpm build:win` 失败：解压 electron-builder 的 `winCodeSign` 缓存时没有创建符号链接权限（本机 Windows 限制，不是仓库配置错误）
   - `pnpm run release:preflight -- --strict`：通过；Windows 结论改为“未签名 beta”，不再误报“已签名并公证”
 - 已知限制：
   - 本机未验证 code signing / rcedit 完整链路；CI 的 Windows runner 仍按默认配置打包
-  - 没有第二台干净 Windows，安装验证是“全新目录 + 空用户数据”，不是全新技术栈的机器
+  - 未做真实 code signing / 公证；SmartScreen 交互式弹窗与证书链仍需有证书后复核
   - Windows 安装包本机用 `--config.win.signAndEditExecutable=false` 生成，exe 元数据/图标编辑被关闭；CI 默认配置不受影响
 - 回滚方式：还原 workflow / builder / 更新服务 / README / RELEASE，删除 DEMO、截图脚本、issue 模板
 - 下一步：WP8-01 本地指标
@@ -1577,13 +1578,12 @@ pnpm release:preflight -- --strict
   - `pnpm run release:preflight -- --strict`：通过（Windows 未签名 beta 口径）
   - Windows 安装包：`out/make/frond-desktop-0.3.0-setup.exe` 131,170,499 bytes，SHA256 `3f88e3f7799e01c0babf9f2f0832a6705d3f736e20f01a2583cc6947042c9b7c`
   - 公开下载：`https://github.com/zhangzhengyang27/frond/releases/download/v0.3.0/frond-desktop-0.3.0-setup.exe`（HEAD 200）
-  - 安装验证：全新 per-user 目录 + 空 userData 启动，36 条迁移全跑，`metrics_events` 存在，7 子进程；随后卸载（安装目录残留被系统进程短暂锁住的 `app.asar`，不影响仓库/发布）
+  - 安装验证：本机全新 per-user 目录 + 空 userData 启动（36 条迁移全跑，`metrics_events` 存在，7 子进程），随后卸载；另在 GitHub Actions 干净 `windows-latest` runner 上从公开 Release 下载、SHA256 校验、安装/启动/卸载，run `47308591931` PASS（`alive=True processes=7 db=True`）。
 - 明确未达标：
   - Windows 冷启动 1144ms（预算 <500ms）
   - Windows idle 内存约 973MiB（预算较 729MiB 降 30%）
   - 热键 22.3ms、键入 p95 188ms 达标
 - 已知边界：
-  - 本机没有第二台干净 Windows；安装验证是“全新目录 + 空用户数据”，不是全新系统
-  - 未做真实签名/公证、未验证自动更新；Windows 包由 `--config.win.signAndEditExecutable=false` 本地生成
+  - 未做真实签名/公证、未验证自动更新；Windows 包由 `--config.win.signAndEditExecutable=false` 本地生成；SmartScreen 交互式弹窗待有证书后复核
   - PDF/Office 只给元数据；MCP 无 OAuth；Agent 超时不能真正取消底层操作
-- 建议下一步：用另一台干净 Windows 走一遍 SmartScreen 与安装/卸载；再单独立项解决冷启动与内存，不要用“轻量”话术掩盖未达标。
+- 建议下一步：有代码签名证书后复核 SmartScreen 与签名链；再单独立项解决冷启动与内存，不要用“轻量”话术掩盖未达标。

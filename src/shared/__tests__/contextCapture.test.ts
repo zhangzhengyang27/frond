@@ -19,7 +19,10 @@ describe('contextCapture 共享契约', () => {
   })
 
   it('坏配置只修坏字段，不整份回退', () => {
-    const config = normalizeContextCaptureConfig({ enabled: false, appBlacklist: ['  Foo ', 'foo', '', 3] })
+    const config = normalizeContextCaptureConfig({
+      enabled: false,
+      appBlacklist: ['  Foo ', 'foo', '', 3]
+    })
     expect(config.enabled).toBe(false)
     expect(config.appBlacklist).toEqual(['foo'])
   })

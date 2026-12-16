@@ -28,7 +28,12 @@ const ID_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/
 export type { McpServerConfig } from './types'
 import type { McpServerConfig } from './types'
 import { log } from '../LogService'
-import type { McpOverview, McpServerPublic, McpToolPolicy, McpToolPolicyConfig } from '../../../shared/wire/mcp'
+import type {
+  McpOverview,
+  McpServerPublic,
+  McpToolPolicy,
+  McpToolPolicyConfig
+} from '../../../shared/wire/mcp'
 export type { McpOverview, McpServerPublic, McpToolSummary } from '../../../shared/wire/mcp'
 
 /** 返回给渲染端的配置形态 */
@@ -238,7 +243,15 @@ export function toPublic(cfg: McpServerConfig): McpServerPublic {
 function summarize(view: McpServerView, cfg?: McpServerConfig): McpOverview['servers'][number] {
   const base: McpServerPublic = cfg
     ? toPublic(cfg)
-    : { id: view.id, label: view.label, command: '', args: [], enabled: false, envKeys: [], headerKeys: [] }
+    : {
+        id: view.id,
+        label: view.label,
+        command: '',
+        args: [],
+        enabled: false,
+        envKeys: [],
+        headerKeys: []
+      }
   return {
     ...base,
     status: view.status,

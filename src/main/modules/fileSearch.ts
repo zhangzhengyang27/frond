@@ -111,9 +111,13 @@ function windowsSearch(
     const safePattern = safe.replace(/'/g, "''")
 
     // PowerShell 脚本：递归搜索，输出 路径|大小|修改时间Ticks
-    const psScript = isContent
-      ? `Get-ChildItem -Path ${searchRoot} -Recurse -File -ErrorAction SilentlyContinue | Select-String -Pattern '${safePattern}' -List -ErrorAction SilentlyContinue | Select-Object -First ${cap} | ForEach-Object { "$($_.Path)|$($_.Length)|$($_.LastWriteTime.Ticks)" }`
-      : `Get-ChildItem -Path ${searchRoot} -Recurse -File -Filter '*${safePattern}*' -ErrorAction SilentlyContinue | Select-Object -First ${cap} | ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTime.Ticks)" }`
+    // 管道重定向下 PowerShell 5.1 默认用系统代码页（中文 Windows 为 GBK）输出，
+    // 而 execFile 按 UTF-8 解码 → 中文路径乱码。先显式切 UTF-8。
+    const psScript =
+      '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; ' +
+      (isContent
+        ? `Get-ChildItem -Path ${searchRoot} -Recurse -File -ErrorAction SilentlyContinue | Select-String -Pattern '${safePattern}' -List -ErrorAction SilentlyContinue | Select-Object -First ${cap} | ForEach-Object { "$($_.Path)|$($_.Length)|$($_.LastWriteTime.Ticks)" }`
+        : `Get-ChildItem -Path ${searchRoot} -Recurse -File -Filter '*${safePattern}*' -ErrorAction SilentlyContinue | Select-Object -First ${cap} | ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTime.Ticks)" }`)
 
     execFile(
       'powershell.exe',

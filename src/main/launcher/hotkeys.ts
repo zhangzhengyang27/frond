@@ -47,8 +47,7 @@ export function readHotkeyConfig(): HotkeyConfig {
       main: typeof data.main === 'string' && data.main ? data.main : DEFAULT_MAIN,
       // 空串是用户主动「关闭截图热键」的有效值，不能一律回落到默认
       screenshot: typeof data.screenshot === 'string' ? data.screenshot : DEFAULT_SCREENSHOT,
-      selectionAI:
-        typeof data.selectionAI === 'string' ? data.selectionAI : DEFAULT_SELECTION_AI,
+      selectionAI: typeof data.selectionAI === 'string' ? data.selectionAI : DEFAULT_SELECTION_AI,
       commands: data.commands && typeof data.commands === 'object' ? data.commands : {},
       chords: data.chords && typeof data.chords === 'object' ? data.chords : {}
     }

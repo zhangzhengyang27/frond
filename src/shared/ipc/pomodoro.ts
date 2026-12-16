@@ -1,7 +1,26 @@
 /**
  * IPC 契约 · 番茄钟（2026-12-02 自 ipc-contract.ts 拆出，C3-6）
  */
-import type { DailyTrendPoint, HeatmapCell, PersistedTimerState, PomodoroAddTaskOptions, PomodoroDataStore, PomodoroNotificationMode, PomodoroProject, PomodoroRecord, PomodoroSettings, PomodoroShortcutAction, PomodoroShortcuts, PomodoroStatistics, PomodoroTask, PomodoroTraySnapshot, PomodoroUpdateTaskPayload, ProjectDistributionPoint, ProjectTimerOverrides, TaskCompletionStats } from './contract-types'
+import type {
+  DailyTrendPoint,
+  HeatmapCell,
+  PersistedTimerState,
+  PomodoroAddTaskOptions,
+  PomodoroDataStore,
+  PomodoroNotificationMode,
+  PomodoroProject,
+  PomodoroRecord,
+  PomodoroSettings,
+  PomodoroShortcutAction,
+  PomodoroShortcuts,
+  PomodoroStatistics,
+  PomodoroTask,
+  PomodoroTraySnapshot,
+  PomodoroUpdateTaskPayload,
+  ProjectDistributionPoint,
+  ProjectTimerOverrides,
+  TaskCompletionStats
+} from './contract-types'
 
 export interface PomodoroIpc {
   // ─────────── 番茄钟（pomodoro:*，2026-09-19 起单对象入参）───────────
@@ -170,5 +189,4 @@ export interface PomodoroIpc {
     }
     res: { ok: boolean }
   }
-
 }

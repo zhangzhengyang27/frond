@@ -91,6 +91,11 @@ function limitText(
   }
 }
 
+/** 数字实体越界（&#99999999; / &#x110000;）时 String.fromCodePoint 会抛 RangeError */
+function codePointChar(code: number): string {
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ''
+}
+
 function decodeEntities(input: string): string {
   return input
     .replace(/&nbsp;/gi, ' ')
@@ -99,20 +104,18 @@ function decodeEntities(input: string): string {
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
     .replace(/&#39;/gi, "'")
-    .replace(/&#x([0-9a-f]+);/gi, (_m, hex: string) => {
-      const code = Number.parseInt(hex, 16)
-      return Number.isFinite(code) ? String.fromCodePoint(code) : ''
-    })
-    .replace(/&#(\d+);/g, (_m, dec: string) => {
-      const code = Number.parseInt(dec, 10)
-      return Number.isFinite(code) ? String.fromCodePoint(code) : ''
-    })
+    .replace(/&#x([0-9a-f]+);/gi, (_m, hex: string) => codePointChar(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_m, dec: string) => codePointChar(Number.parseInt(dec, 10)))
 }
 
 /** 无 DOM 依赖的正文提取：够读网页，不追求完整 HTML 解析 */
 export function htmlToText(html: string): { title: string; text: string } {
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)
-  const title = titleMatch ? decodeEntities(titleMatch[1] ?? '').replace(/\s+/g, ' ').trim() : ''
+  const title = titleMatch
+    ? decodeEntities(titleMatch[1] ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    : ''
   const body = html
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
@@ -202,6 +205,53 @@ async function extractFile(
   }
 }
 
+/** 不读正文的响应也要释放连接：cancel/destroy/resume 三选一（兼容 node-fetch 与测试 mock） */
+function discardResponse(res: unknown): void {
+  const body = (
+    res as {
+      body?: { cancel?: () => Promise<void>; destroy?: () => void; resume?: () => void } | null
+    }
+  )?.body
+  try {
+    if (body?.cancel) void body.cancel().catch(() => undefined)
+    else if (body?.destroy) body.destroy()
+    else body?.resume?.()
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * 读取响应体并限制上限：优先流式消费，超过上限立即销毁流返回 null。
+ * 不能先 arrayBuffer() 再判断大小——没有 Content-Length 的 chunked 大响应
+ * 会先整包读进内存，1MB 预算形同虚设。（测试 mock 没有 body 时回退 arrayBuffer）
+ */
+async function readCappedBody(res: unknown, maxBytes: number): Promise<Buffer | null> {
+  type StreamBody = AsyncIterable<Buffer | Uint8Array> & { destroy?: () => void }
+  const body = (res as { body?: StreamBody | null }).body
+  if (body && typeof body[Symbol.asyncIterator] === 'function') {
+    const chunks: Buffer[] = []
+    let total = 0
+    try {
+      for await (const chunk of body) {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+        total += buf.length
+        if (total > maxBytes) {
+          body.destroy?.()
+          return null
+        }
+        chunks.push(buf)
+      }
+    } catch {
+      return null
+    }
+    return total === 0 ? null : Buffer.concat(chunks, total)
+  }
+  const raw = await (res as { arrayBuffer(): Promise<ArrayBuffer | Buffer> }).arrayBuffer()
+  const buffer = Buffer.isBuffer(raw) ? raw : Buffer.from(raw)
+  return buffer.length === 0 || buffer.length > maxBytes ? null : buffer
+}
+
 async function fetchPage(url: string): Promise<{ html: string; finalUrl: string } | null> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), URL_TIMEOUT_MS)
@@ -217,17 +267,27 @@ async function fetchPage(url: string): Promise<{ html: string; finalUrl: string 
       } as never)
       if (res.status >= 300 && res.status < 400) {
         const location = res.headers.get('location')
+        discardResponse(res)
         if (!location) return null
         target = new URL(location, target)
         continue
       }
-      if (!res.ok) return null
+      if (!res.ok) {
+        discardResponse(res)
+        return null
+      }
       const type = (res.headers.get('content-type') ?? '').toLowerCase()
-      if (type && !type.includes('text/html') && !type.includes('text/plain')) return null
+      if (type && !type.includes('text/html') && !type.includes('text/plain')) {
+        discardResponse(res)
+        return null
+      }
       const declared = Number(res.headers.get('content-length') ?? 0)
-      if (declared > MAX_URL_BYTES) return null
-      const buffer = Buffer.from(await res.arrayBuffer())
-      if (buffer.length === 0 || buffer.length > MAX_URL_BYTES) return null
+      if (declared > MAX_URL_BYTES) {
+        discardResponse(res)
+        return null
+      }
+      const buffer = await readCappedBody(res, MAX_URL_BYTES)
+      if (!buffer) return null
       return { html: buffer.toString('utf-8'), finalUrl: target.toString() }
     }
     return null
@@ -239,20 +299,31 @@ async function fetchPage(url: string): Promise<{ html: string; finalUrl: string 
 }
 
 async function ocrImage(path: string): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let worker: { terminate: () => Promise<unknown> } | null = null
   const timeout = new Promise<never>((_resolve, reject) => {
-    setTimeout(() => reject(new Error('OCR 超时')), OCR_TIMEOUT_MS)
+    timer = setTimeout(() => {
+      // 超时后主动终止后台 worker，避免识别继续跑到结束白白占 CPU
+      void worker?.terminate().catch(() => undefined)
+      reject(new Error('OCR 超时'))
+    }, OCR_TIMEOUT_MS)
   })
   const run = async (): Promise<string> => {
     const { createWorker } = await import('tesseract.js')
-    const worker = await createWorker('chi_sim+eng')
+    const w = await createWorker('chi_sim+eng')
+    worker = w
     try {
-      const { data } = await worker.recognize(path)
+      const { data } = await w.recognize(path)
       return (data.text ?? '').trim()
     } finally {
-      await worker.terminate().catch(() => undefined)
+      await w.terminate().catch(() => undefined)
     }
   }
-  return Promise.race([run(), timeout])
+  try {
+    return await Promise.race([run(), timeout])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
 }
 
 async function extractUrl(
@@ -319,7 +390,13 @@ export async function extractContext(
       text = parts.join('\n\n')
     } else if (context.contentType === 'image') {
       text = context.ocrText?.trim() ?? ''
-      sources = [{ kind: 'image', label: '剪贴板图片', ...(context.imagePath ? { detail: context.imagePath } : {}) }]
+      sources = [
+        {
+          kind: 'image',
+          label: '剪贴板图片',
+          ...(context.imagePath ? { detail: context.imagePath } : {})
+        }
+      ]
       if (!text && context.imagePath) {
         try {
           text = await ocrImage(context.imagePath)

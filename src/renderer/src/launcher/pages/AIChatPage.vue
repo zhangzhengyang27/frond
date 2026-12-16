@@ -140,7 +140,9 @@
         >
           停止
         </button>
-        <button v-else class="ai-send" :disabled="!input.trim()" @mousedown.prevent="send">发送</button>
+        <button v-else class="ai-send" :disabled="!input.trim()" @mousedown.prevent="send">
+          发送
+        </button>
       </div>
       <div v-if="notice" class="ai-notice">{{ notice }}</div>
     </div>
@@ -305,7 +307,18 @@ async function commitRename(): Promise<void> {
   }
 }
 
-async function saveCurrentSession(): Promise<void> {
+let saveChain: Promise<void> = Promise.resolve()
+
+/**
+ * 串行化保存：同一会话的两次保存并发时（回复刚完成、用户立刻发下一条），
+ * 会在 currentSessionId 尚为空时各自生成 sess-<now>，历史里出现重复会话。
+ */
+function saveCurrentSession(): Promise<void> {
+  saveChain = saveChain.then(doSaveCurrentSession, doSaveCurrentSession)
+  return saveChain
+}
+
+async function doSaveCurrentSession(): Promise<void> {
   if (messages.value.length === 0) return
   const now = Date.now()
   const existing = sessions.value.find((s) => s.id === currentSessionId.value)
@@ -564,7 +577,13 @@ async function sendPreset(preset: 'translate' | 'summarize' | 'rewrite'): Promis
 
 defineExpose({ handleKey, sendInitial, sendPreset, queueInitial })
 
+// 设置页改完 AI 配置回到本页（窗口重新获得焦点）时刷新已配置状态与模型名
+function onWindowFocus(): void {
+  void checkConfig()
+}
+
 onMounted(() => {
+  window.addEventListener('focus', onWindowFocus)
   void checkConfig()
   unregisterStream = window.api.ai.onStreamChunk((payload) => {
     if (payload.sessionId !== activeStreamId.value) return
@@ -600,6 +619,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('focus', onWindowFocus)
   unregisterStream?.()
 })
 </script>

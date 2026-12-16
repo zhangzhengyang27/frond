@@ -28,11 +28,7 @@ import { captureSelectedFiles, captureSelectedText } from './selectionCapture'
 const NS = 'sys.contextCapture'
 
 export type ContextCaptureError =
-  | 'disabled'
-  | 'sensitive-app'
-  | 'no-context'
-  | 'unsupported'
-  | 'failed'
+  'disabled' | 'sensitive-app' | 'no-context' | 'unsupported' | 'failed'
 
 export interface CapturedContext {
   ok: boolean
@@ -159,7 +155,8 @@ export async function captureSystemContext(
     }
   }
 
-  if (text.error === 'unsupported') return { ok: false, error: 'unsupported', ...(app ? { app } : {}) }
+  if (text.error === 'unsupported')
+    return { ok: false, error: 'unsupported', ...(app ? { app } : {}) }
   if (text.error === 'accessibility-denied') {
     return { ok: false, error: 'failed', ...(app ? { app } : {}), note: '需要辅助功能权限' }
   }

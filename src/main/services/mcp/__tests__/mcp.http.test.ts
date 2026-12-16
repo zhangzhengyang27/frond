@@ -104,6 +104,29 @@ describe('真 HTTP 服务端到端', () => {
       if (server) await new Promise<void>((resolve) => server!.close(() => resolve()))
     }
   })
+
+  it('响应头已到但正文挂起：超时仍能结束，不会永久 pending', async () => {
+    setMcpHttpTimeoutsForTest({ handshake: 150 })
+    let server: Server | null = null
+    try {
+      server = createServer((req, res) => {
+        req.resume()
+        // 只发响应头与半个 JSON，正文永远不结束
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.write('{"jsonrpc":"2.0",')
+      })
+      await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
+      const port = (server.address() as AddressInfo).port
+      const view = await connectHttpServer({ id: 'stall', url: `http://127.0.0.1:${port}/mcp` })
+      expect(view.status).toBe('error')
+      expect(view.error).toContain('超时')
+    } finally {
+      if (server) {
+        server.closeAllConnections?.()
+        await new Promise<void>((resolve) => server!.close(() => resolve()))
+      }
+    }
+  })
 })
 
 describe('parseToolList annotations', () => {
@@ -130,7 +153,12 @@ describe('parseToolList annotations', () => {
 
   it('恶意工具名仍被逐条剔除', () => {
     const { tools, skipped } = parseToolList({
-      result: { tools: [{ name: '../escape', inputSchema: {} }, { name: 'ok', inputSchema: {} }] }
+      result: {
+        tools: [
+          { name: '../escape', inputSchema: {} },
+          { name: 'ok', inputSchema: {} }
+        ]
+      }
     })
     expect(tools.map((t) => t.name)).toEqual(['ok'])
     expect(skipped).toBe(1)
@@ -145,16 +173,28 @@ describe('connectHttpServer', () => {
       seen.push({ headers: (init?.headers ?? {}) as Record<string, string>, body })
       const msg = JSON.parse(body) as { id?: number; method: string }
       if (msg.method === 'initialize') {
-        return new Response(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2025-06-18', serverInfo: { name: 'fixture' } } }), {
-          status: 200,
-          headers: { 'content-type': 'application/json', 'mcp-session-id': 'sess-1' }
-        })
+        return new Response(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: msg.id,
+            result: { protocolVersion: '2025-06-18', serverInfo: { name: 'fixture' } }
+          }),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json', 'mcp-session-id': 'sess-1' }
+          }
+        )
       }
       if (msg.method === 'notifications/initialized') return new Response('', { status: 202 })
       if (msg.method === 'tools/list') {
         return jsonRpc(msg.id!, {
           tools: [
-            { name: 'echo', description: '回显', inputSchema: { type: 'object', properties: { msg: { type: 'string' } } }, annotations: { readOnlyHint: true } },
+            {
+              name: 'echo',
+              description: '回显',
+              inputSchema: { type: 'object', properties: { msg: { type: 'string' } } },
+              annotations: { readOnlyHint: true }
+            },
             { name: 'write_it', inputSchema: {}, annotations: {} }
           ]
         })
@@ -213,9 +253,16 @@ describe('connectHttpServer', () => {
       captured = (init?.headers ?? {}) as Record<string, string>
       const msg = JSON.parse(String(init?.body)) as { id?: number; method: string }
       if (msg.method === 'initialize') {
-        return new Response(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2025-06-18', serverInfo: { name: 'x' } } }), {
-          headers: { 'content-type': 'application/json' }
-        })
+        return new Response(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: msg.id,
+            result: { protocolVersion: '2025-06-18', serverInfo: { name: 'x' } }
+          }),
+          {
+            headers: { 'content-type': 'application/json' }
+          }
+        )
       }
       if (msg.method === 'tools/list') return jsonRpc(msg.id!, { tools: [] })
       return new Response('', { status: 202 })
@@ -233,17 +280,23 @@ describe('connectHttpServer', () => {
 
   it('超时后返回 error，而不是一直挂着', async () => {
     setMcpHttpTimeoutsForTest({ handshake: 30 })
-    setMcpHttpFetchForTest(((_url: string | URL | Request, init?: RequestInit) =>
-      new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
-      })) as unknown as typeof fetch)
+    setMcpHttpFetchForTest(
+      ((_url: string | URL | Request, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')), {
+            once: true
+          })
+        })) as unknown as typeof fetch
+    )
     const view = await connectHttpServer({ id: 'slow', url: URL_OK })
     expect(view.status).toBe('error')
     expect(view.error).toContain('超时')
   })
 
   it('HTTP 非 2xx 与 SSE 无匹配结果都归为错误', async () => {
-    setMcpHttpFetchForTest((async () => new Response('nope', { status: 500 })) as unknown as typeof fetch)
+    setMcpHttpFetchForTest(
+      (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch
+    )
     const view = await connectHttpServer({ id: 'e500', url: URL_OK })
     expect(view.status).toBe('error')
     expect(view.error).toContain('HTTP 500')
@@ -252,9 +305,16 @@ describe('connectHttpServer', () => {
     setMcpHttpFetchForTest((async (_u: string | URL | Request, init?: RequestInit) => {
       const msg = JSON.parse(String(init?.body)) as { id?: number; method: string }
       if (msg.method === 'initialize') {
-        return new Response(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2025-06-18', serverInfo: { name: 'x' } } }), {
-          headers: { 'content-type': 'application/json' }
-        })
+        return new Response(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: msg.id,
+            result: { protocolVersion: '2025-06-18', serverInfo: { name: 'x' } }
+          }),
+          {
+            headers: { 'content-type': 'application/json' }
+          }
+        )
       }
       if (msg.method === 'tools/list') {
         return new Response('data: {"jsonrpc":"2.0","id":999,"result":{"tools":[]}}\n\n', {

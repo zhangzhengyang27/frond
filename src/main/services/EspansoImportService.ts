@@ -79,12 +79,13 @@ interface EspansoVar {
 export function parseEspansoYaml(raw: string): EspansoParseOutcome {
   const warnings: string[] = []
   const parsed = parseYaml(raw) as unknown
-  const list =
-    Array.isArray(parsed)
-      ? parsed
-      : parsed && typeof parsed === 'object' && Array.isArray((parsed as { matches?: unknown }).matches)
-        ? ((parsed as { matches: unknown[] }).matches)
-        : null
+  const list = Array.isArray(parsed)
+    ? parsed
+    : parsed &&
+        typeof parsed === 'object' &&
+        Array.isArray((parsed as { matches?: unknown }).matches)
+      ? (parsed as { matches: unknown[] }).matches
+      : null
   if (!list) throw new Error('不是合法的 Espanso match 文件（缺少 matches 列表）')
 
   const items: EspansoImportItem[] = []
@@ -151,9 +152,7 @@ export function espansoItemsToSnippets(items: EspansoImportItem[], now: number):
   return items.map((item) => ({
     id: randomId(),
     name: item.name,
-    contents: [
-      { id: randomId(), label: '文本', value: item.content, language: 'plaintext' }
-    ],
+    contents: [{ id: randomId(), label: '文本', value: item.content, language: 'plaintext' }],
     trigger: item.trigger,
     folderId: null,
     tagIds: [],

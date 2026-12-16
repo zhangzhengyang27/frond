@@ -63,11 +63,7 @@ describe('插件上下文动作', () => {
 
   it('只按 contextTypes 过滤，不显示不适用的插件动作', () => {
     const text = availableActionsForContext({ kind: 'text', text: 'hi' }, [], [action])
-    const file = availableActionsForContext(
-      { kind: 'file', paths: ['C:\\a.txt'] },
-      [],
-      [action]
-    )
+    const file = availableActionsForContext({ kind: 'file', paths: ['C:\\a.txt'] }, [], [action])
     expect(text.some((item) => item.id === defId())).toBe(true)
     expect(file.some((item) => item.id === defId())).toBe(false)
   })

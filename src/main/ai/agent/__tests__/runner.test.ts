@@ -21,7 +21,11 @@ const readSpec = (name: string): AIToolSpec => ({
   source: 'builtin'
 })
 
-function sink(): { send: (channel: string, payload: unknown) => void; isDestroyed: () => boolean; events: AIAgentEvent[] } {
+function sink(): {
+  send: (channel: string, payload: unknown) => void
+  isDestroyed: () => boolean
+  events: AIAgentEvent[]
+} {
   const events: AIAgentEvent[] = []
   const send = vi.fn((_ch: string, e: unknown) => {
     events.push(e as AIAgentEvent)
@@ -49,6 +53,26 @@ function waitFinal(events: AIAgentEvent[], timeout = 1000): Promise<AIAgentEvent
   })
 }
 
+function waitFor(
+  events: AIAgentEvent[],
+  pred: (e: AIAgentEvent) => boolean,
+  timeout = 1000
+): Promise<AIAgentEvent> {
+  return new Promise((resolve, reject) => {
+    const start = Date.now()
+    const timer = setInterval(() => {
+      const hit = events.find(pred)
+      if (hit) {
+        clearInterval(timer)
+        resolve(hit)
+      } else if (Date.now() - start > timeout) {
+        clearInterval(timer)
+        reject(new Error('timeout waiting event'))
+      }
+    }, 5)
+  })
+}
+
 describe('WP4-02 只读 Agent 环', () => {
   let calls: number
   beforeEach(() => {
@@ -61,19 +85,17 @@ describe('WP4-02 只读 Agent 环', () => {
       names.map(readSpec),
       Object.fromEntries(names.map((n) => [n, async () => ({ hit: n })]))
     )
-    const model = vi.fn(
-      async (): Promise<AgentModelReply> => {
-        calls += 1
-        if (calls <= 3) {
-          const name = names[calls - 1]!
-          return {
-            content: '',
-            toolCalls: [{ id: `c${calls}`, name, arguments: JSON.stringify({ q: 'x' }) }]
-          }
+    const model = vi.fn(async (): Promise<AgentModelReply> => {
+      calls += 1
+      if (calls <= 3) {
+        const name = names[calls - 1]!
+        return {
+          content: '',
+          toolCalls: [{ id: `c${calls}`, name, arguments: JSON.stringify({ q: 'x' }) }]
         }
-        return { content: '查到了三条结果', toolCalls: [] }
       }
-    )
+      return { content: '查到了三条结果', toolCalls: [] }
+    })
     const s = sink()
     const mgr = new AgentTaskManager(reg, model)
     const started = mgr.start({ prompt: '找一下' }, s)
@@ -99,11 +121,17 @@ describe('WP4-02 只读 Agent 环', () => {
     const model = vi.fn(async (messages: AIChatMessage[]): Promise<AgentModelReply> => {
       turn += 1
       if (turn === 1) {
-        return { content: '', toolCalls: [{ id: 'a', name: 'notes.search', arguments: '{"q":"x"}' }] }
+        return {
+          content: '',
+          toolCalls: [{ id: 'a', name: 'notes.search', arguments: '{"q":"x"}' }]
+        }
       }
       if (turn === 2) {
         expect(messages.some((m) => m.role === 'tool' && m.content.includes('db busy'))).toBe(true)
-        return { content: '', toolCalls: [{ id: 'b', name: 'notes.search', arguments: '{"q":"x"}' }] }
+        return {
+          content: '',
+          toolCalls: [{ id: 'b', name: 'notes.search', arguments: '{"q":"x"}' }]
+        }
       }
       return { content: '重试后成功', toolCalls: [] }
     })
@@ -127,12 +155,10 @@ describe('WP4-02 只读 Agent 环', () => {
     }
     const fn = vi.fn(async () => ({ deleted: true }))
     const reg = new ToolRegistry([writeSpec], { 'files.delete': fn })
-    const model = vi.fn(
-      async (): Promise<AgentModelReply> => ({
-        content: '',
-        toolCalls: [{ id: 'd1', name: 'files.delete', arguments: '{"path":"C:/a.txt"}' }]
-      })
-    )
+    const model = vi.fn(async (): Promise<AgentModelReply> => ({
+      content: '',
+      toolCalls: [{ id: 'd1', name: 'files.delete', arguments: '{"path":"C:/a.txt"}' }]
+    }))
     const s = sink()
     const mgr = new AgentTaskManager(reg, model)
     const { taskId } = mgr.start({ prompt: '删个文件' }, s)
@@ -154,7 +180,9 @@ describe('WP4-02 只读 Agent 环', () => {
     const model = vi.fn(
       (_m: AIChatMessage[], _t: AIToolSpec[], signal: AbortSignal) =>
         new Promise<AgentModelReply>((resolve) => {
-          signal.addEventListener('abort', () => resolve({ content: '', toolCalls: [] }), { once: true })
+          signal.addEventListener('abort', () => resolve({ content: '', toolCalls: [] }), {
+            once: true
+          })
         })
     )
     const s = sink()
@@ -212,5 +240,99 @@ describe('WP4-02 只读 Agent 环', () => {
     expect(final.type).toBe('error')
     expect(final.type === 'error' && final.error).toContain('上限')
     expect(s.events.filter((e) => e.type === 'step').length).toBeLessThanOrEqual(4)
+  })
+
+  it('等待审批时用户停止：进入 cancelled，而不是误报「用户拒绝」', async () => {
+    const writeSpec: AIToolSpec = {
+      name: 'files.delete',
+      title: '删除文件',
+      description: '删除',
+      inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+      risk: 'destructive',
+      source: 'builtin'
+    }
+    const fn = vi.fn(async () => ({ deleted: true }))
+    const reg = new ToolRegistry([writeSpec], { 'files.delete': fn })
+    const model = vi.fn(async (): Promise<AgentModelReply> => ({
+      content: '',
+      toolCalls: [{ id: 'w1', name: 'files.delete', arguments: '{"path":"C:/a.txt"}' }]
+    }))
+    const s = sink()
+    const mgr = new AgentTaskManager(reg, model)
+    const { taskId } = mgr.start({ prompt: '删个文件' }, s)
+    await waitFor(s.events, (e) => e.type === 'approval')
+    expect(mgr.stop(taskId!)).toBe(true)
+    await waitFor(s.events, (e) => e.type === 'state' && e.state === 'cancelled')
+    expect(s.events.some((e) => e.type === 'error')).toBe(false)
+    expect(s.events.some((e) => e.type === 'step' && e.step.status === 'denied')).toBe(false)
+    expect(fn).not.toHaveBeenCalled()
+  })
+
+  it('降级判定不放宽：401 文案带 function 不降级，明确不支持 tools 才降级', async () => {
+    const reg = new ToolRegistry([readSpec('notes.search')], { 'notes.search': async () => ({}) })
+
+    const s1 = sink()
+    const authErr = vi.fn(async (): Promise<AgentModelReply> => {
+      throw new Error('AI API 401: function calling requires valid api key')
+    })
+    const mgr1 = new AgentTaskManager(reg, authErr)
+    mgr1.start({ prompt: '你好' }, s1)
+    const failed = await waitFor(s1.events, (e) => e.type === 'error')
+    expect(failed.type === 'error' && failed.error).toContain('401')
+    expect(s1.events.some((e) => e.type === 'degraded')).toBe(false)
+    expect(authErr).toHaveBeenCalledTimes(1)
+
+    const s2 = sink()
+    const unsupported = vi.fn(
+      async (_m: AIChatMessage[], tools: AIToolSpec[]): Promise<AgentModelReply> => {
+        if (tools.length > 0) throw new Error('AI API 400: tools is not supported by this model')
+        return { content: '普通回答', toolCalls: [] }
+      }
+    )
+    const mgr2 = new AgentTaskManager(reg, unsupported)
+    mgr2.start({ prompt: '你好' }, s2)
+    const final = await waitFinal(s2.events)
+    expect(s2.events.some((e) => e.type === 'degraded')).toBe(true)
+    expect(final.type === 'final' && final.answer).toBe('普通回答')
+  })
+
+  it('一次回复的多个 tool call 超出步数上限：多出来的不执行，也不弹审批', async () => {
+    const fn = vi.fn(async () => ({ ok: true }))
+    const reg = new ToolRegistry([readSpec('notes.search')], { 'notes.search': fn })
+    const model = vi.fn(async (): Promise<AgentModelReply> => ({
+      content: '',
+      toolCalls: [
+        { id: 'a1', name: 'notes.search', arguments: '{"q":"x"}' },
+        { id: 'a2', name: 'notes.search', arguments: '{"q":"y"}' }
+      ]
+    }))
+    const s = sink()
+    const mgr = new AgentTaskManager(reg, model)
+    mgr.start({ prompt: '搜两次', maxSteps: 1 }, s)
+    const err = await waitFor(s.events, (e) => e.type === 'error')
+    expect(err.type === 'error' && err.error).toContain('上限')
+    expect(fn).toHaveBeenCalledTimes(1)
+    expect(s.events.filter((e) => e.type === 'step' && e.step.status === 'ok')).toHaveLength(1)
+  })
+
+  it('模型返回空 id 的 tool call：tool 结果消息的 tool_call_id 不为空', async () => {
+    const reg = new ToolRegistry([readSpec('notes.search')], {
+      'notes.search': async () => ({ ok: true })
+    })
+    let seenToolId = ''
+    const model = vi.fn(async (messages: AIChatMessage[]): Promise<AgentModelReply> => {
+      const toolMsg = messages.find((m) => m.role === 'tool')
+      if (toolMsg) {
+        seenToolId = toolMsg.tool_call_id ?? ''
+        return { content: '完成', toolCalls: [] }
+      }
+      return { content: '', toolCalls: [{ id: '', name: 'notes.search', arguments: '{"q":"x"}' }] }
+    })
+    const s = sink()
+    const mgr = new AgentTaskManager(reg, model)
+    mgr.start({ prompt: '搜一下' }, s)
+    const final = await waitFinal(s.events)
+    expect(final.type).toBe('final')
+    expect(seenToolId).not.toBe('')
   })
 })

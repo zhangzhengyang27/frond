@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import {
-  capToolResult,
-  validateToolArguments,
-  type AIToolSpec
-} from '../../../../shared/aiTools'
+import { capToolResult, validateToolArguments, type AIToolSpec } from '../../../../shared/aiTools'
 import { ToolRegistry, builtinToolSpecs } from '../registry'
 import type { AIToolCall, AIToolContext } from '../../../../shared/aiTools'
 

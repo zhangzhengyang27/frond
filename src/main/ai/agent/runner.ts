@@ -52,7 +52,7 @@ interface TaskRecord {
   trace: AIAgentTrace
   controller: AbortController
   sink: AgentEventSink
-  approvals: Map<string, (decision: AIAgentApprovalDecision) => void>
+  approvals: Map<string, (decision: AIAgentApprovalDecision | 'aborted') => void>
   workspaceApprovals: Set<string>
 }
 
@@ -84,7 +84,10 @@ export class AgentTaskManager {
     return [...this.tasks.keys()]
   }
 
-  start(request: AIAgentRunRequest, sink: AgentEventSink): { ok: boolean; taskId?: string; error?: string } {
+  start(
+    request: AIAgentRunRequest,
+    sink: AgentEventSink
+  ): { ok: boolean; taskId?: string; error?: string } {
     const prompt = (request.prompt ?? '').trim()
     if (!prompt) return { ok: false, error: '任务描述为空' }
     if (this.tasks.size > 0) return { ok: false, error: '已有任务在运行，请先停止' }
@@ -107,7 +110,11 @@ export class AgentTaskManager {
       approvals: new Map(),
       workspaceApprovals: new Set()
     })
-    void this.run(id, request).finally(() => this.tasks.delete(id))
+    // 延后到下一拍再启动：先让 invoke 把 taskId 返回给渲染端，否则同步发出的
+    // planning/degraded 事件会早于 taskId 到达渲染端，被 taskId 过滤丢弃
+    setImmediate(() => {
+      void this.run(id, request).finally(() => this.tasks.delete(id))
+    })
     metricsService.record('agent_task_started', { workspace: !!request.workspace })
     return { ok: true, taskId: id }
   }
@@ -115,8 +122,9 @@ export class AgentTaskManager {
   stop(taskId: string): boolean {
     const task = this.tasks.get(taskId)
     if (!task) return false
+    // abort 会同步触发 approveCall 里的 onAbort（按 aborted 结算），
+    // 这里不再把审批当作 deny，否则停止会被误报成「用户拒绝」
     task.controller.abort(new Error('user-stop'))
-    for (const resolve of task.approvals.values()) resolve('deny')
     task.approvals.clear()
     return true
   }
@@ -158,7 +166,12 @@ export class AgentTaskManager {
     task.trace.answer = answer
     if (error) task.trace.error = error
     task.trace.endedAt = now()
-    saveAgentTrace(task.trace)
+    try {
+      saveAgentTrace(task.trace)
+    } catch (e) {
+      // trace 落盘失败（磁盘满/库被锁）不能让整个任务或主进程崩掉
+      console.error('[agent] trace 保存失败:', e)
+    }
     this.emit(task, { taskId: task.id, type: 'state', state })
     metricsService.record('agent_task_completed', {
       state,
@@ -168,7 +181,12 @@ export class AgentTaskManager {
     if (state === 'done') {
       this.emit(task, { taskId: task.id, type: 'final', answer, traceId: task.trace.id })
     } else if (state === 'failed') {
-      this.emit(task, { taskId: task.id, type: 'error', error: error ?? '任务失败', traceId: task.trace.id })
+      this.emit(task, {
+        taskId: task.id,
+        type: 'error',
+        error: error ?? '任务失败',
+        traceId: task.trace.id
+      })
     }
   }
 
@@ -177,14 +195,14 @@ export class AgentTaskManager {
     call: AIToolCall,
     spec: AIToolSpec,
     step: AIAgentStep
-  ): Promise<boolean> {
+  ): Promise<'allow' | 'deny' | 'aborted'> {
     if (spec.risk === 'read' || (spec.autoApprove && spec.risk !== 'destructive')) {
-      return Promise.resolve(true)
+      return Promise.resolve('allow')
     }
     if (spec.risk !== 'destructive' && task.workspaceApprovals.has(spec.name)) {
-      return Promise.resolve(true)
+      return Promise.resolve('allow')
     }
-    const callId = call.id || randomUUID()
+    const callId = call.id
     step.status = 'awaiting_approval'
     this.setState(task, 'awaiting_approval')
     this.emit(task, {
@@ -200,13 +218,14 @@ export class AgentTaskManager {
       ...(spec.serverId ? { toolName: spec.name.split('.').slice(2).join('.') } : {}),
       ...(spec.target ? { target: spec.target } : {})
     })
-    return new Promise<boolean>((resolve) => {
+    return new Promise<'allow' | 'deny' | 'aborted'>((resolve) => {
       let settled = false
-      const done = (decision: AIAgentApprovalDecision): void => {
+      const done = (decision: AIAgentApprovalDecision | 'aborted'): void => {
         if (settled) return
         settled = true
         clearTimeout(timer)
         task.controller.signal.removeEventListener('abort', onAbort)
+        task.approvals.delete(callId)
         if (decision === 'allow_workspace' && spec.risk !== 'destructive') {
           task.workspaceApprovals.add(spec.name)
         }
@@ -216,10 +235,10 @@ export class AgentTaskManager {
             source: spec.source
           })
         }
-        resolve(decision !== 'deny')
+        resolve(decision === 'aborted' ? 'aborted' : decision === 'deny' ? 'deny' : 'allow')
       }
       const timer = setTimeout(() => done('deny'), APPROVAL_TIMEOUT_MS)
-      const onAbort = (): void => done('deny')
+      const onAbort = (): void => done('aborted')
       task.controller.signal.addEventListener('abort', onAbort, { once: true })
       task.approvals.set(callId, done)
     })
@@ -228,7 +247,10 @@ export class AgentTaskManager {
   private async run(id: string, request: AIAgentRunRequest): Promise<void> {
     const task = this.tasks.get(id)
     if (!task) return
-    const maxSteps = Math.min(Math.max(request.maxSteps ?? AI_AGENT_MAX_STEPS, 1), AI_AGENT_MAX_STEPS)
+    const maxSteps = Math.min(
+      Math.max(request.maxSteps ?? AI_AGENT_MAX_STEPS, 1),
+      AI_AGENT_MAX_STEPS
+    )
     const started = now()
     const messages: AIChatMessage[] = [
       {
@@ -273,7 +295,7 @@ export class AgentTaskManager {
           }
           const message = error instanceof Error ? error.message : String(error)
           // 首次调用就因 tools 被端点拒绝：降级为普通回答，不伪装 Agent
-          if (!usedTools && /tool|function|400|不支持/i.test(message)) {
+          if (!usedTools && isToolsUnsupportedError(message)) {
             this.emit(task, { taskId: task.id, type: 'degraded', reason: message })
             try {
               const plain = await this.callModel(messages, [], task.controller.signal)
@@ -313,6 +335,10 @@ export class AgentTaskManager {
           return
         }
 
+        // 空 id 的 tool_call 会让后续 tool 消息的 tool_call_id 为空串（严格端点会 400）
+        for (const c of reply.toolCalls) {
+          if (!c.id) c.id = randomUUID()
+        }
         messages.push({
           role: 'assistant',
           content: reply.content || '',
@@ -328,6 +354,12 @@ export class AgentTaskManager {
             this.finish(task, 'cancelled', lastContent, '已停止')
             return
           }
+          // 步数上限要在审批之前判：否则一次回复含多个 tool call 超出上限时，
+          // 会先弹审批，用户批准后才终止，实际并未执行
+          if (task.trace.steps.length >= maxSteps) {
+            this.finish(task, 'failed', lastContent, `达到 ${maxSteps} 步上限，已安全终止`)
+            return
+          }
           toolCalls += 1
           const spec = this.registry.get(this.registry.resolveCallName(call.name))
           const step: AIAgentStep = {
@@ -339,8 +371,17 @@ export class AgentTaskManager {
             startedAt: now()
           }
           task.trace.steps.push(step)
-          const approved = spec ? await this.approveCall(task, call, spec, step) : false
-          if (!approved) {
+          const decision = spec ? await this.approveCall(task, call, spec, step) : 'deny'
+          if (decision === 'aborted' || task.controller.signal.aborted) {
+            // 等待审批期间用户点击了停止：按取消收尾，不能误报成「用户拒绝」
+            step.status = 'error'
+            step.error = '已停止'
+            step.endedAt = now()
+            this.emit(task, { taskId: task.id, type: 'step', step: { ...step } })
+            this.finish(task, 'cancelled', lastContent, '已停止')
+            return
+          }
+          if (decision === 'deny') {
             step.status = 'denied'
             step.error = '用户拒绝'
             step.endedAt = now()
@@ -352,10 +393,6 @@ export class AgentTaskManager {
           step.status = 'running'
           this.setState(task, 'executing')
           this.emit(task, { taskId: task.id, type: 'step', step: { ...step } })
-          if (task.trace.steps.length > maxSteps) {
-            this.finish(task, 'failed', lastContent, `达到 ${maxSteps} 步上限，已安全终止`)
-            return
-          }
           const result = await this.execute(task, call)
           step.status = result.ok ? 'ok' : 'error'
           step.summary = summarize(result.content)
@@ -378,7 +415,12 @@ export class AgentTaskManager {
         this.finish(task, 'cancelled', lastContent, '已停止')
         return
       }
-      this.finish(task, 'failed', lastContent, error instanceof Error ? error.message : String(error))
+      this.finish(
+        task,
+        'failed',
+        lastContent,
+        error instanceof Error ? error.message : String(error)
+      )
     }
   }
 
@@ -393,6 +435,18 @@ export class AgentTaskManager {
     }
     return this.registry.execute(call, ctx)
   }
+}
+
+/**
+ * 只有明确的「端点不支持 tools」错误才降级为普通回答。
+ * 不能用 /tool|function|400/ 这类宽匹配：401/429 的响应文本里若带 function
+ * 或请求 id 里含 400，会被误判并多打一次请求，掩盖真实错误。
+ */
+function isToolsUnsupportedError(message: string): boolean {
+  if (!/tool|function|工具/i.test(message)) return false
+  return /unsupported|not\s+support|does\s+not\s+support|doesn'?t\s+support|not\s+allowed|not\s+available|不支持|unknown\s+field|unrecognized|invalid\s+param|invalid_request|invalid\s+value|unexpected|no\s+endpoints?/i.test(
+    message
+  )
 }
 
 function parseArgs(raw: string): Record<string, unknown> {

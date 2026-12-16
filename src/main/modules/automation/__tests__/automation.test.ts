@@ -185,6 +185,36 @@ describe('tick 的调度判据', () => {
     const everyMinute = { ...base, cron: '* * * * *', lastFiredAt: at0930 }
     expect(await tick(harness([everyMinute], at0931).deps)).toEqual(['t1'])
   })
+
+  it('长任务执行期间下一拍 tick 被重入保护挡住，不会重复执行', async () => {
+    let release: () => void = () => {}
+    let runs = 0
+    const deps: TickDeps = {
+      now: () => new Date(at0930),
+      tasks: () => [{ ...base }],
+      save: () => {},
+      run: async () => {
+        runs++
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return { ok: true }
+      }
+    }
+    const first = tick(deps)
+    await new Promise((r) => setTimeout(r, 10))
+    // 第一拍还在 await run（lastFiredAt 未落盘），第二拍到达
+    expect(await tick(deps)).toEqual([])
+    expect(runs).toBe(1)
+    release()
+    expect(await first).toEqual(['t1'])
+  })
+
+  it('上一拍结束后恢复正常调度', async () => {
+    expect(await tick(harness([{ ...base }], at0930).deps)).toEqual(['t1'])
+    const next = { ...base, cron: '* * * * *', lastFiredAt: at0930 }
+    expect(await tick(harness([next], at0931).deps)).toEqual(['t1'])
+  })
 })
 
 describe('mergeRunHistory：改配置不能把触发历史洗掉', () => {

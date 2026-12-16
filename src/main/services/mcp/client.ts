@@ -281,9 +281,9 @@ export function serverViews(
   const stdio = [...ids].map((id) => toView(id, sessions.get(id), byId.get(id)))
   // HTTP 会话优先：同一个 id 同时存在两条旧路径时，新传输说了算
   const httpById = new Map(httpServerViews(configured).map((v) => [v.id, v]))
-  return stdio.map((v) => httpById.get(v.id) ?? v).concat(
-    [...httpById.values()].filter((v) => !ids.has(v.id))
-  )
+  return stdio
+    .map((v) => httpById.get(v.id) ?? v)
+    .concat([...httpById.values()].filter((v) => !ids.has(v.id)))
 }
 
 /**

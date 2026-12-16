@@ -75,9 +75,7 @@
             </button>
           </template>
         </div>
-        <div v-else class="ai-action-empty">
-          没有匹配的动作。换个关键词，或清空搜索看全部。
-        </div>
+        <div v-else class="ai-action-empty">没有匹配的动作。换个关键词，或清空搜索看全部。</div>
 
         <div class="ai-action-foot">↑↓ 选择 · ↵ 执行 · esc 关闭</div>
       </template>
@@ -251,11 +249,7 @@ let stopRequested = false
 let unregisterStream: (() => void) | null = null
 
 const actions = computed(() =>
-  availableActionsForContext(
-    props.context,
-    config.value?.customActions ?? [],
-    pluginActions.value
-  )
+  availableActionsForContext(props.context, config.value?.customActions ?? [], pluginActions.value)
 )
 const filteredActions = computed(() => {
   const q = actionQuery.value.trim().toLowerCase()
@@ -347,10 +341,7 @@ async function loadExtraction(): Promise<void> {
   if (!context) return
   extracting.value = true
   try {
-    const result = await window.api.ai.extractContext(
-      context,
-      sendFull.value ? 200_000 : undefined
-    )
+    const result = await window.api.ai.extractContext(context, sendFull.value ? 200_000 : undefined)
     if (seq === extractSeq) extracted.value = result
   } catch {
     if (seq === extractSeq) extracted.value = null
@@ -399,7 +390,11 @@ async function runSystemAction(action: AIActionDef): Promise<void> {
       action.systemAction === 'reveal'
         ? await window.api.system.showItemInFolder(path)
         : await window.api.system.openPath(path)
-    notice.value = ok ? (action.systemAction === 'reveal' ? '已在文件夹中定位' : '已打开') : '操作被拒绝：路径不存在或不可打开'
+    notice.value = ok
+      ? action.systemAction === 'reveal'
+        ? '已在文件夹中定位'
+        : '已打开'
+      : '操作被拒绝：路径不存在或不可打开'
   } catch (error) {
     notice.value = `操作失败：${error instanceof Error ? error.message : String(error)}`
   }

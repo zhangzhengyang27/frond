@@ -30,7 +30,12 @@ const view = (over: Partial<McpServerView> = {}): McpServerView => ({
 const tool = (
   name: string,
   annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean }
-) => ({ name, description: name, inputSchema: { type: 'object' }, ...(annotations ? { annotations } : {}) })
+) => ({
+  name,
+  description: name,
+  inputSchema: { type: 'object' },
+  ...(annotations ? { annotations } : {})
+})
 
 describe('MCP toolPolicy', () => {
   it('未配置时：只读 allow、无标注 ask、destructive ask', () => {
@@ -101,7 +106,9 @@ describe('buildMcpToolBindings', () => {
 
   it('显式 allow 的写工具 autoApprove；HTTP 目标标记 remote', () => {
     const b = buildMcpToolBindings(
-      [cfg({ transport: 'http', url: 'https://example.com/mcp', toolPolicy: { default: 'allow' } })],
+      [
+        cfg({ transport: 'http', url: 'https://example.com/mcp', toolPolicy: { default: 'allow' } })
+      ],
       [view({ tools: [tool('write_b')] })]
     )
     expect(b.specs[0]!.autoApprove).toBe(true)

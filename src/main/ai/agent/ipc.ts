@@ -9,11 +9,7 @@ import { supportsTools } from '../../../shared/ai'
 import { toolRegistry } from '../tools/registry'
 import { syncMcpTools } from '../tools/mcpTools'
 import { AgentTaskManager } from './runner'
-import {
-  deleteAgentTrace,
-  getAgentTrace,
-  listAgentTraces
-} from './traceStore'
+import { deleteAgentTrace, getAgentTrace, listAgentTraces } from './traceStore'
 
 const manager = new AgentTaskManager(
   toolRegistry,

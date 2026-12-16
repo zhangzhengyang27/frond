@@ -66,7 +66,14 @@ export function normalizeContextCaptureConfig(input: unknown): ContextCaptureCon
   if (!input || typeof input !== 'object') return { ...DEFAULT_CONTEXT_CAPTURE_CONFIG }
   const raw = input as { enabled?: unknown; appBlacklist?: unknown }
   const blacklist = Array.isArray(raw.appBlacklist)
-    ? [...new Set(raw.appBlacklist.filter((v): v is string => typeof v === 'string').map((v) => v.trim().toLowerCase()).filter(Boolean))]
+    ? [
+        ...new Set(
+          raw.appBlacklist
+            .filter((v): v is string => typeof v === 'string')
+            .map((v) => v.trim().toLowerCase())
+            .filter(Boolean)
+        )
+      ]
     : [...DEFAULT_SENSITIVE_APPS]
   return {
     enabled: raw.enabled !== false,

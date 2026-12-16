@@ -634,8 +634,7 @@ export function stopAIStream(sessionId: string): boolean {
 /** 把模型探测的 HTTP 状态翻译成用户能行动的错误，不甩裸状态码 */
 function describeModelsHttpError(status: number, url: string): string {
   if (status === 401 || status === 403) return `认证失败（HTTP ${status}）：检查 API Key 是否正确`
-  if (status === 404)
-    return `端点路径不存在（HTTP 404）：检查 Base URL 是否漏了 /v1（${url}）`
+  if (status === 404) return `端点路径不存在（HTTP 404）：检查 Base URL 是否漏了 /v1（${url}）`
   if (status >= 500) return `端点异常（HTTP ${status}）：服务方暂时不可用`
   return `端点回了 ${status}`
 }
@@ -668,7 +667,8 @@ export async function listModels(): Promise<{
       signal: AbortSignal.timeout(8000) as never,
       agent: pinningAgentSelector()
     })
-    if (!resp.ok) return { ok: false, models: [], error: describeModelsHttpError(resp.status, url), url }
+    if (!resp.ok)
+      return { ok: false, models: [], error: describeModelsHttpError(resp.status, url), url }
     let payload: unknown
     try {
       payload = await resp.json()
@@ -775,14 +775,21 @@ export async function deleteModelPreset(id: string): Promise<AIModelPreset[]> {
   return presets
 }
 
-/** 应用预设：将预设的 baseUrl/model/apiKey 写入当前配置 */
+/** 应用预设：将预设的 baseUrl/model/apiKey/provider/capabilities 写入当前配置 */
 export async function applyModelPreset(id: string): Promise<AIConfig | null> {
-  const preset = listModelPresets().find((p) => p.id === id)
+  const cfg = getAIConfig()
+  const preset = (cfg.modelPresets ?? []).find((p) => p.id === id)
   if (!preset) return null
+  // 预设若带 provider / capabilities 必须一并切过去：只写地址和模型会留下旧
+  // provider（DeepSeek 专属 thinking 参数会发给别家）且 tools 能力标记不生效
+  const provider = findProvider(preset.provider)
+  const capabilities = preset.capabilities ? sanitizeCapabilities(preset.capabilities) : undefined
   return setAIConfig({
     baseUrl: preset.baseUrl,
     model: preset.model,
-    apiKey: preset.apiKey || getAIConfig().apiKey
+    apiKey: preset.apiKey || cfg.apiKey,
+    ...(provider ? { provider: provider.id } : {}),
+    ...(capabilities ? { capabilities } : {})
   })
 }
 

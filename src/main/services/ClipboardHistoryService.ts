@@ -519,8 +519,15 @@ export class ClipboardHistoryService {
         rtf: i.rtf ? encryptText(i.rtf) : i.rtf
       }))
       writeFileSync(tmpFile, JSON.stringify(encrypted))
-      rmSync(this.indexPath(), { force: true })
-      renameSync(tmpFile, this.indexPath())
+      // 直接 rename 覆盖（Windows/POSIX 的 rename 都替换既有目标）：先 rm 再 rename
+      // 中间崩溃/断电会留下「索引不存在」的窗口，历史全丢
+      try {
+        renameSync(tmpFile, this.indexPath())
+      } catch {
+        // 少数文件系统（或目标被杀毒软件短暂占用）不允许覆盖，退回删除后重试
+        rmSync(this.indexPath(), { force: true })
+        renameSync(tmpFile, this.indexPath())
+      }
     } catch (e) {
       // 批 7b 空 catch 清账（原注释：* 持久化失败不阻塞内存中的历史）
       log.debug('clipboard-history-service', '* 持久化失败不阻塞内存中的历史', e)

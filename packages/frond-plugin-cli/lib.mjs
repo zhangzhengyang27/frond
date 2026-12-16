@@ -116,7 +116,9 @@ export function upsertEntry(rawIndexText, entry) {
     parsed = null
   }
   const base = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
-  const plugins = Array.isArray(base.plugins) ? base.plugins.filter((p) => p && typeof p === 'object') : []
+  const plugins = Array.isArray(base.plugins)
+    ? base.plugins.filter((p) => p && typeof p === 'object')
+    : []
   const at = plugins.findIndex((p) => p.id === entry.id)
   if (at >= 0) plugins[at] = entry
   else plugins.push(entry)

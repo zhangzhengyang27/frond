@@ -145,9 +145,10 @@ export function shiftDate(date: Date, amount: number, unit: DateOffsetUnit): Dat
  * format `YYYY-MM-DD` + 偏移 7 天。偏移必须与格式串之间有空白，避免吞掉
  * 格式串自己的 token（如 `HH:mm` 结尾的 m）。
  */
-export function splitFormatOffset(
-  part: string
-): { format: string; offset: { amount: number; unit: DateOffsetUnit } | null } {
+export function splitFormatOffset(part: string): {
+  format: string
+  offset: { amount: number; unit: DateOffsetUnit } | null
+} {
   const m = /^(.*?)\s+([+-]\d+)\s*([dwMyhm])$/.exec(part.trim())
   if (!m) return { format: part.trim(), offset: null }
   const offset = parseDateOffset(`${m[2]}${m[3]}`)

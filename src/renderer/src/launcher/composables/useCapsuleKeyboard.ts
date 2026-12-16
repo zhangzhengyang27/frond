@@ -174,10 +174,7 @@ export function useCapsuleKeyboard(deps: CapsuleKeyboardDeps) {
           return
         }
         // fallthrough：历史为空，交给下方通用 ↑ 导航
-      } else if (
-        deps.historyNavActive.value &&
-        (e.key === 'ArrowUp' || e.key === 'ArrowDown')
-      ) {
+      } else if (deps.historyNavActive.value && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault()
         deps.stepHistoryNav(e.key === 'ArrowUp' ? 'up' : 'down')
         return

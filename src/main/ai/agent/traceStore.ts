@@ -31,7 +31,10 @@ export function redactAgentArgs(value: unknown, depth = 0): unknown {
 function sanitize(trace: AIAgentTrace): AIAgentTrace {
   return {
     ...trace,
-    steps: trace.steps.map((s) => ({ ...s, args: redactAgentArgs(s.args) as Record<string, unknown> }))
+    steps: trace.steps.map((s) => ({
+      ...s,
+      args: redactAgentArgs(s.args) as Record<string, unknown>
+    }))
   }
 }
 

@@ -9,7 +9,7 @@
  * 写工具 files.write / files.delete 已在 registry 暴露，执行器在落盘前调用本模块。
  */
 import { copyFile, mkdir, realpath, stat } from 'node:fs/promises'
-import { dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
 
 export interface WriteGatePolicy {
@@ -25,18 +25,28 @@ export interface GateResult {
 }
 
 async function realOrResolved(path: string): Promise<string> {
+  const abs = resolve(path)
   try {
-    return await realpath(path)
+    return await realpath(abs)
   } catch {
-    // 目标还不存在：把父目录 realpath 后再拼文件名，避免 Windows 8.3 短路径
-    // （ADMINI~1）与长路径比较失败，也避免符号链接父目录逃逸
-    const abs = resolve(path)
-    try {
-      const parent = await realpath(dirname(abs))
-      return join(parent, abs.slice(abs.lastIndexOf(sep) + 1))
-    } catch {
-      return abs
+    // 目标还不存在：逐级向上找最近存在的祖先做 realpath，再把剩余段拼回去
+    // （同时解决 Windows 8.3 短路径 ADMINI~1 与长路径比较失败）。
+    // 只看直接父目录不够：多级目录都不存在时会回退到词法路径，放过
+    // workspace/link(→/etc)/newdir/a.txt 这种「符号链接 + 新建子目录」逃逸。
+    const missing: string[] = []
+    let cur = abs
+    for (let depth = 0; depth < 256; depth++) {
+      const parent = dirname(cur)
+      if (parent === cur) return abs
+      missing.unshift(basename(cur))
+      cur = parent
+      try {
+        return join(await realpath(cur), ...missing)
+      } catch {
+        // 这一级也不存在，继续向上
+      }
     }
+    return abs
   }
 }
 
@@ -73,7 +83,8 @@ export async function checkDeletable(
 ): Promise<DeleteCheck> {
   const allowed = await checkWritablePath(target, policy)
   if (!allowed.ok) return { ...allowed, needConfirm: false }
-  if (!policy.allowDelete) return { ok: false, reason: '当前策略不允许删除文件', needConfirm: false }
+  if (!policy.allowDelete)
+    return { ok: false, reason: '当前策略不允许删除文件', needConfirm: false }
   if (!confirmDelete) {
     return { ok: false, reason: '删除需要二次确认（confirmDelete=true）', needConfirm: true }
   }
@@ -84,10 +95,7 @@ export async function checkDeletable(
  * 写前备份：目标存在才复制；返回备份路径，目标不存在返回 null。
  * 备份目录由调用方给（生产用 userData/ai-backups，测试用临时目录）。
  */
-export async function backupBeforeWrite(
-  target: string,
-  backupDir: string
-): Promise<string | null> {
+export async function backupBeforeWrite(target: string, backupDir: string): Promise<string | null> {
   const info = await stat(target).catch(() => null)
   if (!info?.isFile()) return null
   await mkdir(backupDir, { recursive: true })

@@ -19,10 +19,7 @@ const POLL_INTERVAL_MS = 50
 const POLL_ATTEMPTS = 6
 
 export type SelectionCaptureError =
-  | 'unsupported'
-  | 'accessibility-denied'
-  | 'no-selection'
-  | 'failed'
+  'unsupported' | 'accessibility-denied' | 'no-selection' | 'failed'
 
 export interface SelectionCaptureResult {
   ok: boolean
@@ -127,7 +124,8 @@ export async function captureSelectedText(): Promise<SelectionCaptureResult> {
     const message = error instanceof Error ? error.message : String(error)
     return {
       ok: false,
-      error: isMac && /assistive|辅助功能|1002|-1719/i.test(message) ? 'accessibility-denied' : 'failed'
+      error:
+        isMac && /assistive|辅助功能|1002|-1719/i.test(message) ? 'accessibility-denied' : 'failed'
     }
   }
 
@@ -166,6 +164,7 @@ export interface SelectionFilesResult {
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp|tiff?|heic)$/i
 
 const WINDOWS_EXPLORER_SCRIPT = `
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = "Stop"
 $shell = New-Object -ComObject Shell.Application
 $selected = @()
@@ -251,8 +250,7 @@ export async function captureSelectedFiles(): Promise<SelectionFilesResult> {
       const raw = out.trim()
       if (!raw) return { ok: false, files: [], error: 'no-selection' }
       const parsed = JSON.parse(raw) as
-        | { path?: unknown; folder?: unknown }
-        | Array<{ path?: unknown; folder?: unknown }>
+        { path?: unknown; folder?: unknown } | Array<{ path?: unknown; folder?: unknown }>
       const rows = Array.isArray(parsed) ? parsed : [parsed]
       const files = rows.flatMap((row) =>
         typeof row.path === 'string' && row.path

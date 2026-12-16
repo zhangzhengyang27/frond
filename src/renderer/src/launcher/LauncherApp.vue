@@ -139,10 +139,7 @@ import { useDeepLinkLaunch } from './composables/useDeepLinkLaunch'
 import { useLinkPreview, quicklinkUrlOf } from './composables/useLinkPreview'
 import { useFallbackCommands } from './composables/useFallbackCommands'
 import { normalizeWithMap, type ScoredEntry } from '@shared/search'
-import {
-  normalizePopToRootMode,
-  type PopToRootMode
-} from '@shared/popToRoot'
+import { normalizePopToRootMode, type PopToRootMode } from '@shared/popToRoot'
 import { useUsageBoost } from '@renderer/composables/useUsageBoost'
 import PluginHud from './components/PluginHud.vue'
 import {
@@ -233,9 +230,7 @@ function toggleFavorite(key: string): void {
 const showShortcuts = ref(false)
 
 /** 事件表单的编辑快照（P-3：SchedulePage「修改」进来的事件，eventform 据此预填并走更新） */
-const editingEvent = ref<{ id: string; title: string; startMs: number; endMs: number } | null>(
-  null
-)
+const editingEvent = ref<{ id: string; title: string; startMs: number; endMs: number } | null>(null)
 
 // B1 第二刀：划词后先选动作（解释/翻译/总结/改写），不默认直接发送
 const selectionText = ref('')

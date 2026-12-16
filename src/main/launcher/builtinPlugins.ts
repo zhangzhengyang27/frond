@@ -15,7 +15,12 @@
 import { app } from 'electron'
 import { join, resolve } from 'path'
 import { existsSync, readdirSync, readFileSync } from 'fs'
-import { importFromFolder, listPlugins, setPluginOriginIfMissing, type PluginManifest } from './pluginStore'
+import {
+  importFromFolder,
+  listPlugins,
+  setPluginOriginIfMissing,
+  type PluginManifest
+} from './pluginStore'
 import { compareSemver } from './market'
 
 export type BuiltinInstallDecision = 'install' | 'update' | 'skip'

@@ -52,7 +52,9 @@ beforeAll(() => {
     join(ROOT, 'plugins.json'),
     JSON.stringify({
       version: 1,
-      plugins: [{ id: 'com.silent.a', name: 'Silent A', version: '1.1.0', download: './com.silent.a' }]
+      plugins: [
+        { id: 'com.silent.a', name: 'Silent A', version: '1.1.0', download: './com.silent.a' }
+      ]
     })
   )
   // 已装 v1.0.0（同 id），用户已手动停用

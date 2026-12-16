@@ -115,8 +115,8 @@ describe('buildIssueUrl / buildIssueTitle', () => {
   })
 
   it('标题格式：版本 + 平台-架构', () => {
-    expect(
-      buildIssueTitle({ appVersion: '0.2.1', platform: 'darwin', arch: 'arm64' })
-    ).toBe('[Crash] v0.2.1 darwin-arm64')
+    expect(buildIssueTitle({ appVersion: '0.2.1', platform: 'darwin', arch: 'arm64' })).toBe(
+      '[Crash] v0.2.1 darwin-arm64'
+    )
   })
 })

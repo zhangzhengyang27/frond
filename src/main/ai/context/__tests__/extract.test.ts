@@ -47,6 +47,14 @@ describe('htmlToText', () => {
     expect(parsed.text).not.toContain('alert')
     expect(parsed.text).not.toContain('color:red')
   })
+
+  it('越界的数字实体不抛异常，直接丢弃', () => {
+    expect(() =>
+      htmlToText('<title>a&#99999999;b</title><p>x&#x110000;y&#128512;z</p>')
+    ).not.toThrow()
+    const parsed = htmlToText('<p>a&#99999999;b&#x110000;c&#128512;d</p>')
+    expect(parsed.text).toContain('abc😀d')
+  })
 })
 
 describe('extractContext', () => {
@@ -92,7 +100,11 @@ describe('extractContext', () => {
     const result = await extractContext({ kind: 'url', url: 'https://example.com/a' })
     expect(result.hasBody).toBe(true)
     expect(result.text).toContain('网页正文')
-    expect(result.sources[0]).toMatchObject({ kind: 'url', label: '示例', detail: 'https://example.com/a' })
+    expect(result.sources[0]).toMatchObject({
+      kind: 'url',
+      label: '示例',
+      detail: 'https://example.com/a'
+    })
     expect(result.note).toBeUndefined()
   })
 
@@ -107,6 +119,33 @@ describe('extractContext', () => {
     expect(mocks.isLocalTarget).toHaveBeenCalledTimes(2)
     expect(result.hasBody).toBe(true)
     expect(result.text).toContain('正文')
+  })
+
+  it('URL 正文流式读取：超过 1MB 上限立即中止，不把整包读进内存', async () => {
+    let pulled = 0
+    const body = {
+      async *[Symbol.asyncIterator]() {
+        pulled++
+        yield Buffer.alloc(700 * 1024, 97)
+        pulled++
+        yield Buffer.alloc(700 * 1024, 97)
+        pulled++
+        yield Buffer.alloc(16, 97)
+      }
+    }
+    mocks.fetch.mockResolvedValue({
+      status: 200,
+      ok: true,
+      headers: {
+        get: (key: string) => (key.toLowerCase() === 'content-type' ? 'text/html' : null)
+      },
+      body
+    })
+    const result = await extractContext({ kind: 'url', url: 'https://example.com/big' })
+    expect(result.hasBody).toBe(false)
+    expect(result.note).toContain('未抓取网页正文')
+    // 第二块读完已超限：第三块不应再被拉取
+    expect(pulled).toBe(2)
   })
 
   it('URL 失败：只给标题和地址，并明确未抓正文', async () => {

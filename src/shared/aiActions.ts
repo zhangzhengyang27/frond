@@ -468,7 +468,9 @@ export function buildAIActionPrompt(
   maxInput = AI_ACTION_MAX_INPUT
 ): AIActionPromptResult {
   const custom = customActions.find((item) => item.id === actionId && item.enabled !== false)
-  const action = custom ? customActionToDef(custom) : AI_ACTIONS.find((item) => item.id === actionId)
+  const action = custom
+    ? customActionToDef(custom)
+    : AI_ACTIONS.find((item) => item.id === actionId)
   if (!action) return { ok: false, prompt: '', chars: 0, truncated: false, error: '未知的 AI 动作' }
   if (!context)
     return { ok: false, prompt: '', chars: 0, truncated: false, error: '没有可处理的上下文' }
@@ -480,15 +482,8 @@ export function buildAIActionPrompt(
   if (!raw)
     return { ok: false, prompt: '', chars: 0, truncated: false, error: '当前内容没有可发送的文本' }
 
-  const fullRaw = extracted
-    ? extracted.text
-    : context.kind === 'note'
-      ? context.text.trim()
-      : raw
-  const truncated =
-    !!extracted?.truncated ||
-    raw.length > maxInput ||
-    fullRaw.length > maxInput
+  const fullRaw = extracted ? extracted.text : context.kind === 'note' ? context.text.trim() : raw
+  const truncated = !!extracted?.truncated || raw.length > maxInput || fullRaw.length > maxInput
   const body = truncateForAI(raw, maxInput)
   const scope = contextScopeLabel(context)
 
@@ -573,9 +568,7 @@ function extractedNote(extracted?: ExtractedContext): string {
 }
 
 function truncateForAI(text: string, maxInput = AI_ACTION_MAX_INPUT): string {
-  return text.length > maxInput
-    ? `${text.slice(0, maxInput)}…（已截断）`
-    : text
+  return text.length > maxInput ? `${text.slice(0, maxInput)}…（已截断）` : text
 }
 
 /**

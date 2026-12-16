@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  buildIndexEntry,
-  normalizeInit,
-  renderScaffold,
-  slugify,
-  upsertEntry
-} from '../lib.mjs'
+import { buildIndexEntry, normalizeInit, renderScaffold, slugify, upsertEntry } from '../lib.mjs'
 
 describe('slugify / normalizeInit', () => {
   it('中英混排归一为 slug；id 缺省 com.<author>.<slug>', () => {

@@ -13,7 +13,7 @@
  */
 import type { AIContextKind } from './aiActions'
 
-/** 图标对象形状（2026-10-05 spec 3.1）：value 为 remixicon 名（不含 ri- 前缀） */export interface PluginListItemIcon {
+/** 图标对象形状（2026-10-05 spec 3.1）：value 为 remixicon 名（不含 ri- 前缀） */ export interface PluginListItemIcon {
   value: string
   tintColor?: string | undefined
   dataUrl?: string | undefined

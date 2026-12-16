@@ -56,7 +56,11 @@ export interface ToolDeps {
   calendarToday(): Promise<Array<Record<string, unknown>>>
   reminders(includeCompleted: boolean): Array<Record<string, unknown>>
   focusStats(): Record<string, unknown>
-  searchFiles(query: string, limit: number, mode: 'name' | 'content'): Promise<Array<Record<string, unknown>>>
+  searchFiles(
+    query: string,
+    limit: number,
+    mode: 'name' | 'content'
+  ): Promise<Array<Record<string, unknown>>>
   /** DG-3=C：写/删由调用方注入，测试可换临时目录；未注入时返回“写入不可用” */
   writeFile?(
     path: string,
@@ -254,7 +258,13 @@ export function builtinToolSpecs(): AIToolSpec[] {
         type: 'object',
         properties: {
           query: { type: 'string', description: '关键词，可为空表示最近笔记', maxLength: 200 },
-          limit: { type: 'integer', description: '返回条数，1-20', minimum: 1, maximum: 20, default: 10 }
+          limit: {
+            type: 'integer',
+            description: '返回条数，1-20',
+            minimum: 1,
+            maximum: 20,
+            default: 10
+          }
         },
         required: ['query']
       }
@@ -269,19 +279,20 @@ export function builtinToolSpecs(): AIToolSpec[] {
         required: ['id']
       }
     ),
-    spec(
-      'snippets.search',
-      '搜索代码片段',
-      '搜索用户的代码片段库，返回名称、语言和内容摘要。',
-      {
-        type: 'object',
-        properties: {
-          query: { type: 'string', description: '关键词', maxLength: 200 },
-          limit: { type: 'integer', description: '返回条数，1-20', minimum: 1, maximum: 20, default: 10 }
-        },
-        required: ['query']
-      }
-    ),
+    spec('snippets.search', '搜索代码片段', '搜索用户的代码片段库，返回名称、语言和内容摘要。', {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: '关键词', maxLength: 200 },
+        limit: {
+          type: 'integer',
+          description: '返回条数，1-20',
+          minimum: 1,
+          maximum: 20,
+          default: 10
+        }
+      },
+      required: ['query']
+    }),
     spec(
       'clipboard.recent',
       '读取剪贴板历史',
@@ -289,34 +300,35 @@ export function builtinToolSpecs(): AIToolSpec[] {
       {
         type: 'object',
         properties: {
-          limit: { type: 'integer', description: '返回条数，1-20', minimum: 1, maximum: 20, default: 10 },
-          kind: { type: 'string', description: '可选类型过滤', enum: ['text', 'link', 'files', 'image'] }
+          limit: {
+            type: 'integer',
+            description: '返回条数，1-20',
+            minimum: 1,
+            maximum: 20,
+            default: 10
+          },
+          kind: {
+            type: 'string',
+            description: '可选类型过滤',
+            enum: ['text', 'link', 'files', 'image']
+          }
         }
       }
     ),
-    spec(
-      'calendar.today',
-      '读取今日日程',
-      '读取今天剩余的日历事件（标题、起止时间、会议链接）。',
-      { type: 'object', properties: {} }
-    ),
-    spec(
-      'reminders.list',
-      '读取提醒',
-      '列出提醒事项，默认只返回未完成的。',
-      {
-        type: 'object',
-        properties: {
-          includeCompleted: { type: 'boolean', description: '是否包含已完成', default: false }
-        }
+    spec('calendar.today', '读取今日日程', '读取今天剩余的日历事件（标题、起止时间、会议链接）。', {
+      type: 'object',
+      properties: {}
+    }),
+    spec('reminders.list', '读取提醒', '列出提醒事项，默认只返回未完成的。', {
+      type: 'object',
+      properties: {
+        includeCompleted: { type: 'boolean', description: '是否包含已完成', default: false }
       }
-    ),
-    spec(
-      'focus.stats',
-      '读取专注统计',
-      '读取番茄钟今日/本周/本月的专注时长与完成数。',
-      { type: 'object', properties: {} }
-    ),
+    }),
+    spec('focus.stats', '读取专注统计', '读取番茄钟今日/本周/本月的专注时长与完成数。', {
+      type: 'object',
+      properties: {}
+    }),
     spec(
       'files.search',
       '搜索本地文件',
@@ -325,8 +337,19 @@ export function builtinToolSpecs(): AIToolSpec[] {
         type: 'object',
         properties: {
           query: { type: 'string', description: '文件名或内容关键词', maxLength: 200 },
-          limit: { type: 'integer', description: '返回条数，1-20', minimum: 1, maximum: 20, default: 10 },
-          mode: { type: 'string', description: 'name=文件名，content=文件内容', enum: ['name', 'content'], default: 'name' }
+          limit: {
+            type: 'integer',
+            description: '返回条数，1-20',
+            minimum: 1,
+            maximum: 20,
+            default: 10
+          },
+          mode: {
+            type: 'string',
+            description: 'name=文件名，content=文件内容',
+            enum: ['name', 'content'],
+            default: 'name'
+          }
         },
         required: ['query']
       }
@@ -338,9 +361,17 @@ export function builtinToolSpecs(): AIToolSpec[] {
       {
         type: 'object',
         properties: {
-          path: { type: 'string', description: '目标文件绝对路径（必须在工作区内）', maxLength: 4096 },
+          path: {
+            type: 'string',
+            description: '目标文件绝对路径（必须在工作区内）',
+            maxLength: 4096
+          },
           content: { type: 'string', description: 'UTF-8 文本内容', maxLength: 200000 },
-          overwrite: { type: 'boolean', description: '文件存在时是否覆盖（先备份）', default: false }
+          overwrite: {
+            type: 'boolean',
+            description: '文件存在时是否覆盖（先备份）',
+            default: false
+          }
         },
         required: ['path', 'content']
       },
@@ -353,7 +384,11 @@ export function builtinToolSpecs(): AIToolSpec[] {
       {
         type: 'object',
         properties: {
-          path: { type: 'string', description: '目标文件绝对路径（必须在工作区内）', maxLength: 4096 },
+          path: {
+            type: 'string',
+            description: '目标文件绝对路径（必须在工作区内）',
+            maxLength: 4096
+          },
           confirmDelete: { type: 'boolean', description: '二次确认，必须为 true', default: false }
         },
         required: ['path']
@@ -367,8 +402,7 @@ export type Executor = (args: Record<string, unknown>, ctx: AIToolContext) => Pr
 
 function executors(deps: ToolDeps): Record<string, Executor> {
   return {
-    'notes.search': async (a) =>
-      deps.searchNotes(String(a.query ?? ''), Number(a.limit ?? 10)),
+    'notes.search': async (a) => deps.searchNotes(String(a.query ?? ''), Number(a.limit ?? 10)),
     'notes.get': async (a) => deps.getNote(String(a.id ?? '')),
     'snippets.search': async (a) =>
       deps.searchSnippets(String(a.query ?? ''), Number(a.limit ?? 10)),
@@ -408,6 +442,9 @@ function normalizeError(error: unknown): string {
 async function withTimeout<T>(promise: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> {
   if (signal?.aborted) throw new Error('任务已停止')
   let timer: ReturnType<typeof setTimeout> | null = null
+  // 工具正常完成后要摘掉 abort 监听：任务级 signal 存活到整个任务结束，
+  // 不清理会随工具调用次数累积监听器
+  let cleanupAbort: () => void = () => {}
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`工具执行超时（${ms}ms）`)), ms)
   })
@@ -415,11 +452,13 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, signal?: AbortSig
     if (!signal) return
     const onAbort = (): void => reject(new Error('任务已停止'))
     signal.addEventListener('abort', onAbort, { once: true })
+    cleanupAbort = () => signal.removeEventListener('abort', onAbort)
   })
   try {
     return await Promise.race([promise, timeout, abort])
   } finally {
     if (timer) clearTimeout(timer)
+    cleanupAbort()
   }
 }
 
@@ -447,7 +486,11 @@ export class ToolRegistry {
    * 整组替换某一来源的工具（MCP 每次连接/配置变化后重建）。
    * 先删旧集合，避免服务器被移除后旧工具仍留在模型可选列表里。
    */
-  replaceSource(source: AIToolSpec['source'], specs: AIToolSpec[], executors: Record<string, Executor>): void {
+  replaceSource(
+    source: AIToolSpec['source'],
+    specs: AIToolSpec[],
+    executors: Record<string, Executor>
+  ): void {
     for (const [name, spec] of this.specs) {
       if (spec.source !== source) continue
       this.specs.delete(name)
@@ -493,7 +536,12 @@ export class ToolRegistry {
     try {
       parsed = call.arguments ? JSON.parse(call.arguments) : {}
     } catch {
-      return { ok: false, content: '工具参数不是合法 JSON', error: 'bad-arguments', risk: spec.risk }
+      return {
+        ok: false,
+        content: '工具参数不是合法 JSON',
+        error: 'bad-arguments',
+        risk: spec.risk
+      }
     }
     const validated = validateToolArguments(spec.inputSchema, parsed)
     if (!validated.ok) {
@@ -506,11 +554,23 @@ export class ToolRegistry {
     }
     if (spec.risk !== 'read' && (spec.risk === 'destructive' || !spec.autoApprove)) {
       if (!ctx.approve) {
-        return { ok: false, content: '该工具需要审批，但当前任务没有审批通道', error: 'approval-required', denied: true, risk: spec.risk }
+        return {
+          ok: false,
+          content: '该工具需要审批，但当前任务没有审批通道',
+          error: 'approval-required',
+          denied: true,
+          risk: spec.risk
+        }
       }
       const allowed = await ctx.approve(call, spec)
       if (!allowed) {
-        return { ok: false, content: '用户拒绝了该工具调用', error: 'denied', denied: true, risk: spec.risk }
+        return {
+          ok: false,
+          content: '用户拒绝了该工具调用',
+          error: 'denied',
+          denied: true,
+          risk: spec.risk
+        }
       }
     }
     const fn = this.exec.get(name)
@@ -520,7 +580,12 @@ export class ToolRegistry {
       const text = capToolResult(JSON.stringify(data, null, 2), AI_TOOL_RESULT_MAX_CHARS)
       return { ok: true, content: text || '（无结果）', data, risk: spec.risk }
     } catch (error) {
-      return { ok: false, content: normalizeError(error), error: normalizeError(error), risk: spec.risk }
+      return {
+        ok: false,
+        content: normalizeError(error),
+        error: normalizeError(error),
+        risk: spec.risk
+      }
     }
   }
 }

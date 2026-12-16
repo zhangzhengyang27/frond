@@ -76,7 +76,9 @@ describe('parseFrondUrl（frond:// 路由表）', () => {
       key: 'module:pomodoro',
       args: {}
     })
-    expect(parseFrondUrl('frond://run/plugin:com.frond.quicklinks:open?url=https%3A%2F%2Fa.com')).toEqual({
+    expect(
+      parseFrondUrl('frond://run/plugin:com.frond.quicklinks:open?url=https%3A%2F%2Fa.com')
+    ).toEqual({
       kind: 'command',
       key: 'plugin:com.frond.quicklinks:open',
       args: { url: 'https://a.com' }

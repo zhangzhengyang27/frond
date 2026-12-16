@@ -29,7 +29,9 @@ describe('sanitizeMetric：白名单与最小化', () => {
     expect(sanitizeMetric('not_an_event', {})).toBeNull()
     const clean = sanitizeMetric('provider_switched', { provider: 'x'.repeat(200) })
     expect((clean!.props.provider as string).length).toBe(100)
-    expect(sanitizeMetric('agent_task_completed', { state: 'done', steps: Infinity })!.props).toEqual({
+    expect(
+      sanitizeMetric('agent_task_completed', { state: 'done', steps: Infinity })!.props
+    ).toEqual({
       state: 'done'
     })
   })
@@ -70,7 +72,12 @@ describe('MetricsService：本地写入 / 导出 / 清空', () => {
     const db = memDb()
     try {
       const svc = new MetricsService(() => db)
-      svc.record('action_completed', { action: 'summarize', group: 'ai', ok: true, text: '秘密正文' } as never)
+      svc.record('action_completed', {
+        action: 'summarize',
+        group: 'ai',
+        ok: true,
+        text: '秘密正文'
+      } as never)
       const text = svc.exportJson()
       expect(text).not.toContain('秘密正文')
       expect(text).toContain('summarize')

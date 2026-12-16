@@ -24,50 +24,54 @@ const emit = defineEmits<{
 </script>
 
 <template>
-      <!-- 代码块标签栏 -->
-      <div
-        v-if="contents.length > 1"
-        class="scrollbar-thin flex items-center gap-1 overflow-x-auto border-b border-line-subtle bg-surface-0 px-4 py-2"
+  <!-- 代码块标签栏 -->
+  <div
+    v-if="contents.length > 1"
+    class="scrollbar-thin flex items-center gap-1 overflow-x-auto border-b border-line-subtle bg-surface-0 px-4 py-2"
+  >
+    <div
+      v-for="(content, index) in contents"
+      :key="content.id || index"
+      class="group flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 transition-all duration-fast"
+      :class="
+        currentIndex === index
+          ? 'border-brand-500/40 bg-brand-500/10 text-fg-brand'
+          : 'border-transparent text-fg-secondary hover:bg-surface-hover hover:text-fg-primary'
+      "
+      @click="emit('switch', index)"
+      @contextmenu.prevent="(e) => emit('context-menu', e, index)"
+    >
+      <input
+        v-if="editingIndex === index"
+        :value="content.label"
+        :class="`tab-label-input tab-label-input-${index}`"
+        @click.stop
+        @blur="
+          (e) => {
+            emit('update-label', index, (e.target as HTMLInputElement).value)
+            emit('end-edit')
+          }
+        "
+        @keydown.esc="emit('end-edit')"
+        @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+      />
+      <span
+        v-else
+        class="cursor-text select-none text-xs"
+        @dblclick.stop="emit('start-edit', index)"
       >
-        <div
-          v-for="(content, index) in contents"
-          :key="content.id || index"
-          class="group flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 transition-all duration-fast"
-          :class="
-            currentIndex === index
-              ? 'border-brand-500/40 bg-brand-500/10 text-fg-brand'
-              : 'border-transparent text-fg-secondary hover:bg-surface-hover hover:text-fg-primary'
-          "
-          @click="emit('switch', index)"
-          @contextmenu.prevent="(e) => emit('context-menu', e, index)"
-        >
-          <input
-            v-if="editingIndex === index"
-            :value="content.label"
-            :class="`tab-label-input tab-label-input-${index}`"
-            @click.stop
-            @blur="
-              (e) => {
-                emit('update-label', index, (e.target as HTMLInputElement).value)
-                emit('end-edit')
-              }
-            "
-            @keydown.esc="emit('end-edit')"
-            @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-          />
-          <span v-else class="cursor-text select-none text-xs" @dblclick.stop="emit('start-edit', index)">
-            {{ content.label }}
-          </span>
-          <button
-            v-if="contents.length > 1"
-            type="button"
-            class="flex size-4 items-center justify-center rounded-sm text-fg-muted transition-colors duration-fast hover:bg-surface-active hover:text-fg-primary"
-            @click.stop="emit('remove', index)"
-          >
-            <AppIcon icon="ri-close-line" :size="12" />
-          </button>
-        </div>
-      </div>
+        {{ content.label }}
+      </span>
+      <button
+        v-if="contents.length > 1"
+        type="button"
+        class="flex size-4 items-center justify-center rounded-sm text-fg-muted transition-colors duration-fast hover:bg-surface-active hover:text-fg-primary"
+        @click.stop="emit('remove', index)"
+      >
+        <AppIcon icon="ri-close-line" :size="12" />
+      </button>
+    </div>
+  </div>
 </template>
 
 <style scoped>

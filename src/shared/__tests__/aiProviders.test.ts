@@ -206,7 +206,9 @@ describe('模型能力标记（WP1-02）', () => {
   it('用户显式标记覆盖 provider 默认，缺省项保留默认', () => {
     expect(supportsTools({ provider: 'ollama', capabilities: { tools: true } })).toBe(true)
     expect(supportsVision({ provider: 'deepseek', capabilities: { vision: true } })).toBe(true)
-    expect(modelCapabilities({ provider: 'deepseek', capabilities: { vision: true } })).toMatchObject({
+    expect(
+      modelCapabilities({ provider: 'deepseek', capabilities: { vision: true } })
+    ).toMatchObject({
       tools: true,
       vision: true,
       contextWindow: 1_000_000
@@ -214,12 +216,16 @@ describe('模型能力标记（WP1-02）', () => {
   })
 
   it('contextWindow 只在正数时生效，避免 0/负数被当成有效窗口', () => {
-    expect(modelCapabilities({ provider: 'custom', capabilities: { contextWindow: 32_000 } })
-      .contextWindow).toBe(32_000)
-    expect(modelCapabilities({ provider: 'custom', capabilities: { contextWindow: 0 } })
-      .contextWindow).toBeUndefined()
-    expect(modelCapabilities({ provider: 'custom', capabilities: { contextWindow: -1 } })
-      .contextWindow).toBeUndefined()
+    expect(
+      modelCapabilities({ provider: 'custom', capabilities: { contextWindow: 32_000 } })
+        .contextWindow
+    ).toBe(32_000)
+    expect(
+      modelCapabilities({ provider: 'custom', capabilities: { contextWindow: 0 } }).contextWindow
+    ).toBeUndefined()
+    expect(
+      modelCapabilities({ provider: 'custom', capabilities: { contextWindow: -1 } }).contextWindow
+    ).toBeUndefined()
   })
 })
 

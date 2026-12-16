@@ -11,7 +11,15 @@
  * publish 把条目 upsert 进自建索引 JSON（远程索引形态，宿主已可消费）。
  * 零依赖：zip 用系统 zip（mac/linux）或 PowerShell（win）。
  */
-import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, rmSync, renameSync } from 'node:fs'
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  existsSync,
+  statSync,
+  rmSync,
+  renameSync
+} from 'node:fs'
 import { join, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -74,9 +82,13 @@ if (cmd === 'init') {
   writeFileSync(join(target, 'README.md'), readme)
   console.log(`✅ 脚手架完成 → ${target}`)
   console.log('下一步：')
-  console.log(`  1. 启动 Frond → 插件中心/设置 → 开发插件 → 导入目录 ${target}（保存文件自动热重载）`)
+  console.log(
+    `  1. 启动 Frond → 插件中心/设置 → 开发插件 → 导入目录 ${target}（保存文件自动热重载）`
+  )
   console.log('  2. 改 index.html / plugin.json（命令、偏好、权限声明见 PLUGIN_DEV.md）')
-  console.log(`  3. 发布：frond-plugin publish ${parsed.dir} --index ./my-index.json --download https://你的托管/${parsed.id}.zip`)
+  console.log(
+    `  3. 发布：frond-plugin publish ${parsed.dir} --index ./my-index.json --download https://你的托管/${parsed.id}.zip`
+  )
   process.exit(0)
 }
 
@@ -158,7 +170,9 @@ if (cmd === 'publish') {
   console.log(`✅ 已发布到索引 → ${indexPath}`)
   console.log(`   zip（托管这个）→ ${finalZip}`)
   console.log(`   download    → ${pub.download}`)
-  console.log('   把 zip 传到 download 地址、索引 JSON 传到 https，用户在「插件市场 → 远程索引」填地址即可安装。')
+  console.log(
+    '   把 zip 传到 download 地址、索引 JSON 传到 https，用户在「插件市场 → 远程索引」填地址即可安装。'
+  )
   process.exit(0)
 }
 

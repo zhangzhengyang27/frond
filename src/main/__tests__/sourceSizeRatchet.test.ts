@@ -26,8 +26,7 @@ import { join, relative, sep } from 'node:path'
 const SRC_DIR = join(__dirname, '..', '..')
 
 /** 2026-09-24 基线：超 1000 行的全部源文件（按行数降序）。拆掉一个就删一行。 */
-const KNOWN_OVER_1000 = [
-]
+const KNOWN_OVER_1000 = []
 
 /** 体量哨兵基线：任何文件不得超过此行数。
  * 2026-12-02：ipc-contract.ts 拆成聚合文件 + ipc/* 六个家族分片后，全仓再无超 1000 行

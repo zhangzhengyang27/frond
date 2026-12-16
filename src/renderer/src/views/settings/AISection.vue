@@ -318,7 +318,8 @@ onMounted(() => {
               data-testid="ai-model"
             />
             <p class="mt-1.5 text-[11px] leading-relaxed text-fg-tertiary">
-              {{ modelHelp }}<span v-if="isDeepSeek">。旧的 deepseek-chat 已于 2026-07-24 停用。</span>
+              {{ modelHelp
+              }}<span v-if="isDeepSeek">。旧的 deepseek-chat 已于 2026-07-24 停用。</span>
             </p>
           </div>
         </div>
@@ -396,12 +397,7 @@ onMounted(() => {
           </label>
           <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
             <div class="flex items-center gap-2 text-[12px] text-fg-secondary">
-              <USwitch
-                v-model="aiCapTools"
-                size="sm"
-                label="工具调用"
-                data-testid="ai-cap-tools"
-              />
+              <USwitch v-model="aiCapTools" size="sm" label="工具调用" data-testid="ai-cap-tools" />
               工具调用
             </div>
             <div class="flex items-center gap-2 text-[12px] text-fg-secondary">
@@ -434,7 +430,8 @@ onMounted(() => {
             />
           </div>
           <p class="mt-1.5 text-[11px] leading-relaxed text-fg-tertiary">
-            模型不支持工具时，Agent 会降级为普通问答；视觉关闭时图片只走 OCR；嵌入关闭时不做本地向量召回。
+            模型不支持工具时，Agent 会降级为普通问答；视觉关闭时图片只走
+            OCR；嵌入关闭时不做本地向量召回。
           </p>
         </div>
         <div>

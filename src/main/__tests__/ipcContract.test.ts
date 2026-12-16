@@ -133,11 +133,15 @@ function extractPreloadSends(filePath: string): string[] {
   return out
 }
 
+/** 应用 preload 源码文件（index.ts 拆出的 ai / pomodoro / launcher 模块一并扫描）+ 插件 preload */
+const PRELOAD_APP_FILES = ['index.ts', 'ai.ts', 'pomodoro.ts', 'launcher.ts', 'plugin.ts']
+const preloadPath = (f: string): string => join(REPO_ROOT, 'src/preload', f)
+
 /** 收集所有 preload 入口（应用 preload + 插件 preload）中被引用的 channel */
 function collectPreloadUsedChannels(): Set<string> {
   const used = new Set<string>()
-  for (const f of ['src/preload/index.ts', 'src/preload/ai.ts', 'src/preload/plugin.ts']) {
-    const file = join(REPO_ROOT, f)
+  for (const f of PRELOAD_APP_FILES) {
+    const file = preloadPath(f)
     for (const ch of extractPreloadInvokes(file)) used.add(ch)
     for (const ch of extractPreloadOns(file)) used.add(ch)
     for (const ch of extractPreloadSends(file)) used.add(ch)
@@ -236,11 +240,11 @@ describe('IPC 登记册（shared/ipc-contract.ts）不得含虚构通道', { tim
     // handler 解构出 undefined —— 不报错，只是功能静默失灵。
     const typed = typedRegistered()
     const skewed: string[] = []
-    for (const f of ['src/preload/index.ts', 'src/preload/plugin.ts']) {
-      const src = readSource(join(REPO_ROOT, f))
+    for (const f of PRELOAD_APP_FILES) {
+      const src = readSource(preloadPath(f))
       for (const m of src.matchAll(/ipcRenderer\.invoke\(\s*['"`]([^'"`]+)['"`]/g)) {
         const ch = m[1]
-        if (ch && typed.has(ch)) skewed.push(`${f} → ${ch}`)
+        if (ch && typed.has(ch)) skewed.push(`src/preload/${f} → ${ch}`)
       }
     }
     expect(
@@ -283,10 +287,11 @@ describe('IPC contract (E2E 烟雾测试)', { timeout: 120_000 }, () => {
     //
     // 动态 / 间接通道（sendToRenderer('ch') 等）不在本测试覆盖，
     // 否则会因为字面量不出现在 main 端而误报 missing。
-    const preloadFile = join(REPO_ROOT, 'src/preload/index.ts')
-    const usedInvokes = new Set(extractPreloadInvokes(preloadFile))
-    const usedOns = new Set(extractPreloadOns(preloadFile))
-    const used = new Set<string>([...usedInvokes, ...usedOns])
+    const used = new Set<string>()
+    for (const f of PRELOAD_APP_FILES) {
+      for (const ch of extractPreloadInvokes(preloadPath(f))) used.add(ch)
+      for (const ch of extractPreloadOns(preloadPath(f))) used.add(ch)
+    }
 
     const mainFiles = walkTsFiles(join(REPO_ROOT, 'src/main'))
     const registered = new Set<string>()
@@ -314,6 +319,8 @@ describe('IPC contract (E2E 烟雾测试)', { timeout: 120_000 }, () => {
       // 这两条同样经 appMenu 的 sendToRenderer 转发（静态扫不到 send 的字面量）
       'pomodoro:focusProject',
       'ai:stream-chunk',
+      // ai/agent/runner.ts 经常量 EVENT_CHANNEL 推送事件，静态扫不到字面量
+      'ai:agent:event',
       'cursor:position'
     ])
     const unexpected = missing.filter((ch) => !DYNAMIC_CHANNELS.has(ch))
@@ -335,12 +342,10 @@ describe('IPC contract (E2E 烟雾测试)', { timeout: 120_000 }, () => {
     //
     // 注意：只查 invoke，不查 ipcRenderer.on。on 是 push 通道，preload
     // 监听主进程主动 send 的事件，不存在 = 永远不响，不算 dead code。
-    const preloadFile = join(REPO_ROOT, 'src/preload/index.ts')
-    const preloadAiFile = join(REPO_ROOT, 'src/preload/ai.ts')
-    const usedInvokes = new Set<string>([
-      ...extractPreloadInvokes(preloadFile),
-      ...extractPreloadInvokes(preloadAiFile)
-    ])
+    const usedInvokes = new Set<string>()
+    for (const f of PRELOAD_APP_FILES) {
+      for (const ch of extractPreloadInvokes(preloadPath(f))) usedInvokes.add(ch)
+    }
     const mainFiles = walkTsFiles(join(REPO_ROOT, 'src/main'))
     const registered = new Set<string>()
     for (const f of mainFiles) {
@@ -363,10 +368,11 @@ describe('IPC contract (E2E 烟雾测试)', { timeout: 120_000 }, () => {
   it('主进程注册的核心 channel 至少被 preload 引用一次', () => {
     // 关键 module 的 IPC 不应完全 dead
     const required = ['system:info', 'log:getMode']
-    const preloadFile = join(REPO_ROOT, 'src/preload/index.ts')
-    const usedInvokes = new Set(extractPreloadInvokes(preloadFile))
-    const usedOns = new Set(extractPreloadOns(preloadFile))
-    const used = new Set<string>([...usedInvokes, ...usedOns])
+    const used = new Set<string>()
+    for (const f of PRELOAD_APP_FILES) {
+      for (const ch of extractPreloadInvokes(preloadPath(f))) used.add(ch)
+      for (const ch of extractPreloadOns(preloadPath(f))) used.add(ch)
+    }
     for (const ch of required) {
       expect(used.has(ch)).toBe(true)
     }
@@ -401,12 +407,10 @@ describe('IPC contract (E2E 烟雾测试)', { timeout: 120_000 }, () => {
     for (const f of mainFiles) {
       for (const ch of extractMainChannelsDetailed(f).push) push.add(ch)
     }
-    const preloadFile = join(REPO_ROOT, 'src/preload/index.ts')
-    const preloadAiFile = join(REPO_ROOT, 'src/preload/ai.ts')
-    const ons = new Set<string>([
-      ...extractPreloadOns(preloadFile),
-      ...extractPreloadOns(preloadAiFile)
-    ])
+    const ons = new Set<string>()
+    for (const f of PRELOAD_APP_FILES) {
+      for (const ch of extractPreloadOns(preloadPath(f))) ons.add(ch)
+    }
 
     // 经变量构造频道名推送（字面量不在 webContents.send 第一参数位）的白名单
     const DYNAMIC_PUSH = new Set<string>([])
@@ -555,45 +559,45 @@ describe('IPC 单对象入参门禁（req 非 void ⇒ 必须 typedHandle）', {
       keyRe.lastIndex = 0
       let m: RegExpExecArray | null
       while ((m = keyRe.exec(src))) {
-      const channel = m[1]
-      const open = m.index + m[0].length - 1
-      // 找配平的 '}'
-      let depth = 0
-      let end = open
-      for (; end < src.length; end++) {
-        const c = src[end]
-        if (c === '{') depth++
-        else if (c === '}') {
-          depth--
-          if (depth === 0) break
-        }
-      }
-      const body = src.slice(open + 1, end)
-      const reqMatch = /(?:^|[\s{,])req\s*:/.exec(body)
-      if (!reqMatch) {
-        out.set(channel!, false)
-        continue
-      }
-      const afterReq = body.slice(reqMatch.index + reqMatch[0].length)
-      // 截到顶层 ';' 或顶层 'res:'（有些条目 req 后没有分号）
-      let d = 0
-      let cut = afterReq.length
-      for (let i = 0; i < afterReq.length; i++) {
-        const c = afterReq[i] ?? ''
-        if ('{(['.includes(c)) d++
-        else if ('})]'.includes(c)) d--
-        else if (d === 0) {
-          if (c === ';') {
-            cut = i
-            break
-          }
-          if (afterReq.startsWith('res', i) && /^res\s*:/.test(afterReq.slice(i))) {
-            cut = i
-            break
+        const channel = m[1]
+        const open = m.index + m[0].length - 1
+        // 找配平的 '}'
+        let depth = 0
+        let end = open
+        for (; end < src.length; end++) {
+          const c = src[end]
+          if (c === '{') depth++
+          else if (c === '}') {
+            depth--
+            if (depth === 0) break
           }
         }
-      }
-      out.set(channel!, afterReq.slice(0, cut).trim() === 'void')
+        const body = src.slice(open + 1, end)
+        const reqMatch = /(?:^|[\s{,])req\s*:/.exec(body)
+        if (!reqMatch) {
+          out.set(channel!, false)
+          continue
+        }
+        const afterReq = body.slice(reqMatch.index + reqMatch[0].length)
+        // 截到顶层 ';' 或顶层 'res:'（有些条目 req 后没有分号）
+        let d = 0
+        let cut = afterReq.length
+        for (let i = 0; i < afterReq.length; i++) {
+          const c = afterReq[i] ?? ''
+          if ('{(['.includes(c)) d++
+          else if ('})]'.includes(c)) d--
+          else if (d === 0) {
+            if (c === ';') {
+              cut = i
+              break
+            }
+            if (afterReq.startsWith('res', i) && /^res\s*:/.test(afterReq.slice(i))) {
+              cut = i
+              break
+            }
+          }
+        }
+        out.set(channel!, afterReq.slice(0, cut).trim() === 'void')
       }
     }
     return out

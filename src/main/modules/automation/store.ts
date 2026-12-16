@@ -57,10 +57,15 @@ export function sanitizeAction(raw: unknown): AutomationAction | null {
       const template = a.template
       if (!DIGEST_TEMPLATES.includes(template as never)) return null
       const sources = Array.isArray(a.sources)
-        ? [...new Set(a.sources.filter((s): s is DigestSource => DIGEST_SOURCES.includes(s as never)))]
+        ? [
+            ...new Set(
+              a.sources.filter((s): s is DigestSource => DIGEST_SOURCES.includes(s as never))
+            )
+          ]
         : []
       if (sources.length === 0) return null
-      const output = a.output === 'note' ? 'note' : a.output === 'notification' ? 'notification' : null
+      const output =
+        a.output === 'note' ? 'note' : a.output === 'notification' ? 'notification' : null
       if (!output) return null
       const prompt = str(a.prompt, 2000)
       return {
@@ -367,7 +372,9 @@ async function executeDigest(
   const digestDeps = {
     now: () => Date.now(),
     async calendar() {
-      const { auth, events } = await calendarService.getSchedule(action.template === 'weekly' ? 7 : 1)
+      const { auth, events } = await calendarService.getSchedule(
+        action.template === 'weekly' ? 7 : 1
+      )
       if (auth !== 'authorized') throw new Error('日历未授权')
       return events.map((e) => ({
         title: e.title,
@@ -502,6 +509,21 @@ export interface TickDeps {
  * 三个判据缺一不可：启用的、cron 命中当前分钟的、这一分钟桶还没跑过的。
  */
 export async function tick(deps: TickDeps): Promise<string[]> {
+  // 重入保护：beat 每 30s 一拍，而单个任务可能执行超过 30s（如 AI 动作 60s 超时）。
+  // lastFiredAt 要等 deps.run 全部结束才落盘，没有这层保护时下一拍会读到旧值，
+  // 同一分钟桶再次命中 → 同一任务被重复执行，两个 tick 还会互相覆盖保存
+  if (tickInFlight) return []
+  tickInFlight = true
+  try {
+    return await runTick(deps)
+  } finally {
+    tickInFlight = false
+  }
+}
+
+let tickInFlight = false
+
+async function runTick(deps: TickDeps): Promise<string[]> {
   const now = deps.now()
   const bucket = Math.floor(now.getTime() / MINUTE_MS)
   const tasks = deps.tasks()

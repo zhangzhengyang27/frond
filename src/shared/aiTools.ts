@@ -71,9 +71,7 @@ export interface ToolArgsValidation {
 }
 
 function asSchema(value: unknown): JsonSchema | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as JsonSchema)
-    : null
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as JsonSchema) : null
 }
 
 function typeOf(value: unknown): string {
@@ -89,10 +87,7 @@ function typeOf(value: unknown): string {
  * 未声明的字段一律丢弃（模型很爱多塞 `reason`/`explanation`）；
  * 未知类型关键字不做“宽松放行”，直接报错——静默忽略会让工具拿错参数。
  */
-export function validateToolArguments(
-  schema: JsonSchema,
-  input: unknown
-): ToolArgsValidation {
+export function validateToolArguments(schema: JsonSchema, input: unknown): ToolArgsValidation {
   const errors: string[] = []
   const dropped: string[] = []
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
@@ -120,12 +115,7 @@ export function validateToolArguments(
   return { ok: errors.length === 0, value: out, errors, dropped }
 }
 
-function validateValue(
-  key: string,
-  schema: JsonSchema,
-  raw: unknown,
-  errors: string[]
-): unknown {
+function validateValue(key: string, schema: JsonSchema, raw: unknown, errors: string[]): unknown {
   const expected = typeof schema.type === 'string' ? schema.type : undefined
   if (expected && !typeMatches(expected, raw)) {
     errors.push(`参数 ${key} 应为 ${expected}，实际是 ${typeOf(raw)}`)

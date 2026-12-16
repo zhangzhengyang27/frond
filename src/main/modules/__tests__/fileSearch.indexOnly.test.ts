@@ -46,7 +46,11 @@ const invoke = (req: unknown): Promise<unknown> =>
 
 describe('find:files indexOnly（WP9）', () => {
   it('indexOnly=true：不 spawn PowerShell，索引零结果直接返回空', async () => {
-    const res = (await invoke({ query: 'e', limit: 5, opts: { mode: 'name', indexOnly: true } })) as {
+    const res = (await invoke({
+      query: 'e',
+      limit: 5,
+      opts: { mode: 'name', indexOnly: true }
+    })) as {
       ok: boolean
       items: unknown[]
       source: string

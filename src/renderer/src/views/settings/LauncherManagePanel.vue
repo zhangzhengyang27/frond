@@ -569,14 +569,8 @@ const {
   onSyncRestore
 } = useLauncherSync({ toast })
 
-const {
-  quicklinks,
-  qlSaving,
-  refreshQuicklinks,
-  addQuicklink,
-  removeQuicklink,
-  saveQuicklinks
-} = useLauncherQuicklinks({ toast })
+const { quicklinks, qlSaving, refreshQuicklinks, addQuicklink, removeQuicklink, saveQuicklinks } =
+  useLauncherQuicklinks({ toast })
 
 function openPluginsDir(): void {
   window.api.launcher.openPluginsDir()
@@ -980,5 +974,4 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onRecordingKeydownVoid, true)
   unmountDevPluginWatcher()
 })
-
 </script>

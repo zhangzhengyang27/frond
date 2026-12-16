@@ -18,9 +18,7 @@ export const m036_metrics_events: Migration = {
         props_json TEXT NOT NULL DEFAULT '{}',
         created_at INTEGER NOT NULL
       )`)
-      db.exec(
-        `CREATE INDEX IF NOT EXISTS idx_metrics_events_created ON metrics_events(created_at)`
-      )
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_metrics_events_created ON metrics_events(created_at)`)
       db.exec(`CREATE INDEX IF NOT EXISTS idx_metrics_events_event ON metrics_events(event)`)
     })()
   }

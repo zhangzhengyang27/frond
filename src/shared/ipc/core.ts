@@ -1,7 +1,19 @@
 /**
  * IPC 契约 · 偏好 / 主题 / 日志 / 更新 / 崩溃（2026-12-02 自 ipc-contract.ts 拆出，C3-6）
  */
-import type { CapsuleGlass, CrashReportStatus, Density, EditorSettings, PopToRootMode, Preferences, TelemetryMode, ThemeChoice, ThemeDefinition, UpdateStatus, UserThemeRejection } from './contract-types'
+import type {
+  CapsuleGlass,
+  CrashReportStatus,
+  Density,
+  EditorSettings,
+  PopToRootMode,
+  Preferences,
+  TelemetryMode,
+  ThemeChoice,
+  ThemeDefinition,
+  UpdateStatus,
+  UserThemeRejection
+} from './contract-types'
 
 export interface CoreIpc {
   // ─────────── 偏好（preferences:*，2026-09-19 起统一单对象入参）───────────
@@ -103,5 +115,4 @@ export interface CoreIpc {
   // ─────────── 自动更新其余通道（update:*）───────────
   'update:getStatus': { req: void; res: UpdateStatus }
   'update:getCurrentVersion': { req: void; res: string }
-
 }

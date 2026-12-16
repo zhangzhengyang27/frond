@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { collectDigestContext, digestAiPrompt, digestRange, renderDigest, type DigestDeps } from '../digest'
+import {
+  collectDigestContext,
+  digestAiPrompt,
+  digestRange,
+  renderDigest,
+  type DigestDeps
+} from '../digest'
 import { sanitizeAction } from '../store'
 import type { AIDigestAction } from '../../../../shared/automation'
 
@@ -50,10 +56,23 @@ describe('aiDigest 配置清洗', () => {
   })
 
   it('模板/输出/sources 缺一不可；useAI 缺省不写（默认本地）', () => {
-    expect(sanitizeAction({ type: 'aiDigest', template: 'x', sources: ['calendar'], output: 'note' })).toBeNull()
-    expect(sanitizeAction({ type: 'aiDigest', template: 'morning', sources: [], output: 'note' })).toBeNull()
-    expect(sanitizeAction({ type: 'aiDigest', template: 'morning', sources: ['calendar'], output: 'x' })).toBeNull()
-    expect(sanitizeAction({ type: 'aiDigest', template: 'morning', sources: ['calendar'], output: 'note' })).not.toHaveProperty('useAI')
+    expect(
+      sanitizeAction({ type: 'aiDigest', template: 'x', sources: ['calendar'], output: 'note' })
+    ).toBeNull()
+    expect(
+      sanitizeAction({ type: 'aiDigest', template: 'morning', sources: [], output: 'note' })
+    ).toBeNull()
+    expect(
+      sanitizeAction({ type: 'aiDigest', template: 'morning', sources: ['calendar'], output: 'x' })
+    ).toBeNull()
+    expect(
+      sanitizeAction({
+        type: 'aiDigest',
+        template: 'morning',
+        sources: ['calendar'],
+        output: 'note'
+      })
+    ).not.toHaveProperty('useAI')
   })
 })
 
@@ -121,7 +140,10 @@ describe('renderDigest', () => {
   })
 
   it('没有数据时直说没有，不编造', async () => {
-    const ctx = await collectDigestContext(morning, deps({ calendar: async () => [], reminders: () => [], notes: () => [] }))
+    const ctx = await collectDigestContext(
+      morning,
+      deps({ calendar: async () => [], reminders: () => [], notes: () => [] })
+    )
     const { markdown } = renderDigest(morning, ctx)
     expect(markdown).toContain('今天没有日程')
     expect(markdown).toContain('没有未完成的提醒')

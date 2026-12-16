@@ -74,18 +74,24 @@ onMounted(() => {
       <div v-if="stats.length === 0" class="px-4 py-6 text-center text-[12px] text-fg-tertiary">
         还没有统计数据
       </div>
-      <div v-for="s in stats" :key="s.event" class="flex items-center gap-3 border-b border-line-subtle px-4 py-2.5">
+      <div
+        v-for="s in stats"
+        :key="s.event"
+        class="flex items-center gap-3 border-b border-line-subtle px-4 py-2.5"
+      >
         <span class="text-[13px] text-fg-primary">{{ label(s.event) }}</span>
         <span class="font-mono text-[11px] text-fg-tertiary">{{ s.event }}</span>
         <span class="min-w-0 flex-1" />
         <span class="font-mono text-[12px] text-fg-secondary">{{ s.count }}</span>
       </div>
       <details v-if="rows.length > 0" class="border-b border-line-subtle px-4 py-2.5">
-        <summary class="cursor-pointer text-[12px] text-fg-tertiary">最近 {{ rows.length }} 条</summary>
+        <summary class="cursor-pointer text-[12px] text-fg-tertiary">
+          最近 {{ rows.length }} 条
+        </summary>
         <div class="mt-2 max-h-56 space-y-1 overflow-auto">
           <div v-for="r in rows" :key="r.id" class="font-mono text-[11px] text-fg-tertiary">
-            {{ new Date(r.createdAt).toLocaleString('zh-CN', { hour12: false }) }} ·
-            {{ r.event }} · {{ JSON.stringify(r.props) }}
+            {{ new Date(r.createdAt).toLocaleString('zh-CN', { hour12: false }) }} · {{ r.event }} ·
+            {{ JSON.stringify(r.props) }}
           </div>
         </div>
       </details>

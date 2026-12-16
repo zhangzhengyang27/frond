@@ -57,14 +57,10 @@ export const SELECTION_AI_ACTIONS: SelectionAiAction[] = [
  * B1 · 系统级划词：选中文本 → 一次可解释的提问。
  * 空文本返回空串，调用方据此不打开 AI 页（避免一个只有空白消息的空对话）。
  */
-export function buildSelectionAsk(
-  text: string,
-  actionId: SelectionAiActionId = 'explain'
-): string {
+export function buildSelectionAsk(text: string, actionId: SelectionAiActionId = 'explain'): string {
   const t = text.trim()
   if (!t) return ''
-  const clipped =
-    t.length > AI_SELECTION_MAX ? `${t.slice(0, AI_SELECTION_MAX)}…（已截断）` : t
+  const clipped = t.length > AI_SELECTION_MAX ? `${t.slice(0, AI_SELECTION_MAX)}…（已截断）` : t
   const action =
     SELECTION_AI_ACTIONS.find((item) => item.id === actionId) ?? SELECTION_AI_ACTIONS[0]!
   return `${action.instruction}：\n\n${clipped}`

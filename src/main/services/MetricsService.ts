@@ -10,9 +10,19 @@
  */
 import { database } from '../db/database'
 import { log } from './LogService'
-import { METRIC_EVENTS, type MetricEvent, type MetricProps, type MetricRow } from '../../shared/metrics'
+import {
+  METRIC_EVENTS,
+  type MetricEvent,
+  type MetricProps,
+  type MetricRow
+} from '../../shared/metrics'
 
-export { METRIC_EVENTS, type MetricEvent, type MetricProps, type MetricRow } from '../../shared/metrics'
+export {
+  METRIC_EVENTS,
+  type MetricEvent,
+  type MetricProps,
+  type MetricRow
+} from '../../shared/metrics'
 
 /** 每个事件允许的属性；不在表里的键直接丢弃 */
 const EVENT_PROPS: Record<MetricEvent, string[]> = {
@@ -53,7 +63,6 @@ export function sanitizeMetric(
   }
   return { event: event as MetricEvent, props: out }
 }
-
 
 interface Row {
   id: number

@@ -41,7 +41,10 @@ describe('toRow', () => {
 })
 
 describe('filterRows', () => {
-  const rows = [lib.toRow(FIXTURE_STORY), lib.toRow({ id: 9, type: 'story', title: 'Rust 1.0', by: 'bob', url: 'https://r' })]
+  const rows = [
+    lib.toRow(FIXTURE_STORY),
+    lib.toRow({ id: 9, type: 'story', title: 'Rust 1.0', by: 'bob', url: 'https://r' })
+  ]
   it('title/by 大小写不敏感子串；空查全量', () => {
     expect(lib.filterRows(rows, 'frond')).toHaveLength(1)
     expect(lib.filterRows(rows, 'BOB')).toHaveLength(1)

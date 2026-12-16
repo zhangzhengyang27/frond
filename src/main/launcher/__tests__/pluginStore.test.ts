@@ -96,7 +96,9 @@ describe('importFromFolder 更新（isUpdate，P-3.2 核心语义）', () => {
     expect(updated.updatedAt).toBeDefined()
     expect((updated.updatedAt as number) >= (before?.installedAt as number)).toBe(true)
 
-    const entry = auditLines().filter((a) => a.pluginId === 'com.test.upd').at(-1)
+    const entry = auditLines()
+      .filter((a) => a.pluginId === 'com.test.upd')
+      .at(-1)
     expect(entry?.action).toBe('update')
     expect(entry?.fromVersion).toBe('1.0.0')
     expect(entry?.toVersion).toBe('1.1.0')
@@ -143,7 +145,9 @@ describe('卸载审计', () => {
     // removePlugin 会顺带清 KV；单测环境数据库未就绪，内部已容错
     removePlugin('com.test.rm')
     expect(getPlugin('com.test.rm')).toBeUndefined()
-    const entry = auditLines().filter((a) => a.pluginId === 'com.test.rm').at(-1)
+    const entry = auditLines()
+      .filter((a) => a.pluginId === 'com.test.rm')
+      .at(-1)
     expect(entry?.action).toBe('remove')
     expect(entry?.fromVersion).toBe('3.1.0')
   })

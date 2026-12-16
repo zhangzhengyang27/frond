@@ -1,7 +1,12 @@
 <template>
   <div class="launcher-actions" data-testid="action-panel">
     <div class="launcher-actions-title">{{ title }}</div>
-    <div id="launcher-action-list" class="launcher-actions-list" role="listbox" aria-label="可用动作">
+    <div
+      id="launcher-action-list"
+      class="launcher-actions-list"
+      role="listbox"
+      aria-label="可用动作"
+    >
       <div
         v-for="(act, i) in actions"
         :id="`launcher-action-opt-${i}`"

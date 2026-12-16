@@ -28,7 +28,7 @@ function makeDeps() {
 }
 
 const entry = (action: Record<string, unknown>, key = 'demo'): CommandEntry =>
-  ({ key, title: key, action } as unknown as CommandEntry)
+  ({ key, title: key, action }) as unknown as CommandEntry
 
 describe('useEntryRunner', () => {
   beforeEach(() => {

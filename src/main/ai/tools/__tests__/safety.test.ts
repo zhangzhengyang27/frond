@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import {
-  backupBeforeWrite,
-  checkDeletable,
-  checkWritablePath
-} from '../safety'
+import { backupBeforeWrite, checkDeletable, checkWritablePath } from '../safety'
 import { deleteText, writeText } from '../registry'
 
 async function workspace(): Promise<string> {
@@ -59,9 +55,9 @@ describe('WP4 写入安全闸（DG-3=C）', () => {
     const res = await writeText(target, 'v2', true, root, backupDir)
     expect(await readFile(target, 'utf8')).toBe('v2')
     expect(res.backupPath && (await readFile(res.backupPath, 'utf8'))).toBe('v1')
-    await expect(writeText(join(root, '..', 'escape.txt'), 'x', false, root, backupDir)).rejects.toThrow(
-      '允许写入'
-    )
+    await expect(
+      writeText(join(root, '..', 'escape.txt'), 'x', false, root, backupDir)
+    ).rejects.toThrow('允许写入')
     await rm(root, { recursive: true, force: true })
   })
 
@@ -76,5 +72,25 @@ describe('WP4 写入安全闸（DG-3=C）', () => {
     expect(res.backupPath && (await readFile(res.backupPath, 'utf8'))).toBe('keep me')
     await expect(readFile(target, 'utf8')).rejects.toThrow()
     await rm(root, { recursive: true, force: true })
+  })
+
+  it('符号链接父目录 + 不存在的多级子目录：仍然禁止逃逸到工作区外', async () => {
+    const root = await workspace()
+    const outside = await workspace()
+    try {
+      const link = join(root, 'link')
+      try {
+        await symlink(outside, link, process.platform === 'win32' ? 'junction' : 'dir')
+      } catch {
+        return // 当前平台/权限不允许创建符号链接时跳过
+      }
+      const policy = { roots: [root], allowDelete: false }
+      expect((await checkWritablePath(join(link, 'newdir', 'a.txt'), policy)).ok).toBe(false)
+      // 正常的多级新目录不受影响
+      expect((await checkWritablePath(join(root, 'newdir', 'b.txt'), policy)).ok).toBe(true)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+      await rm(outside, { recursive: true, force: true })
+    }
   })
 })

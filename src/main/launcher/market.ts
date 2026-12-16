@@ -37,7 +37,13 @@ import { tmpdir } from 'os'
 import { promisify } from 'util'
 import type { InstalledPlugin } from './pluginStore'
 import type { MarketEntry, MarketItem } from '../../shared/wire/plugins'
-import { getPlugin, importFromFolder, isValidPluginId, listPlugins, readManifest } from './pluginStore'
+import {
+  getPlugin,
+  importFromFolder,
+  isValidPluginId,
+  listPlugins,
+  readManifest
+} from './pluginStore'
 import { prefRepository } from '../db/repos'
 import { confirmPluginImport, diffPermissions } from './pluginConfirm'
 import fetch from 'node-fetch'

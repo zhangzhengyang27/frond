@@ -81,6 +81,31 @@ function writeConfig(patch: Partial<FocusShieldConfig>): FocusShieldConfig {
   return next
 }
 
+/**
+ * Windows 前台应用名：PowerShell 调 user32!GetForegroundWindow 取进程名。
+ * 注意不能把 C# 源码塞进单行 @"..."@ here-string——PowerShell 要求 here-string
+ * 结束符独占一行，单行写法必报 ParserError（此前 Windows 上这里一直静默返回
+ * null，应用屏蔽形同虚设）。改为 -TypeDefinition 单引号字符串，并把编译产物
+ * 缓存成 DLL 复用：首次编译约 300ms，之后每次约 200ms。
+ */
+const WINDOWS_FOREGROUND_SCRIPT = (() => {
+  const cs =
+    'using System;using System.Runtime.InteropServices;public class FrondFg{' +
+    '[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();' +
+    '[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr hWnd,out uint lpdwProcessId);}'
+  return [
+    '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8',
+    "$ErrorActionPreference='SilentlyContinue'",
+    "$dll=Join-Path $env:TEMP 'frond-fg-v1.dll'",
+    'if(Test-Path $dll){Add-Type -Path $dll}',
+    `if(-not ('FrondFg' -as [type])){Add-Type -TypeDefinition '${cs}' -OutputAssembly $dll;if(-not ('FrondFg' -as [type])){Add-Type -TypeDefinition '${cs}'}}`,
+    '$h=[FrondFg]::GetForegroundWindow()',
+    '$p=0',
+    '[FrondFg]::GetWindowThreadProcessId($h,[ref]$p)|Out-Null',
+    '[System.Diagnostics.Process]::GetProcessById($p).ProcessName'
+  ].join(';')
+})()
+
 /** mac 前台应用进程名（如 "Google Chrome"）；失败返回 null */
 export async function frontmostAppName(): Promise<string | null> {
   if (isMac()) return (await frontmostAppIdentity()).name
@@ -89,11 +114,7 @@ export async function frontmostAppName(): Promise<string | null> {
       // Windows：通过 PowerShell 获取前台窗口的进程名
       const { stdout } = await execFileAsync(
         'powershell.exe',
-        [
-          '-NoProfile',
-          '-Command',
-          'Add-Type @"using System;using System.Runtime.InteropServices;public class Win32{[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr hWnd,out uint lpdwProcessId);}"@;$h=[Win32]::GetForegroundWindow();$p=0;[Win32]::GetWindowThreadProcessId($h,[ref]$p)|Out-Null;(Get-Process -Id $p).ProcessName'
-        ],
+        ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_FOREGROUND_SCRIPT],
         { timeout: 3000, windowsHide: true }
       )
       const name = String(stdout).trim()
@@ -179,7 +200,7 @@ export async function frontmostBrowserUrl(): Promise<{ app: string; url: string 
   return url ? { app: name, url } : null
 }
 
-/** 从 URL 中提取域名（用于匹配网站屏蔽清单） */function extractDomain(url: string): string {
+/** 从 URL 中提取域名（用于匹配网站屏蔽清单） */ function extractDomain(url: string): string {
   try {
     const u = new URL(url.startsWith('http') ? url : `https://${url}`)
     return u.hostname.toLowerCase()
@@ -225,6 +246,10 @@ class FocusShieldService {
   private hiddenApps = new Set<string>()
   /** enforce 防抖：同名应用已处理就不再每 2s 重发 osascript */
   private enforcedApps = new Set<string>()
+  /** 正在进行的恢复（并发调用复用同一 Promise，避免重复发 osascript） */
+  private restoring: Promise<void> | null = null
+  /** before-quit 拦截恢复后放行退出，防止二次拦截死循环 */
+  private quitAfterRestore = false
 
   /** 真拦截执行：hide=隐藏（记录待恢复）/ quit=优雅退出（应用自身的保存提示照常触发） */
   private async enforce(action: 'hide' | 'quit', processName: string): Promise<void> {
@@ -258,24 +283,31 @@ class FocusShieldService {
   }
 
   /** 会话结束：把 hide 模式隐藏的应用全部恢复可见（含 Frond 自身退出路径） */
-  private async restoreHidden(): Promise<void> {
-    if (!isMac() || this.hiddenApps.size === 0) return
-    for (const name of this.hiddenApps) {
-      try {
-        await execFileAsync(
-          'osascript',
-          [
-            '-e',
-            `tell application "System Events" to set visible of application process "${escapeAppleScriptString(name)}" to true`
-          ],
-          { timeout: 3000 }
-        )
-      } catch (e) {
-        // 批 7b 空 catch 清账（原注释：应用可能已被用户自己退出：忽略）
-        log.debug('focus-shield', '应用可能已被用户自己退出：忽略', e)
+  private restoreHidden(): Promise<void> {
+    if (this.restoring) return this.restoring
+    if (!isMac() || this.hiddenApps.size === 0) return Promise.resolve()
+    this.restoring = (async () => {
+      for (const name of [...this.hiddenApps]) {
+        try {
+          await execFileAsync(
+            'osascript',
+            [
+              '-e',
+              `tell application "System Events" to set visible of application process "${escapeAppleScriptString(name)}" to true`
+            ],
+            { timeout: 3000 }
+          )
+          this.hiddenApps.delete(name)
+        } catch (e) {
+          // 批 7b 空 catch 清账（原注释：应用可能已被用户自己退出：忽略）
+          log.debug('focus-shield', '应用可能已被用户自己退出：忽略', e)
+        }
       }
-    }
-    this.hiddenApps.clear()
+      this.hiddenApps.clear()
+    })().finally(() => {
+      this.restoring = null
+    })
+    return this.restoring
   }
 
   start(): void {
@@ -284,6 +316,16 @@ class FocusShieldService {
     if (!this.timer) {
       this.timer = setInterval(() => void this.poll(), POLL_MS)
     }
+    // 退出流程不会等待异步任务：hide 模式隐藏的应用必须在真正退出前恢复可见，
+    // 否则会一直留在隐藏状态。在 before-quit 拦住退出，等恢复完成再放行；
+    // 带 2.5s 总超时兜底，避免 osascript 卡住导致应用无法退出。
+    app.on('before-quit', (event) => {
+      if (!isMac() || this.hiddenApps.size === 0 || this.quitAfterRestore) return
+      event.preventDefault()
+      this.quitAfterRestore = true
+      const timeout = new Promise<void>((resolve) => setTimeout(resolve, 2500))
+      void Promise.race([this.restoreHidden(), timeout]).finally(() => app.quit())
+    })
     app.on('will-quit', () => this.destroy())
   }
 

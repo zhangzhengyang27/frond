@@ -36,13 +36,7 @@ export type {
  * 2026-12-02：按家族拆到 ./ipc/*.ts，这里只做 interface 合并；
  * keyof / 索引访问行为与单文件版本完全一致。
  */
-export interface IpcContract
-  extends CoreIpc,
-    PomodoroIpc,
-    LauncherIpc,
-    DataIpc,
-    SystemIpc,
-    AiIpc {}
+export interface IpcContract extends CoreIpc, PomodoroIpc, LauncherIpc, DataIpc, SystemIpc, AiIpc {}
 
 // ─────────── 录制契约专用类型（递归引用 OK；放置在 IpcContract 之后） ───────────
 /**

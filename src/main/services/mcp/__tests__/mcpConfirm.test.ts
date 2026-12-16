@@ -42,13 +42,18 @@ describe('stableServersKey / serversHash（配置指纹）', () => {
 
   it('HTTP url / header 键 / toolPolicy 变化也改变哈希；header 值不入键', () => {
     const http = (over: Partial<McpServerConfig> = {}): McpServerConfig =>
-      server({ transport: 'http', command: '', args: [], url: 'https://a.example/mcp', headers: { Authorization: 'x' }, ...over })
+      server({
+        transport: 'http',
+        command: '',
+        args: [],
+        url: 'https://a.example/mcp',
+        headers: { Authorization: 'x' },
+        ...over
+      })
     const base = [http()]
     expect(serversHash(base)).not.toBe(serversHash([http({ url: 'https://b.example/mcp' })]))
     expect(serversHash(base)).not.toBe(serversHash([http({ headers: { 'X-Token': 'x' } })]))
-    expect(serversHash(base)).not.toBe(
-      serversHash([http({ toolPolicy: { default: 'allow' } })])
-    )
+    expect(serversHash(base)).not.toBe(serversHash([http({ toolPolicy: { default: 'allow' } })]))
     // 只换 header 值不算配置变更（值不回显，编辑时也沿用本机原值）
     expect(serversHash(base)).toBe(serversHash([http({ headers: { Authorization: 'y' } })]))
   })

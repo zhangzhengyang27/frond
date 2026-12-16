@@ -43,18 +43,15 @@ afterEach(() => {
 })
 
 const runJob = (id: string, path: string): Promise<void> =>
-  (
-    svc as unknown as { runOcrJob: (id: string, path: string) => Promise<void> }
-  ).runOcrJob(id, path)
+  (svc as unknown as { runOcrJob: (id: string, path: string) => Promise<void> }).runOcrJob(id, path)
 
 describe('ClipboardHistoryService OCR 状态', () => {
   it('识别成功但没有文字 → done + ocrText 空（不是 failed）', async () => {
     recognize.mockResolvedValue({ data: { text: '   \n ' } })
     await runJob('i1', '/img/empty.png')
 
-    const item = (
-      svc as unknown as { items: Array<{ ocrStatus?: string; ocrText?: string }> }
-    ).items[0]
+    const item = (svc as unknown as { items: Array<{ ocrStatus?: string; ocrText?: string }> })
+      .items[0]
     expect(item?.ocrStatus).toBe('done')
     expect(item?.ocrText).toBeUndefined()
   })
@@ -63,9 +60,8 @@ describe('ClipboardHistoryService OCR 状态', () => {
     recognize.mockResolvedValue({ data: { text: '  发票 2026  \n' } })
     await runJob('i1', '/img/text.png')
 
-    const item = (
-      svc as unknown as { items: Array<{ ocrStatus?: string; ocrText?: string }> }
-    ).items[0]
+    const item = (svc as unknown as { items: Array<{ ocrStatus?: string; ocrText?: string }> })
+      .items[0]
     expect(item?.ocrStatus).toBe('done')
     expect(item?.ocrText).toBe('发票 2026')
   })

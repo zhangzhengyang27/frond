@@ -26,8 +26,12 @@ describe('UsageRepository.pruneUsageRows（P-3 量级护栏）', () => {
     repo.pruneUsageRows()
     expect(count(db)).toBe(4000)
     // 最老的 100 条没了，第 101 新的还在
-    expect(db.prepare('SELECT 1 FROM usage_records WHERE module_id = ?').get('file:/p/100')).toBeUndefined()
-    expect(db.prepare('SELECT 1 FROM usage_records WHERE module_id = ?').get('file:/p/101')).toBeDefined()
+    expect(
+      db.prepare('SELECT 1 FROM usage_records WHERE module_id = ?').get('file:/p/100')
+    ).toBeUndefined()
+    expect(
+      db.prepare('SELECT 1 FROM usage_records WHERE module_id = ?').get('file:/p/101')
+    ).toBeDefined()
   })
 
   it('收藏 key 豁免：再旧也不删', () => {

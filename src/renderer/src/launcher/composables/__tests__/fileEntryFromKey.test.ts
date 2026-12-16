@@ -9,7 +9,11 @@ describe('fileEntryFromKey（P-3 frecency 全类型：usage key → 空态建议
     expect(e?.title).toBe('report.pdf')
     expect(e?.subtitle).toBe('/Users/me/docs')
     expect(e?.badge).toBe('文件')
-    expect(e?.action).toEqual({ type: 'file', path: '/Users/me/docs/report.pdf', name: 'report.pdf' })
+    expect(e?.action).toEqual({
+      type: 'file',
+      path: '/Users/me/docs/report.pdf',
+      name: 'report.pdf'
+    })
   })
 
   it('Windows 反斜杠路径同样可合成', () => {

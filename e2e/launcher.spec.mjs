@@ -209,12 +209,9 @@ test('frond://run/<key>：深链直接执行命中的命令（B4）', async () =
   await main.evaluate(() => window.api.launcher.hide())
 
   // 走真实的 second-instance 入口——与「另开一个 frond:// 链接」在 Windows 上是同一条路
-  await app.evaluate(
-    ({ app: electronApp }, url) => {
-      electronApp.emit('second-instance', {}, ['electron', url], process.cwd(), {})
-    },
-    'frond://run/module%3Apomodoro'
-  )
+  await app.evaluate(({ app: electronApp }, url) => {
+    electronApp.emit('second-instance', {}, ['electron', url], process.cwd(), {})
+  }, 'frond://run/module%3Apomodoro')
 
   const moduleWin = await findWindowByUrl('/pomodoro', 20000)
   expect(moduleWin, '深链 20s 内没开出 /pomodoro').toBeTruthy()

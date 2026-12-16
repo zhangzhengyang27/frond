@@ -24,9 +24,7 @@ let shots: Screenshots | null = null
  * asarUnpack 注释同源），Intel (darwin-x64) 上 electron-screenshots 的采集必然失败。
  * 门在 triggerScreenshot 单点收口——全局热键与 IPC 两个入口都从这里过。
  */
-export const SCREEN_CAPTURE_SUPPORTED = !(
-  process.platform === 'darwin' && process.arch === 'x64'
-)
+export const SCREEN_CAPTURE_SUPPORTED = !(process.platform === 'darwin' && process.arch === 'x64')
 
 /** 工具栏文案：上游只给了这几个键，缺省是英文，这里补中文 */
 const LANG = {

@@ -19,35 +19,77 @@ function resolveRepoRoot(): string {
   return join(__dirname, '../../..')
 }
 
-/** 从 preload/index.ts 静态解析暴露面：'ns.method' / 'ns.sub.method' / 顶层 'method' */
-function extractExposedApiSurface(): Set<string> {
-  const source = readFileSync(join(repoRoot, 'src/preload/index.ts'), 'utf-8').replace(
-    /\r\n/g,
-    '\n'
-  )
-  const lines = source.split('\n').filter((l) => {
-    const t = l.trimStart()
-    return !(t.startsWith('//') || t.startsWith('/*') || t.startsWith('*'))
-  })
+/** 读取 preload 源码并剔除整行注释 */
+function readPreloadLines(file: string): string[] {
+  return readFileSync(file, 'utf-8')
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .filter((l) => {
+      const t = l.trimStart()
+      return !(t.startsWith('//') || t.startsWith('/*') || t.startsWith('*'))
+    })
+}
 
-  const exposed = new Set<string>()
-  const stack: string[] = []
-
-  for (const line of lines) {
-    const m = line.match(/^(\s+)(\w+):\s*(.*)$/)
-    if (!m) continue
-    const indent = m[1]!.length
-    const name = m[2]
-    const rest = m[3]
-    // 缩进回退时弹出路径（顶层键缩进 2、子级 4、孙级 6）
-    while (stack.length * 2 + 2 > indent) stack.pop()
-    const isNamespace = /^\{/.test(rest!.trimStart())
-    if (isNamespace) {
-      stack.push(name!)
-    } else {
-      exposed.add([...stack, name].join('.'))
+/**
+ * 收集 preload 目录下 `export const xxxApi = { ... }` 模块导出的对象。
+ * index.ts 拆分后部分命名空间写成引用（如 `pomodoro: pomodoroApi`），
+ * 需要展开对应模块的对象体才能拿到完整的 'ns.sub.method' 暴露面。
+ */
+function collectExportedApiObjects(): Map<string, string[]> {
+  const map = new Map<string, string[]>()
+  const dir = join(repoRoot, 'src/preload')
+  for (const file of readdirSync(dir)) {
+    if (!file.endsWith('.ts') || file.endsWith('.d.ts')) continue
+    const lines = readPreloadLines(join(dir, file))
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i]!.match(/^export const (\w+) = \{\s*$/)
+      if (!m) continue
+      const body: string[] = []
+      for (let j = i + 1; j < lines.length && lines[j] !== '}'; j++) body.push(lines[j]!)
+      map.set(m[1]!, body)
     }
   }
+  return map
+}
+
+/** 从 preload/index.ts 静态解析暴露面：'ns.method' / 'ns.sub.method' / 顶层 'method' */
+function extractExposedApiSurface(): Set<string> {
+  const lines = readPreloadLines(join(repoRoot, 'src/preload/index.ts'))
+  const apiObjects = collectExportedApiObjects()
+  const exposed = new Set<string>()
+  const expanded = new Set<string>()
+
+  function parse(sourceLines: string[], rootStack: string[]): void {
+    const stack = [...rootStack]
+    for (const line of sourceLines) {
+      const m = line.match(/^(\s+)(\w+):\s*(.*)$/)
+      if (!m) continue
+      const indent = m[1]!.length
+      const name = m[2]!
+      const rest = m[3]!.trim()
+      // 缩进回退时弹出路径（顶层键缩进 2、子级 4、孙级 6）
+      while (
+        stack.length > rootStack.length &&
+        (stack.length - rootStack.length) * 2 + 2 > indent
+      ) {
+        stack.pop()
+      }
+      if (/^\{/.test(rest)) {
+        stack.push(name)
+      } else {
+        exposed.add([...stack, name].join('.'))
+        // 命名空间写成模块引用（pomodoro: pomodoroApi）：展开被引用模块导出的对象
+        const ref = rest.match(/^(\w+),?$/)
+        if (ref && apiObjects.has(ref[1]!) && !expanded.has(ref[1]!)) {
+          expanded.add(ref[1]!)
+          parse(apiObjects.get(ref[1]!)!, [...stack, name])
+          expanded.delete(ref[1]!)
+        }
+      }
+    }
+  }
+
+  parse(lines, [])
 
   // 解析器哨兵：preload 结构大改导致漏抓时先在这里失败
   for (const sentinel of [

@@ -77,6 +77,35 @@ describe('WP4-03 Agent UI', () => {
     expect(wrapper.emitted('running')?.at(-1)).toEqual([false])
   })
 
+  it('agentRun 返回前到达的事件不丢失：启动瞬间的降级提示仍会显示', async () => {
+    let handler: EventHandler = () => {}
+    let resolveRun: (value: { ok: boolean; taskId: string }) => void = () => {}
+    ;(window as unknown as { api: Record<string, unknown> }).api = {
+      ai: {
+        agentRun: vi.fn(
+          () =>
+            new Promise<{ ok: boolean; taskId: string }>((resolve) => {
+              resolveRun = resolve
+            })
+        ),
+        onAgentEvent: (cb: EventHandler) => {
+          handler = cb
+          return () => {}
+        }
+      }
+    }
+    const wrapper = mount(AgentTaskPanel)
+    const vm = wrapper.vm as unknown as { start: (p: string) => Promise<boolean> }
+    const starting = vm.start('你好')
+    // 模拟主进程先 send 事件、invoke 随后才返回 taskId 的时序
+    handler({ taskId: 'task-late', type: 'degraded', reason: '当前模型未标记工具调用能力' })
+    handler({ taskId: 'task-late', type: 'state', state: 'planning' })
+    resolveRun({ ok: true, taskId: 'task-late' })
+    expect(await starting).toBe(true)
+    await flushPromises()
+    expect(wrapper.text()).toContain('当前模型未启用工具调用')
+  })
+
   it('停止按钮调用 agentStop', async () => {
     installApi()
     const wrapper = mount(AgentTaskPanel)

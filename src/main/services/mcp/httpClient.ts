@@ -138,29 +138,36 @@ async function readBody(resp: Response, id: number): Promise<unknown> {
   }
 }
 
-async function post(
-  s: HttpSession,
-  payload: object,
-  timeoutMs: number
-): Promise<Response> {
+async function post(s: HttpSession, payload: object, signal?: AbortSignal): Promise<Response> {
+  const resp = await fetchImpl(s.url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      ...s.headers,
+      ...(s.mcpSessionId ? { 'mcp-session-id': s.mcpSessionId } : {})
+    },
+    body: JSON.stringify(payload),
+    signal: signal ?? null,
+    redirect: 'manual'
+  })
+  const sid = resp.headers.get('mcp-session-id')
+  if (sid) s.mcpSessionId = sid
+  return resp
+}
+
+/**
+ * 超时必须覆盖到响应体读完：只在拿到响应头前计时的话，服务端 200 后挂住/慢流
+ * 会让 request() 永久 pending。abort 触发后统一转成超时错误。
+ */
+async function withTimeout<T>(
+  timeoutMs: number,
+  run: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(new Error('超时')), timeoutMs)
   try {
-    const resp = await fetchImpl(s.url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/event-stream',
-        ...s.headers,
-        ...(s.mcpSessionId ? { 'mcp-session-id': s.mcpSessionId } : {})
-      },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-      redirect: 'manual'
-    })
-    const sid = resp.headers.get('mcp-session-id')
-    if (sid) s.mcpSessionId = sid
-    return resp
+    return await run(controller.signal)
   } catch (error) {
     if (controller.signal.aborted) throw new Error(`请求超时（${Math.round(timeoutMs / 1000)}s）`)
     throw error
@@ -172,12 +179,14 @@ async function post(
 async function request(s: HttpSession, payload: object, timeoutMs: number): Promise<unknown> {
   const id = (payload as { id?: number }).id
   if (typeof id !== 'number') throw new Error('请求缺少 id')
-  const resp = await post(s, payload, timeoutMs)
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => '')
-    throw new Error(`HTTP ${resp.status}${text ? `：${text.slice(0, 200)}` : ''}`)
-  }
-  return readBody(resp, id)
+  return withTimeout(timeoutMs, async (signal) => {
+    const resp = await post(s, payload, signal)
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '')
+      throw new Error(`HTTP ${resp.status}${text ? `：${text.slice(0, 200)}` : ''}`)
+    }
+    return readBody(resp, id)
+  })
 }
 
 export async function connectHttpServer(input: McpHttpConfig): Promise<McpServerView> {
@@ -186,7 +195,14 @@ export async function connectHttpServer(input: McpHttpConfig): Promise<McpServer
   try {
     url = new URL(input.url)
   } catch {
-    return { id, label: input.label ?? id, status: 'error', tools: [], skipped: 0, error: 'URL 非法' }
+    return {
+      id,
+      label: input.label ?? id,
+      status: 'error',
+      tools: [],
+      skipped: 0,
+      error: 'URL 非法'
+    }
   }
   const guard = await assertAiEndpointAllowed(input.url)
   if (!guard.ok) {
@@ -221,7 +237,15 @@ export async function connectHttpServer(input: McpHttpConfig): Promise<McpServer
     if (!info) throw new Error('initialize 响应形态不认识')
     s.serverName = info.serverName
     s.protocolVersion = info.protocolVersion
-    await post(s, initializedNotification(), handshakeTimeoutMs).catch(() => null)
+    await withTimeout(handshakeTimeoutMs, async (signal) => {
+      const resp = await post(s, initializedNotification(), signal)
+      // 通知的 202 响应没有正文，主动 cancel 释放连接
+      try {
+        await resp.body?.cancel()
+      } catch {
+        /* ignore */
+      }
+    }).catch(() => null)
 
     const listed = await request(s, toolsListRequest(s.nextId++), listTimeoutMs)
     const parsed = parseToolList(listed)

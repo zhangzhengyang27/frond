@@ -45,165 +45,165 @@ const languageOptions = SNIPPET_LANGUAGES
 </script>
 
 <template>
-            <!-- 工具条 -->
-            <div
-              class="flex flex-wrap items-center gap-1.5 border-b border-line-subtle bg-surface-0 px-4 py-2"
-            >
-              <USelect
-                :model-value="language"
-                :options="languageOptions"
-                class="w-36"
-                @update:model-value="emit('update:language', String($event))"
-              />
+  <!-- 工具条 -->
+  <div
+    class="flex flex-wrap items-center gap-1.5 border-b border-line-subtle bg-surface-0 px-4 py-2"
+  >
+    <USelect
+      :model-value="language"
+      :options="languageOptions"
+      class="w-36"
+      @update:model-value="emit('update:language', String($event))"
+    />
 
-              <USelect
-                :model-value="contentType"
-                :options="[
-                  { label: '纯文本', value: 'text' },
-                  { label: '富文本 (HTML)', value: 'rich' }
-                ]"
-                class="w-36"
-                @update:model-value="emit('update:content-type', $event as 'text' | 'rich')"
-              />
+    <USelect
+      :model-value="contentType"
+      :options="[
+        { label: '纯文本', value: 'text' },
+        { label: '富文本 (HTML)', value: 'rich' }
+      ]"
+      class="w-36"
+      @update:model-value="emit('update:content-type', $event as 'text' | 'rich')"
+    />
 
-              <div
-                class="flex items-center gap-1 rounded-md border border-line-subtle bg-surface-1 px-1 py-0.5"
-              >
-                <button
-                  type="button"
-                  title="减小字体"
-                  class="flex size-6 items-center justify-center rounded-sm text-fg-tertiary transition-colors duration-fast hover:bg-surface-hover hover:text-fg-primary"
-                  @click="emit('decrease-font')"
-                >
-                  <AppIcon icon="ri-subtract-line" :size="14" />
-                </button>
-                <span class="min-w-8 text-center font-mono text-[11px] text-fg-secondary">
-                  {{ fontSize }}px
-                </span>
-                <button
-                  type="button"
-                  title="增大字体"
-                  class="flex size-6 items-center justify-center rounded-sm text-fg-tertiary transition-colors duration-fast hover:bg-surface-hover hover:text-fg-primary"
-                  @click="emit('increase-font')"
-                >
-                  <AppIcon icon="ri-add-line" :size="14" />
-                </button>
-              </div>
+    <div
+      class="flex items-center gap-1 rounded-md border border-line-subtle bg-surface-1 px-1 py-0.5"
+    >
+      <button
+        type="button"
+        title="减小字体"
+        class="flex size-6 items-center justify-center rounded-sm text-fg-tertiary transition-colors duration-fast hover:bg-surface-hover hover:text-fg-primary"
+        @click="emit('decrease-font')"
+      >
+        <AppIcon icon="ri-subtract-line" :size="14" />
+      </button>
+      <span class="min-w-8 text-center font-mono text-[11px] text-fg-secondary">
+        {{ fontSize }}px
+      </span>
+      <button
+        type="button"
+        title="增大字体"
+        class="flex size-6 items-center justify-center rounded-sm text-fg-tertiary transition-colors duration-fast hover:bg-surface-hover hover:text-fg-primary"
+        @click="emit('increase-font')"
+      >
+        <AppIcon icon="ri-add-line" :size="14" />
+      </button>
+    </div>
 
-              <div class="mx-1 h-5 w-px bg-line-subtle" />
+    <div class="mx-1 h-5 w-px bg-line-subtle" />
 
-              <UTooltip content="代码预览" position="bottom">
-                <button
-                  v-if="hasPreview"
-                  type="button"
-                  class="flex size-8 items-center justify-center rounded-md border transition-colors duration-fast"
-                  :class="
-                    showPreview
-                      ? 'border-brand-500/40 bg-brand-500/10 text-fg-brand'
-                      : 'border-transparent text-fg-tertiary hover:bg-surface-hover hover:text-fg-primary'
-                  "
-                  @click="emit('toggle-preview')"
-                >
-                  <AppIcon icon="ri-eye-line" :size="16" />
-                </button>
-              </UTooltip>
-              <UTooltip content="Markdown 预览" position="bottom">
-                <button
-                  v-if="hasMarkdown"
-                  type="button"
-                  class="flex size-8 items-center justify-center rounded-md border transition-colors duration-fast"
-                  :class="
-                    showMarkdown
-                      ? 'border-brand-500/40 bg-brand-500/10 text-fg-brand'
-                      : 'border-transparent text-fg-tertiary hover:bg-surface-hover hover:text-fg-primary'
-                  "
-                  @click="emit('toggle-markdown')"
-                >
-                  <AppIcon icon="ri-markdown-line" :size="16" />
-                </button>
-              </UTooltip>
-              <UTooltip content="演示模式" position="bottom">
-                <button
-                  v-if="hasMarkdown"
-                  type="button"
-                  class="flex size-8 items-center justify-center rounded-md border transition-colors duration-fast"
-                  :class="
-                    showPresentation
-                      ? 'border-brand-500/40 bg-brand-500/10 text-fg-brand'
-                      : 'border-transparent text-fg-tertiary hover:bg-surface-hover hover:text-fg-primary'
-                  "
-                  @click="emit('toggle-presentation')"
-                >
-                  <AppIcon icon="ri-slideshow-line" :size="16" />
-                </button>
-              </UTooltip>
-              <UTooltip content="JSON 可视化" position="bottom">
-                <button
-                  v-if="hasJson"
-                  type="button"
-                  class="flex size-8 items-center justify-center rounded-md border transition-colors duration-fast"
-                  :class="
-                    showJson
-                      ? 'border-brand-500/40 bg-brand-500/10 text-fg-brand'
-                      : 'border-transparent text-fg-tertiary hover:bg-surface-hover hover:text-fg-primary'
-                  "
-                  @click="emit('toggle-json')"
-                >
-                  <AppIcon icon="ri-node-tree" :size="16" />
-                </button>
-              </UTooltip>
-              <UTooltip content="代码截图" position="bottom">
-                <button
-                  type="button"
-                  class="flex size-8 items-center justify-center rounded-md border transition-colors duration-fast"
-                  :class="
-                    showScreenshot
-                      ? 'border-brand-500/40 bg-brand-500/10 text-fg-brand'
-                      : 'border-transparent text-fg-tertiary hover:bg-surface-hover hover:text-fg-primary'
-                  "
-                  @click="emit('toggle-screenshot')"
-                >
-                  <AppIcon icon="ri-image-line" :size="16" />
-                </button>
-              </UTooltip>
+    <UTooltip content="代码预览" position="bottom">
+      <button
+        v-if="hasPreview"
+        type="button"
+        class="flex size-8 items-center justify-center rounded-md border transition-colors duration-fast"
+        :class="
+          showPreview
+            ? 'border-brand-500/40 bg-brand-500/10 text-fg-brand'
+            : 'border-transparent text-fg-tertiary hover:bg-surface-hover hover:text-fg-primary'
+        "
+        @click="emit('toggle-preview')"
+      >
+        <AppIcon icon="ri-eye-line" :size="16" />
+      </button>
+    </UTooltip>
+    <UTooltip content="Markdown 预览" position="bottom">
+      <button
+        v-if="hasMarkdown"
+        type="button"
+        class="flex size-8 items-center justify-center rounded-md border transition-colors duration-fast"
+        :class="
+          showMarkdown
+            ? 'border-brand-500/40 bg-brand-500/10 text-fg-brand'
+            : 'border-transparent text-fg-tertiary hover:bg-surface-hover hover:text-fg-primary'
+        "
+        @click="emit('toggle-markdown')"
+      >
+        <AppIcon icon="ri-markdown-line" :size="16" />
+      </button>
+    </UTooltip>
+    <UTooltip content="演示模式" position="bottom">
+      <button
+        v-if="hasMarkdown"
+        type="button"
+        class="flex size-8 items-center justify-center rounded-md border transition-colors duration-fast"
+        :class="
+          showPresentation
+            ? 'border-brand-500/40 bg-brand-500/10 text-fg-brand'
+            : 'border-transparent text-fg-tertiary hover:bg-surface-hover hover:text-fg-primary'
+        "
+        @click="emit('toggle-presentation')"
+      >
+        <AppIcon icon="ri-slideshow-line" :size="16" />
+      </button>
+    </UTooltip>
+    <UTooltip content="JSON 可视化" position="bottom">
+      <button
+        v-if="hasJson"
+        type="button"
+        class="flex size-8 items-center justify-center rounded-md border transition-colors duration-fast"
+        :class="
+          showJson
+            ? 'border-brand-500/40 bg-brand-500/10 text-fg-brand'
+            : 'border-transparent text-fg-tertiary hover:bg-surface-hover hover:text-fg-primary'
+        "
+        @click="emit('toggle-json')"
+      >
+        <AppIcon icon="ri-node-tree" :size="16" />
+      </button>
+    </UTooltip>
+    <UTooltip content="代码截图" position="bottom">
+      <button
+        type="button"
+        class="flex size-8 items-center justify-center rounded-md border transition-colors duration-fast"
+        :class="
+          showScreenshot
+            ? 'border-brand-500/40 bg-brand-500/10 text-fg-brand'
+            : 'border-transparent text-fg-tertiary hover:bg-surface-hover hover:text-fg-primary'
+        "
+        @click="emit('toggle-screenshot')"
+      >
+        <AppIcon icon="ri-image-line" :size="16" />
+      </button>
+    </UTooltip>
 
-              <div class="mx-1 h-5 w-px bg-line-subtle" />
+    <div class="mx-1 h-5 w-px bg-line-subtle" />
 
-              <UTooltip content="切换主题" position="bottom">
-                <button
-                  type="button"
-                  class="flex size-8 items-center justify-center rounded-md text-fg-tertiary transition-colors duration-fast hover:bg-surface-hover hover:text-fg-primary"
-                  @click="emit('toggle-theme')"
-                >
-                  <AppIcon :icon="isDark ? 'ri-sun-line' : 'ri-moon-line'" :size="16" />
-                </button>
-              </UTooltip>
-              <UTooltip content="搜索 (⌘/Ctrl+F)" position="bottom">
-                <button
-                  type="button"
-                  class="flex size-8 items-center justify-center rounded-md text-fg-tertiary transition-colors duration-fast hover:bg-surface-hover hover:text-fg-primary"
-                  @click="emit('search')"
-                >
-                  <AppIcon icon="ri-search-line" :size="16" />
-                </button>
-              </UTooltip>
-              <UTooltip content="格式化代码 (⌘/Ctrl+Shift+F)" position="bottom">
-                <button
-                  type="button"
-                  class="flex size-8 items-center justify-center rounded-md text-fg-tertiary transition-colors duration-fast hover:bg-surface-hover hover:text-fg-primary"
-                  @click="emit('format')"
-                >
-                  <AppIcon icon="ri-code-s-slash-line" :size="16" />
-                </button>
-              </UTooltip>
-              <UTooltip content="复制" position="bottom">
-                <button
-                  type="button"
-                  class="flex size-8 items-center justify-center rounded-md text-fg-tertiary transition-colors duration-fast hover:bg-surface-hover hover:text-fg-primary"
-                  @click="emit('copy')"
-                >
-                  <AppIcon icon="ri-file-copy-line" :size="16" />
-                </button>
-              </UTooltip>
-            </div>
+    <UTooltip content="切换主题" position="bottom">
+      <button
+        type="button"
+        class="flex size-8 items-center justify-center rounded-md text-fg-tertiary transition-colors duration-fast hover:bg-surface-hover hover:text-fg-primary"
+        @click="emit('toggle-theme')"
+      >
+        <AppIcon :icon="isDark ? 'ri-sun-line' : 'ri-moon-line'" :size="16" />
+      </button>
+    </UTooltip>
+    <UTooltip content="搜索 (⌘/Ctrl+F)" position="bottom">
+      <button
+        type="button"
+        class="flex size-8 items-center justify-center rounded-md text-fg-tertiary transition-colors duration-fast hover:bg-surface-hover hover:text-fg-primary"
+        @click="emit('search')"
+      >
+        <AppIcon icon="ri-search-line" :size="16" />
+      </button>
+    </UTooltip>
+    <UTooltip content="格式化代码 (⌘/Ctrl+Shift+F)" position="bottom">
+      <button
+        type="button"
+        class="flex size-8 items-center justify-center rounded-md text-fg-tertiary transition-colors duration-fast hover:bg-surface-hover hover:text-fg-primary"
+        @click="emit('format')"
+      >
+        <AppIcon icon="ri-code-s-slash-line" :size="16" />
+      </button>
+    </UTooltip>
+    <UTooltip content="复制" position="bottom">
+      <button
+        type="button"
+        class="flex size-8 items-center justify-center rounded-md text-fg-tertiary transition-colors duration-fast hover:bg-surface-hover hover:text-fg-primary"
+        @click="emit('copy')"
+      >
+        <AppIcon icon="ri-file-copy-line" :size="16" />
+      </button>
+    </UTooltip>
+  </div>
 </template>

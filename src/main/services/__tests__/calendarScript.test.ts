@@ -9,7 +9,12 @@ import { buildUpdateEventScript, buildDeleteEventScript } from '../CalendarServi
 
 describe('buildUpdateEventScript', () => {
   it('title/id 经 JSON 字符串字面量嵌入：引号与换行不破坏脚本', () => {
-    const script = buildUpdateEventScript('x/abc-123', '发布 "v2"\n第二行', 1700000000123, 1700003600789)
+    const script = buildUpdateEventScript(
+      'x/abc-123',
+      '发布 "v2"\n第二行',
+      1700000000123,
+      1700003600789
+    )
     expect(script).toContain('store.eventWithIdentifier("x/abc-123")')
     expect(script).toContain('ev.title = "发布 \\"v2\\"\\n第二行"')
     expect(script).not.toContain('发布 "v2"\n第二行') // 原文不得裸嵌
@@ -23,8 +28,8 @@ describe('buildUpdateEventScript', () => {
 
   it('带授权闸、未找到分支与 saveEventSpanError', () => {
     const script = buildUpdateEventScript('id-1', 't', 0, 1)
-    expect(script).toContain("authorizationStatusForEntityType(0)")
-    expect(script).toContain("calendar-not-authorized:")
+    expect(script).toContain('authorizationStatusForEntityType(0)')
+    expect(script).toContain('calendar-not-authorized:')
     expect(script).toContain("'event-not-found'")
     expect(script).toContain('store.saveEventSpanError(ev, 0, null)')
   })

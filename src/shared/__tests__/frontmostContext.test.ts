@@ -17,9 +17,9 @@ describe('formatFrontmostContext', () => {
   })
 
   it('只有应用名时不带分隔点', () => {
-    expect(
-      formatFrontmostContext({ ok: true, appName: 'Finder', windowTitle: null })
-    ).toBe('【当前前台】Finder')
+    expect(formatFrontmostContext({ ok: true, appName: 'Finder', windowTitle: null })).toBe(
+      '【当前前台】Finder'
+    )
   })
 
   it('空上下文返回空串（不生成「未知应用」噪音）', () => {

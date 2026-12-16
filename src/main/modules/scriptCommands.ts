@@ -167,7 +167,11 @@ export async function runScriptCommand(id: string): Promise<ScriptRunResult> {
     const e = error as { message?: string; killed?: boolean; stdout?: string; stderr?: string }
     const partial = clipOutput(String(e.stdout ?? '') + (e.stderr ? `\n${e.stderr}` : ''))
     if (e.killed) {
-      return { ok: false, ...(partial ? { output: partial } : {}), error: `执行超过 ${SCRIPT_TIMEOUT_MS / 1000}s 已终止` }
+      return {
+        ok: false,
+        ...(partial ? { output: partial } : {}),
+        error: `执行超过 ${SCRIPT_TIMEOUT_MS / 1000}s 已终止`
+      }
     }
     return { ok: false, ...(partial ? { output: partial } : {}), error: e.message ?? '执行失败' }
   }

@@ -67,7 +67,9 @@
     return rows.filter(function (r) {
       return (
         r.title.toLowerCase().indexOf(q) >= 0 ||
-        String(r.subtitle || '').toLowerCase().indexOf(q) >= 0
+        String(r.subtitle || '')
+          .toLowerCase()
+          .indexOf(q) >= 0
       )
     })
   }

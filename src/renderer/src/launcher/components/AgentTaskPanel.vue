@@ -15,8 +15,8 @@
     </div>
 
     <div v-if="!taskId && !tracesOpen" class="agent-hint">
-      用自然语言描述任务。AI 会调用 notes / snippets / clipboard / calendar / reminders / focus / files
-      等工具；写入与删除仅限文档目录（或任务指定工作区），每次都要审批，删除不可“总是允许”。
+      用自然语言描述任务。AI 会调用 notes / snippets / clipboard / calendar / reminders / focus /
+      files 等工具；写入与删除仅限文档目录（或任务指定工作区），每次都要审批，删除不可“总是允许”。
     </div>
 
     <div v-if="steps.length > 0" class="agent-steps">
@@ -41,7 +41,9 @@
       </div>
       <div class="agent-approval-args">{{ argsText(approval.args) }}</div>
       <div class="agent-approval-actions">
-        <button class="agent-btn primary" @mousedown.prevent="decide('allow_once')">允许一次</button>
+        <button class="agent-btn primary" @mousedown.prevent="decide('allow_once')">
+          允许一次
+        </button>
         <button
           v-if="approval.risk !== 'destructive'"
           class="agent-btn"
@@ -58,9 +60,7 @@
       <AIMarkdown :content="answer" />
     </div>
     <div v-if="error" class="agent-error">{{ error }}</div>
-    <div v-if="degraded" class="agent-degraded">
-      当前模型未启用工具调用，本次已降级为普通回答。
-    </div>
+    <div v-if="degraded" class="agent-degraded">当前模型未启用工具调用，本次已降级为普通回答。</div>
 
     <div v-if="tracesOpen" class="agent-traces">
       <div class="agent-traces-head">
@@ -84,7 +84,12 @@
           <span>{{ selectedTrace.prompt }}</span>
           <button class="agent-op" @mousedown.prevent="selectedTrace = null">收起</button>
         </div>
-        <div v-for="s in selectedTrace.steps" :key="s.index" class="agent-step" :data-status="s.status">
+        <div
+          v-for="s in selectedTrace.steps"
+          :key="s.index"
+          class="agent-step"
+          :data-status="s.status"
+        >
           <div class="agent-step-head">
             <span class="agent-step-no">{{ s.index }}</span>
             <span class="agent-step-tool">{{ s.tool }}</span>
@@ -130,9 +135,15 @@ const tracesOpen = ref(false)
 const traces = ref<AIAgentTrace[]>([])
 const selectedTrace = ref<AIAgentTrace | null>(null)
 let unsubscribe: (() => void) | null = null
+/** invoke 还没返回 taskId 时早到的事件（主进程可能先发事件再回 invoke） */
+let pendingEvents: AIAgentEvent[] = []
 
 const isRunning = computed(
-  () => state.value === 'planning' || state.value === 'executing' || state.value === 'observing' || state.value === 'awaiting_approval'
+  () =>
+    state.value === 'planning' ||
+    state.value === 'executing' ||
+    state.value === 'observing' ||
+    state.value === 'awaiting_approval'
 )
 
 const STATE_LABELS: Record<AIAgentState, string> = {
@@ -152,7 +163,13 @@ function stateText(s: AIAgentState): string {
 }
 
 function riskLabel(risk: string): string {
-  return risk === 'read' ? '只读' : risk === 'write' ? '写入' : risk === 'destructive' ? '删除' : '外部'
+  return risk === 'read'
+    ? '只读'
+    : risk === 'write'
+      ? '写入'
+      : risk === 'destructive'
+        ? '删除'
+        : '外部'
 }
 
 function statusLabel(status: string): string {
@@ -182,6 +199,12 @@ function formatTime(ts: number): string {
 }
 
 function applyEvent(event: AIAgentEvent): void {
+  // taskId 尚未拿到时先缓存，拿到后按序回放；直接丢弃会让启动瞬间的
+  // planning / degraded 事件消失（降级提示永远不显示）
+  if (!taskId.value) {
+    pendingEvents.push(event)
+    return
+  }
   if (event.taskId !== taskId.value) return
   if (event.type === 'state') {
     state.value = event.state
@@ -209,6 +232,7 @@ function applyEvent(event: AIAgentEvent): void {
 async function start(prompt: string): Promise<boolean> {
   if (isRunning.value) return false
   taskId.value = ''
+  pendingEvents = []
   state.value = 'planning'
   steps.value = []
   answer.value = ''
@@ -218,13 +242,17 @@ async function start(prompt: string): Promise<boolean> {
   tracesOpen.value = false
   const r = await window.api.ai.agentRun({ prompt })
   if (!r.ok || !r.taskId) {
+    pendingEvents = []
     state.value = 'failed'
     error.value = r.error ?? '任务启动失败'
     emit('running', false)
     return false
   }
   taskId.value = r.taskId
-  emit('running', true)
+  const queued = pendingEvents
+  pendingEvents = []
+  for (const event of queued) applyEvent(event)
+  emit('running', isRunning.value)
   return true
 }
 

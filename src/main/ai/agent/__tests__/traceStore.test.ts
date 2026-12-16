@@ -19,7 +19,10 @@ describe('WP4-03 任务记录脱敏', () => {
   })
 
   it('超长字符串与超长数组被截断，避免记录膨胀', () => {
-    const out = redactAgentArgs({ text: 'x'.repeat(500), arr: Array.from({ length: 30 }, (_, i) => i) }) as Record<string, unknown>
+    const out = redactAgentArgs({
+      text: 'x'.repeat(500),
+      arr: Array.from({ length: 30 }, (_, i) => i)
+    }) as Record<string, unknown>
     expect((out.text as string).length).toBeLessThanOrEqual(301)
     expect(out.arr as number[]).toHaveLength(20)
   })

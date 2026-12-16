@@ -38,7 +38,10 @@ function endOfDay(ms: number): number {
   return d.getTime()
 }
 
-export function digestRange(template: AIDigestAction['template'], now: number): { from: number; to: number } {
+export function digestRange(
+  template: AIDigestAction['template'],
+  now: number
+): { from: number; to: number } {
   if (template === 'weekly') {
     return { from: startOfDay(now) - 6 * 86_400_000, to: endOfDay(now) }
   }
@@ -127,7 +130,10 @@ function focusLine(f: DigestFocus | null): string[] {
   return [`## 专注`, parts.length ? parts.join(' · ') : '暂无专注记录', '']
 }
 
-export function renderDigest(action: AIDigestAction, ctx: DigestContext): { title: string; markdown: string } {
+export function renderDigest(
+  action: AIDigestAction,
+  ctx: DigestContext
+): { title: string; markdown: string } {
   const day = dateLabel(ctx.generatedAt)
   const title =
     action.template === 'morning'

@@ -29,11 +29,7 @@ import type {
 } from './contract-types'
 import type { AIRunActionRequest, AIRunActionResult } from '../aiActions'
 import type { ExtractedContext, ExtractContextRequest } from '../aiContext'
-import type {
-  AIAgentApprovalDecision,
-  AIAgentRunRequest,
-  AIAgentTrace
-} from '../aiAgent'
+import type { AIAgentApprovalDecision, AIAgentRunRequest, AIAgentTrace } from '../aiAgent'
 import type { MetricEvent, MetricProps, MetricRow } from '../metrics'
 
 export interface AiIpc {

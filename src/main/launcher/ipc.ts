@@ -102,10 +102,7 @@ import {
 } from './hotkeys'
 import { findHotkeyConflict } from './hotkeyConflicts'
 import { readContextCaptureConfig, writeContextCaptureConfig } from '../utils/contextCapture'
-import {
-  authorizePluginContextAction,
-  listPluginContextActions
-} from './pluginContextActions'
+import { authorizePluginContextAction, listPluginContextActions } from './pluginContextActions'
 import { getShortcutConfig } from '../modules/globalShortcuts'
 import { dispatchMainAction } from './actionHandlers'
 import { setPluginSearchItems, listPluginSearchItems } from './pluginSearchIndex'

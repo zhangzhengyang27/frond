@@ -54,16 +54,14 @@ export function useLauncherSuggestions(deps: SuggestionDeps) {
         kind: 'text' | 'image' | 'files' | 'link'
         title: string
       }>
-      return items.map(
-        (it): CommandEntry => ({
-          key: `clip:${it.id}`,
-          icon: it.kind === 'image' ? 'image-line' : 'clipboard-line',
-          title: it.title || (it.kind === 'image' ? '图片' : '剪贴板'),
-          subtitle: '剪贴板 · 置顶',
-          badge: '剪贴板',
-          action: { type: 'clipboardItem', id: it.id }
-        })
-      )
+      return items.map((it): CommandEntry => ({
+        key: `clip:${it.id}`,
+        icon: it.kind === 'image' ? 'image-line' : 'clipboard-line',
+        title: it.title || (it.kind === 'image' ? '图片' : '剪贴板'),
+        subtitle: '剪贴板 · 置顶',
+        badge: '剪贴板',
+        action: { type: 'clipboardItem', id: it.id }
+      }))
     } catch {
       return []
     }

@@ -22,7 +22,13 @@ describe('strftimeToFrondFormat', () => {
 describe('parseEspansoYaml', () => {
   it('纯文本 matches：trigger/replace 一对一映射', () => {
     const { items, warnings } = parseEspansoYaml(
-      ['matches:', '  - trigger: ":hi"', '    replace: "Hello!"', '  - trigger: ";brb"', '    replace: "be right back"'].join('\n')
+      [
+        'matches:',
+        '  - trigger: ":hi"',
+        '    replace: "Hello!"',
+        '  - trigger: ";brb"',
+        '    replace: "be right back"'
+      ].join('\n')
     )
     expect(warnings).toEqual([])
     expect(items).toEqual([
@@ -90,7 +96,10 @@ describe('parseEspansoYaml', () => {
 
 describe('espansoItemsToSnippets', () => {
   it('转换为 ExportedSnippet 形状（id 新生成、plaintext 单内容块、无文件夹）', () => {
-    const snippets = espansoItemsToSnippets([{ name: ':hi', trigger: ':hi', content: 'Hello' }], 123)
+    const snippets = espansoItemsToSnippets(
+      [{ name: ':hi', trigger: ':hi', content: 'Hello' }],
+      123
+    )
     expect(snippets).toHaveLength(1)
     const s = snippets[0]!
     expect(s.name).toBe(':hi')
